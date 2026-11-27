@@ -119,13 +119,12 @@ $RECYCLE.BIN/
 /examples/
 
 # Local documentation and task notes
-/docs/architecture/
-/docs/modeling/
+/docs/
 /docs3/
 /todo/
 
 # Local field/customer source material. Keep synthetic public examples in
-# docs/examples and tests/fixtures under version control.
+# tests/fixtures under version control.
 /母线容量、阻抗.xlsx
 /线路负荷统计0901.xlsx
 /西交大-资料提供.doc
