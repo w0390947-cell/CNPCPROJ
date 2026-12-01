@@ -1,0 +1,161 @@
+.panel {
+  container: run-history / inline-size;
+}
+
+.panel .empty {
+  color: var(--science-muted);
+}
+
+.columns {
+  display: none;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+}
+
+.list li::marker {
+  content: '';
+}
+
+.list li + li {
+  border-block-start: 1px solid var(--science-border);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+  padding: 0.625rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.row:hover {
+  background: var(--science-subtle);
+}
+
+.row[aria-current] {
+  background: var(--science-selected);
+  box-shadow: inset 3px 0 var(--science-accent);
+}
+
+.list a:focus-visible {
+  outline-offset: -2px;
+}
+
+.identity {
+  display: contents;
+}
+
+.identity strong {
+  font-weight: 650;
+}
+
+.identity code,
+.row time,
+.status {
+  color: var(--science-muted);
+  font-size: var(--ui-text-caption);
+}
+
+.identity code,
+.row time {
+  grid-column: 1 / -1;
+}
+
+.identity code {
+  font-size: var(--ui-text-caption);
+}
+
+.status {
+  grid-column: 2;
+  grid-row: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+
+.status::before {
+  content: '';
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status[data-state='running'] {
+  color: var(--science-accent);
+}
+
+.status[data-state='succeeded'] {
+  color: var(--science-success);
+}
+
+.status[data-state='failed'] {
+  color: var(--science-danger);
+}
+
+.status[data-state='interrupted'],
+.status[data-state='incomplete'] {
+  color: var(--science-warning);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--science-border);
+}
+
+.panel .actions button {
+  margin: 0;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pageStatus {
+  color: var(--science-muted);
+  font-size: var(--ui-text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+@container run-history (min-width: 36rem) {
+  .columns,
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 6rem 12rem;
+    align-items: center;
+    column-gap: 1rem;
+  }
+
+  .columns {
+    padding: 0.375rem 0.75rem;
+    border-block-end: 1px solid var(--science-border);
+    background: var(--science-subtle);
+    color: var(--science-muted);
+    font-size: var(--ui-text-caption);
+    font-weight: 650;
+  }
+
+  .identity {
+    display: grid;
+    gap: 0.125rem;
+  }
+
+  .status,
+  .row time {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}

@@ -1,5 +1,5 @@
-import { redirect } from 'next/navigation';
+import SimulationDashboard from '@/components/simulation-dashboard';
 
 export default function ClusterCoordinationPage() {
-  redirect('/patent2');
+  return <SimulationDashboard initialView="cluster_coordination" />;
 }

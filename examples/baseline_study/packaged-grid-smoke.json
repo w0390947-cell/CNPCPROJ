@@ -1,0 +1,36 @@
+{
+  "version": "packaged-baseline-input-v1",
+  "run_id": "packaged-E0-grid-audit",
+  "seed": 10001,
+  "source_start_minute": 0,
+  "source_duration_minutes": 15,
+  "execution_minutes": 1,
+  "deadline_minute": 1,
+  "activation_slew_fraction_per_minute": 0.5,
+  "decision_budget_seconds": 120,
+  "evaluation_budget_seconds": 60,
+  "initialization_budget_seconds": 120,
+  "library_grid": {
+    "fractions": [-0.1, 0.0, 0.1],
+    "durations_minutes": [1],
+    "max_prefixes": 28
+  },
+  "planner": {
+    "planning_minutes": 1,
+    "admm_iterations": 200,
+    "candidate_budget_fraction": 0.6,
+    "policy": {
+      "horizon_minutes": 5,
+      "update_minutes": 5,
+      "dynamic_tracking": {},
+      "cluster_safety": {},
+      "storage_reserve": {},
+      "reserve_delivery": {"activation_slew_fraction_per_minute": 0.5},
+      "storage_reachability": {},
+      "reactive_planning": {},
+      "network_coordination": {},
+      "coordination_recovery": {"max_recoordinations": 1},
+      "second_inputs": {"load_fraction": 0, "renewable_fraction": 0}
+    }
+  }
+}

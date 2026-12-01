@@ -1,0 +1,823 @@
+{
+  "$defs": {
+    "ACPointObservation": {
+      "additionalProperties": false,
+      "description": "Floating point solution, not an all-inputs interval certificate.",
+      "properties": {
+        "voltage_pu": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Voltage Pu",
+          "type": "array"
+        },
+        "sending_mva": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Sending Mva",
+          "type": "array"
+        },
+        "receiving_mva": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Receiving Mva",
+          "type": "array"
+        },
+        "pcc_p_mw": {
+          "title": "Pcc P Mw",
+          "type": "number"
+        },
+        "pcc_q_mvar": {
+          "title": "Pcc Q Mvar",
+          "type": "number"
+        }
+      },
+      "required": [
+        "voltage_pu",
+        "sending_mva",
+        "receiving_mva",
+        "pcc_p_mw",
+        "pcc_q_mvar"
+      ],
+      "title": "ACPointObservation",
+      "type": "object"
+    },
+    "DLRACRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "dlr-ac-aggregate-v1",
+          "default": "dlr-ac-aggregate-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "discharge_requests_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Discharge Requests Mw",
+          "type": "array"
+        },
+        "reserved_mwh": {
+          "exclusiveMinimum": 0,
+          "title": "Reserved Mwh",
+          "type": "number"
+        },
+        "recovery_minutes": {
+          "minimum": 1,
+          "title": "Recovery Minutes",
+          "type": "integer"
+        },
+        "tracking_tolerance_mw": {
+          "default": 0.001,
+          "exclusiveMinimum": 0,
+          "title": "Tracking Tolerance Mw",
+          "type": "number"
+        },
+        "return_tolerance_mwh": {
+          "default": 1e-07,
+          "exclusiveMinimum": 0,
+          "title": "Return Tolerance Mwh",
+          "type": "number"
+        },
+        "stopped_tolerance_mw": {
+          "default": 1e-06,
+          "exclusiveMinimum": 0,
+          "title": "Stopped Tolerance Mw",
+          "type": "number"
+        },
+        "packet_tolerance_mwh": {
+          "default": 1e-10,
+          "exclusiveMinimum": 0,
+          "title": "Packet Tolerance Mwh",
+          "type": "number"
+        },
+        "fixed_channel_tolerance_mw_mvar": {
+          "default": 1e-10,
+          "exclusiveMinimum": 0,
+          "title": "Fixed Channel Tolerance Mw Mvar",
+          "type": "number"
+        },
+        "scales": {
+          "default": [
+            1.0,
+            1.05,
+            0.75,
+            0.5,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Scales",
+          "type": "array"
+        },
+        "transfers": {
+          "default": [
+            -1.0,
+            -0.5,
+            -0.25,
+            0.25,
+            0.5,
+            1.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Transfers",
+          "type": "array"
+        },
+        "svg_shifts_mvar": {
+          "default": [
+            0.0,
+            -0.1,
+            0.1
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Svg Shifts Mvar",
+          "type": "array"
+        },
+        "max_candidates": {
+          "default": 1024,
+          "minimum": 1,
+          "title": "Max Candidates",
+          "type": "integer"
+        },
+        "projection_budget_seconds": {
+          "default": 45,
+          "exclusiveMinimum": 0,
+          "title": "Projection Budget Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "discharge_requests_mw",
+        "reserved_mwh",
+        "recovery_minutes"
+      ],
+      "title": "DLRACRequest",
+      "type": "object"
+    },
+    "DLRACStep": {
+      "additionalProperties": false,
+      "properties": {
+        "stage": {
+          "enum": [
+            "discharge",
+            "recovery"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "requested_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Requested Mw"
+        },
+        "reference_storage_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Reference Storage Mw",
+          "type": "array"
+        },
+        "virtual_remaining_mwh": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Virtual Remaining Mwh",
+          "type": "array"
+        },
+        "reference_reason": {
+          "default": "",
+          "title": "Reference Reason",
+          "type": "string"
+        },
+        "selected_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Selected Index"
+        },
+        "command": {
+          "items": {
+            "$ref": "#/$defs/TubeCommand"
+          },
+          "title": "Command",
+          "type": "array"
+        },
+        "attempts": {
+          "items": {
+            "$ref": "#/$defs/ProjectionAttempt"
+          },
+          "title": "Attempts",
+          "type": "array"
+        },
+        "exhausted": {
+          "title": "Exhausted",
+          "type": "boolean"
+        },
+        "elapsed_seconds": {
+          "minimum": 0,
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "physical": {
+          "$ref": "#/$defs/PhysicalStep"
+        },
+        "baseline_pcc_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Baseline Pcc Mw"
+        },
+        "delivered_mw": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Delivered Mw",
+          "type": "array"
+        },
+        "endpoint_tracking_error_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Endpoint Tracking Error Mw"
+        },
+        "maximum_sampled_tracking_error_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Sampled Tracking Error Mw"
+        },
+        "storage_reference_correction_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Storage Reference Correction Mw",
+          "type": "array"
+        },
+        "pcc_delivery_minus_storage_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pcc Delivery Minus Storage Mw"
+        },
+        "delivered_energy_mwh": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delivered Energy Mwh"
+        },
+        "initial_energy_error_mwh": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Initial Energy Error Mwh",
+          "type": "array"
+        },
+        "returned": {
+          "title": "Returned",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "stage",
+        "requested_mw",
+        "reference_storage_mw",
+        "virtual_remaining_mwh",
+        "selected_index",
+        "command",
+        "attempts",
+        "exhausted",
+        "elapsed_seconds",
+        "physical",
+        "baseline_pcc_mw",
+        "delivered_mw",
+        "endpoint_tracking_error_mw",
+        "maximum_sampled_tracking_error_mw",
+        "storage_reference_correction_mw",
+        "pcc_delivery_minus_storage_mw",
+        "delivered_energy_mwh",
+        "initial_energy_error_mwh",
+        "returned"
+      ],
+      "title": "DLRACStep",
+      "type": "object"
+    },
+    "DLRDevice": {
+      "additionalProperties": false,
+      "properties": {
+        "device_id": {
+          "minLength": 1,
+          "title": "Device Id",
+          "type": "string"
+        },
+        "discharge_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Discharge Mw",
+          "type": "number"
+        },
+        "charge_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Charge Mw",
+          "type": "number"
+        },
+        "extractable_mwh": {
+          "minimum": 0,
+          "title": "Extractable Mwh",
+          "type": "number"
+        },
+        "round_trip_efficiency": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Round Trip Efficiency",
+          "type": "number"
+        }
+      },
+      "required": [
+        "device_id",
+        "discharge_mw",
+        "charge_mw",
+        "extractable_mwh",
+        "round_trip_efficiency"
+      ],
+      "title": "DLRDevice",
+      "type": "object"
+    },
+    "DLRPacket": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "const": "evans-dlr-integrator-v1",
+          "default": "evans-dlr-integrator-v1",
+          "title": "Model",
+          "type": "string"
+        },
+        "devices": {
+          "items": {
+            "$ref": "#/$defs/DLRDevice"
+          },
+          "title": "Devices",
+          "type": "array"
+        },
+        "reserved_mwh": {
+          "minimum": 0,
+          "title": "Reserved Mwh",
+          "type": "number"
+        },
+        "truncation_hours": {
+          "minimum": 0,
+          "title": "Truncation Hours",
+          "type": "number"
+        },
+        "virtual_energy_mwh": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Virtual Energy Mwh",
+          "type": "array"
+        },
+        "recharge_energy_mwh": {
+          "minimum": 0,
+          "title": "Recharge Energy Mwh",
+          "type": "number"
+        },
+        "minimum_recharge_hours": {
+          "minimum": 0,
+          "title": "Minimum Recharge Hours",
+          "type": "number"
+        },
+        "recharge_power_mw": {
+          "minimum": 0,
+          "title": "Recharge Power Mw",
+          "type": "number"
+        }
+      },
+      "required": [
+        "devices",
+        "reserved_mwh",
+        "truncation_hours",
+        "virtual_energy_mwh",
+        "recharge_energy_mwh",
+        "minimum_recharge_hours",
+        "recharge_power_mw"
+      ],
+      "title": "DLRPacket",
+      "type": "object"
+    },
+    "ObjectSample": {
+      "additionalProperties": false,
+      "properties": {
+        "second": {
+          "maximum": 60,
+          "minimum": 0,
+          "title": "Second",
+          "type": "integer"
+        },
+        "states": {
+          "items": {
+            "$ref": "#/$defs/TubeState"
+          },
+          "title": "States",
+          "type": "array"
+        },
+        "networks": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ACPointObservation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Networks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "second",
+        "states",
+        "networks"
+      ],
+      "title": "ObjectSample",
+      "type": "object"
+    },
+    "PhysicalStep": {
+      "additionalProperties": false,
+      "description": "Controller-independent observation of the shared physical object.",
+      "properties": {
+        "minute": {
+          "title": "Minute",
+          "type": "integer"
+        },
+        "before": {
+          "items": {
+            "$ref": "#/$defs/TubeState"
+          },
+          "title": "Before",
+          "type": "array"
+        },
+        "after": {
+          "items": {
+            "$ref": "#/$defs/TubeState"
+          },
+          "title": "After",
+          "type": "array"
+        },
+        "physical_verdict": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown"
+          ],
+          "title": "Physical Verdict",
+          "type": "string"
+        },
+        "violations": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Violations",
+          "type": "array"
+        },
+        "network_reason": {
+          "default": "",
+          "title": "Network Reason",
+          "type": "string"
+        },
+        "purchase_cny": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Purchase Cny"
+        },
+        "curtailment_cny": {
+          "title": "Curtailment Cny",
+          "type": "number"
+        },
+        "throughput_cny": {
+          "title": "Throughput Cny",
+          "type": "number"
+        },
+        "samples": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ObjectSample"
+          },
+          "title": "Samples",
+          "type": "array"
+        },
+        "max_voltage_excess_pu": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Max Voltage Excess Pu",
+          "type": "number"
+        },
+        "max_branch_excess_mva": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Max Branch Excess Mva",
+          "type": "number"
+        },
+        "max_energy_excess_mwh": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Max Energy Excess Mwh",
+          "type": "number"
+        },
+        "sampled_violation_seconds": {
+          "default": 0,
+          "maximum": 60,
+          "minimum": 0,
+          "title": "Sampled Violation Seconds",
+          "type": "number"
+        },
+        "sampled_ac_unknown_seconds": {
+          "default": 0,
+          "maximum": 60,
+          "minimum": 0,
+          "title": "Sampled Ac Unknown Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "minute",
+        "before",
+        "after",
+        "physical_verdict",
+        "curtailment_cny",
+        "throughput_cny"
+      ],
+      "title": "PhysicalStep",
+      "type": "object"
+    },
+    "ProjectionAttempt": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "items": {
+            "$ref": "#/$defs/TubeCommand"
+          },
+          "title": "Command",
+          "type": "array"
+        },
+        "certified": {
+          "title": "Certified",
+          "type": "boolean"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "predicted_delivery_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Predicted Delivery Mw"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        }
+      },
+      "required": [
+        "command",
+        "certified"
+      ],
+      "title": "ProjectionAttempt",
+      "type": "object"
+    },
+    "TubeCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar"
+      ],
+      "title": "TubeCommand",
+      "type": "object"
+    },
+    "TubeState": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        },
+        "energy_mwh": {
+          "title": "Energy Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar",
+        "energy_mwh"
+      ],
+      "title": "TubeState",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "method": {
+      "const": "DLR-AC-adapted-v1",
+      "default": "DLR-AC-adapted-v1",
+      "title": "Method",
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/DLRACRequest"
+    },
+    "input_sha256": {
+      "title": "Input Sha256",
+      "type": "string"
+    },
+    "packet": {
+      "$ref": "#/$defs/DLRPacket"
+    },
+    "baseline_commands": {
+      "items": {
+        "$ref": "#/$defs/TubeCommand"
+      },
+      "title": "Baseline Commands",
+      "type": "array"
+    },
+    "target_energy_mwh": {
+      "items": {
+        "type": "number"
+      },
+      "title": "Target Energy Mwh",
+      "type": "array"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/DLRACStep"
+      },
+      "title": "Steps",
+      "type": "array"
+    },
+    "complete_endpoint_tracking": {
+      "title": "Complete Endpoint Tracking",
+      "type": "boolean"
+    },
+    "complete_sampled_tracking": {
+      "title": "Complete Sampled Tracking",
+      "type": "boolean"
+    },
+    "returned_at_end": {
+      "title": "Returned At End",
+      "type": "boolean"
+    },
+    "first_return_minute": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "First Return Minute"
+    },
+    "physical_certified": {
+      "title": "Physical Certified",
+      "type": "boolean"
+    },
+    "original_dlr_guarantee": {
+      "const": false,
+      "default": false,
+      "title": "Original Dlr Guarantee",
+      "type": "boolean"
+    },
+    "publication_ready": {
+      "const": false,
+      "default": false,
+      "title": "Publication Ready",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "request",
+    "input_sha256",
+    "packet",
+    "baseline_commands",
+    "target_energy_mwh",
+    "steps",
+    "complete_endpoint_tracking",
+    "complete_sampled_tracking",
+    "returned_at_end",
+    "first_return_minute",
+    "physical_certified"
+  ],
+  "title": "DLRACResult",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.literature_service.contracts.DLRACResult; do not edit."
+}

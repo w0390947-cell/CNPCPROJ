@@ -1,4 +1,4 @@
-"""Path capabilities, one shared response budget and zero-order-hold SOC."""
+"""Path capabilities, one shared response budget and linear-path SOC."""
 
 import pytest
 from itertools import product
@@ -86,13 +86,22 @@ def test_affine_feedback_contains_every_state_and_load_corner_and_integrates_onc
         state = TubeState(p_mw=(wp, sp), q_mvar=(wq, sq), energy_mwh=e)
         command = balance_policy_command(m, state, policy, load_p, load_q)
         actual = execute_tube_command(m, state, command)
-        # Independent affine balance and zero-order-hold energy calculation.
+        # Independent affine balance and signed triangular/trapezoidal areas.
         assert load_p - sum(actual.p_mw) == pytest.approx(1, abs=1e-12)
         assert load_q - sum(actual.q_mvar) == pytest.approx(
             0.2, abs=m.settling_resolution + 1e-12
         )
         u = command.p_mw[1]
-        expected_e = e + (0.9 * max(-u, 0) - max(u, 0) / 0.8) / 60
+        if sp * u >= 0:
+            expected_e = (
+                e
+                + (-((sp + u) / 2) / 0.8 if sp + u >= 0 else -((sp + u) / 2) * 0.9) / 60
+            )
+        else:
+            positive, negative = max(sp, u), -min(sp, u)
+            expected_e = e + (negative**2 * 0.9 - positive**2 / 0.8) / (
+                120 * (positive + negative)
+            )
         assert actual.energy_mwh == pytest.approx(expected_e, abs=2e-15)
         assert proof.endpoint.energy_mwh.contains(actual.energy_mwh)
         assert all(b.contains(x) for b, x in zip(proof.endpoint.p_mw, actual.p_mw))
@@ -101,12 +110,12 @@ def test_affine_feedback_contains_every_state_and_load_corner_and_integrates_onc
 
 def test_backup_does_not_keep_storage_discharging_while_wind_q_recovers():
     m = model().model_copy(update={"alpha_q": 0.5})
-    state = TubeState(p_mw=(2, 0.2), q_mvar=(0.58, 0), energy_mwh=0.2)
+    state = TubeState(p_mw=(2, 0.2), q_mvar=(0.58, 0), energy_mwh=0.21)
     target = TubeCommand(p_mw=(0, 0), q_mvar=(0, 0))
     command = approach_backup_command(m, state, target)
     assert command.p_mw[1] == 0
     actual = execute_tube_command(m, state, command)
-    assert actual.energy_mwh == 0.2
+    assert actual.energy_mwh == pytest.approx(0.21 - 0.2 / 120 / 0.8)
     assert abs(actual.q_mvar[0]) <= 0.3 * actual.p_mw[0]
 
 
@@ -124,21 +133,23 @@ def test_zero_q_pv_can_follow_a_falling_ceiling_without_waiting_for_wind():
         ramp_p_mw=0.2,
     )
     m = m.model_copy(update={"alpha_q": 0.5, "resources": (wind, m.resources[1], pv)})
-    state = TubeState(p_mw=(2, 0.2, 0.1), q_mvar=(0.58, 0, 0), energy_mwh=0.2)
+    state = TubeState(p_mw=(2, 0.2, 0.1), q_mvar=(0.58, 0, 0), energy_mwh=0.21)
     command = approach_backup_command(
         m, state, TubeCommand(p_mw=(0, 0, 0), q_mvar=(0, 0, 0))
     )
     step = certify_device_transition(m, point_box(state), command)
     assert command.p_mw[1:] == (0, 0)
     assert step.endpoint.p_mw[2].high < 0.005
-    assert step.endpoint.energy_mwh.low == 0.2
+    assert step.endpoint.energy_mwh.low == pytest.approx(0.21 - 0.2 / 120 / 0.8)
 
 
-def test_capability_box_rejects_p_drop_before_q_can_recover():
+def test_linear_path_preserves_convex_capability_for_unmatched_response():
     state = TubeState(p_mw=(2, 0), q_mvar=(0.57, 0), energy_mwh=1)
     command = TubeCommand(p_mw=(1.6, 0), q_mvar=(0.4, 0))
-    with pytest.raises(ValueError, match="path capability"):
-        certify_device_transition(model(), point_box(state), command)
+    proof = certify_device_transition(model(), point_box(state), command)
+    end_p, end_q = proof.endpoint.p_mw[0].high, proof.endpoint.q_mvar[0].high
+    for fraction in (0, 0.1, 0.5, 0.9, 1):
+        assert 0.57 + fraction * (end_q - 0.57) <= 0.3 * (2 + fraction * (end_p - 2))
     assert state.q_mvar[0] == 0.57
 
 
@@ -154,7 +165,7 @@ def test_storage_energy_and_response_have_an_independent_integral_check():
     command = TubeCommand(p_mw=(2.2, 0.4), q_mvar=(0.1, 0))
     step = certify_device_transition(model(), point_box(state), command)
     actual = execute_tube_command(model(), state, command)
-    assert actual.energy_mwh == pytest.approx(1 - 0.4 / 0.8 / 60)
+    assert actual.energy_mwh == pytest.approx(1 - 0.4 / 0.8 / 120)
     assert actual.p_mw == pytest.approx((2.1, 0.4))
     assert actual.q_mvar == pytest.approx((0.04, 0))
     assert step.path.energy_mwh.contains(actual.energy_mwh)
@@ -168,7 +179,7 @@ def test_finite_settling_uses_the_same_monotone_map_in_execution_and_enclosure()
     from oilfield_energy.modules.control.contracts import TubeBox
 
     m = model().model_copy(
-        update={"version": "unified-device-v1", "settling_resolution": 0.0001}
+        update={"version": "cluster-device-v1", "settling_resolution": 0.0001}
     )
     box = TubeBox(
         p_mw=(I(low=0.00019, high=0.00021), I(low=0, high=0)),

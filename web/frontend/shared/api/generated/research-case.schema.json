@@ -1,0 +1,6447 @@
+{
+  "$defs": {
+    "CurveFile": {
+      "additionalProperties": false,
+      "properties": {
+        "filename": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string"
+        },
+        "region": {
+          "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+          "title": "Region",
+          "type": "string"
+        },
+        "target": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "quantity": {
+          "enum": [
+            "load_p",
+            "load_q",
+            "wind_available",
+            "pv_available"
+          ],
+          "title": "Quantity",
+          "type": "string"
+        },
+        "unit": {
+          "enum": [
+            "MW",
+            "kW",
+            "Mvar",
+            "kvar"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "step_minutes": {
+          "default": 15,
+          "enum": [
+            1,
+            5,
+            15,
+            30,
+            60
+          ],
+          "title": "Step Minutes",
+          "type": "integer"
+        },
+        "csv": {
+          "maxLength": 120000,
+          "minLength": 1,
+          "title": "Csv",
+          "type": "string"
+        }
+      },
+      "required": [
+        "filename",
+        "region",
+        "target",
+        "quantity",
+        "unit",
+        "csv"
+      ],
+      "title": "CurveFile",
+      "type": "object"
+    },
+    "CustomStudySpec": {
+      "additionalProperties": false,
+      "description": "A user-authored synthetic grid using the existing study model.",
+      "properties": {
+        "schema_version": {
+          "const": "custom-simulation-v2",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "wind_reactive_policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindReactivePolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "region_id": {
+          "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+          "title": "Region Id",
+          "type": "string"
+        },
+        "dataset_id": {
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "revision": {
+          "title": "Revision",
+          "type": "string"
+        },
+        "synthetic": {
+          "const": true,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "seed": {
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        },
+        "intervals": {
+          "maximum": 96,
+          "minimum": 4,
+          "title": "Intervals",
+          "type": "integer"
+        },
+        "interval_minutes": {
+          "const": 15,
+          "title": "Interval Minutes",
+          "type": "integer"
+        },
+        "network": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Network",
+          "type": "object"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/ResourceSpec"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "loads": {
+          "items": {
+            "$ref": "#/$defs/LoadSpec"
+          },
+          "title": "Loads",
+          "type": "array"
+        },
+        "storage": {
+          "$ref": "#/$defs/StorageSpec"
+        },
+        "pcc_min_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Pcc Min Mw",
+          "type": "number"
+        },
+        "pcc_max_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Pcc Max Mw",
+          "type": "number"
+        },
+        "pf_min": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Pf Min",
+          "type": "number"
+        },
+        "voltage_min_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Voltage Min Pu",
+          "type": "number"
+        },
+        "voltage_max_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Voltage Max Pu",
+          "type": "number"
+        },
+        "solver_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Solver Seconds",
+          "type": "number"
+        },
+        "rolling_horizon_intervals": {
+          "maximum": 16,
+          "minimum": 1,
+          "title": "Rolling Horizon Intervals",
+          "type": "integer"
+        },
+        "region_name": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Region Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "region_id",
+        "dataset_id",
+        "revision",
+        "synthetic",
+        "seed",
+        "start",
+        "intervals",
+        "interval_minutes",
+        "network",
+        "resources",
+        "loads",
+        "storage",
+        "pcc_min_mw",
+        "pcc_max_mw",
+        "pf_min",
+        "voltage_min_pu",
+        "voltage_max_pu",
+        "solver_seconds",
+        "rolling_horizon_intervals",
+        "region_name"
+      ],
+      "title": "CustomStudySpec",
+      "type": "object"
+    },
+    "HistoricalMemberSnapshot": {
+      "additionalProperties": false,
+      "description": "Retain original bytes when a browser cannot represent their numeric spelling.",
+      "properties": {
+        "region": {
+          "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+          "title": "Region",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "region_name": {
+          "title": "Region Name",
+          "type": "string"
+        },
+        "cluster_import_limit_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Cluster Import Limit Mw",
+          "type": "number"
+        },
+        "template_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template Sha256"
+        },
+        "disabled_resources": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Disabled Resources",
+          "type": "array"
+        },
+        "tariff": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TariffCurve"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "legacy_source_json": {
+          "title": "Legacy Source Json",
+          "type": "string"
+        }
+      },
+      "required": [
+        "region",
+        "title",
+        "revision",
+        "region_name",
+        "cluster_import_limit_mw",
+        "legacy_source_json"
+      ],
+      "title": "HistoricalMemberSnapshot",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "LoadSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "bus_id": {
+          "title": "Bus Id",
+          "type": "string"
+        },
+        "peak_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Peak Mw",
+          "type": "number"
+        },
+        "power_factor": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Power Factor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "bus_id",
+        "peak_mw",
+        "power_factor"
+      ],
+      "title": "LoadSpec",
+      "type": "object"
+    },
+    "MemberSnapshot": {
+      "additionalProperties": false,
+      "description": "Original single-case fields needed to reproduce the member's digest.",
+      "properties": {
+        "region": {
+          "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+          "title": "Region",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "region_name": {
+          "title": "Region Name",
+          "type": "string"
+        },
+        "cluster_import_limit_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Cluster Import Limit Mw",
+          "type": "number"
+        },
+        "template_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template Sha256"
+        },
+        "disabled_resources": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Disabled Resources",
+          "type": "array"
+        },
+        "tariff": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TariffCurve"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "region",
+        "title",
+        "revision",
+        "region_name",
+        "cluster_import_limit_mw"
+      ],
+      "title": "MemberSnapshot",
+      "type": "object"
+    },
+    "ResourceSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "resource_id": {
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "bus_id": {
+          "title": "Bus Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "wind",
+            "pv",
+            "storage",
+            "svg"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "p_max_mw": {
+          "minimum": 0,
+          "title": "P Max Mw",
+          "type": "number"
+        },
+        "s_max_mva": {
+          "exclusiveMinimum": 0,
+          "title": "S Max Mva",
+          "type": "number"
+        },
+        "q_max_mvar": {
+          "minimum": 0,
+          "title": "Q Max Mvar",
+          "type": "number"
+        },
+        "capacity_provenance": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capacity Provenance"
+        }
+      },
+      "required": [
+        "resource_id",
+        "bus_id",
+        "kind",
+        "p_max_mw",
+        "s_max_mva",
+        "q_max_mvar"
+      ],
+      "title": "ResourceSpec",
+      "type": "object"
+    },
+    "StorageSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "energy_mwh": {
+          "exclusiveMinimum": 0,
+          "title": "Energy Mwh",
+          "type": "number"
+        },
+        "minimum_mwh": {
+          "minimum": 0,
+          "title": "Minimum Mwh",
+          "type": "number"
+        },
+        "initial_mwh": {
+          "exclusiveMinimum": 0,
+          "title": "Initial Mwh",
+          "type": "number"
+        },
+        "eta_charge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Charge",
+          "type": "number"
+        },
+        "eta_discharge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Discharge",
+          "type": "number"
+        }
+      },
+      "required": [
+        "energy_mwh",
+        "minimum_mwh",
+        "initial_mwh",
+        "eta_charge",
+        "eta_discharge"
+      ],
+      "title": "StorageSpec",
+      "type": "object"
+    },
+    "StudySpec": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "enum": [
+            "SC-simulation-v1",
+            "SC-simulation-v2"
+          ],
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "wind_reactive_policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindReactivePolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "region_id": {
+          "default": "SC",
+          "enum": [
+            "SC",
+            "YA_B",
+            "YA_C"
+          ],
+          "title": "Region Id",
+          "type": "string"
+        },
+        "dataset_id": {
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "revision": {
+          "title": "Revision",
+          "type": "string"
+        },
+        "synthetic": {
+          "const": true,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "seed": {
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        },
+        "intervals": {
+          "maximum": 96,
+          "minimum": 4,
+          "title": "Intervals",
+          "type": "integer"
+        },
+        "interval_minutes": {
+          "const": 15,
+          "title": "Interval Minutes",
+          "type": "integer"
+        },
+        "network": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Network",
+          "type": "object"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/ResourceSpec"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "loads": {
+          "items": {
+            "$ref": "#/$defs/LoadSpec"
+          },
+          "title": "Loads",
+          "type": "array"
+        },
+        "storage": {
+          "$ref": "#/$defs/StorageSpec"
+        },
+        "pcc_min_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Pcc Min Mw",
+          "type": "number"
+        },
+        "pcc_max_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Pcc Max Mw",
+          "type": "number"
+        },
+        "pf_min": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Pf Min",
+          "type": "number"
+        },
+        "voltage_min_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Voltage Min Pu",
+          "type": "number"
+        },
+        "voltage_max_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Voltage Max Pu",
+          "type": "number"
+        },
+        "solver_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Solver Seconds",
+          "type": "number"
+        },
+        "rolling_horizon_intervals": {
+          "maximum": 16,
+          "minimum": 1,
+          "title": "Rolling Horizon Intervals",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "dataset_id",
+        "revision",
+        "synthetic",
+        "seed",
+        "start",
+        "intervals",
+        "interval_minutes",
+        "network",
+        "resources",
+        "loads",
+        "storage",
+        "pcc_min_mw",
+        "pcc_max_mw",
+        "pf_min",
+        "voltage_min_pu",
+        "voltage_max_pu",
+        "solver_seconds",
+        "rolling_horizon_intervals"
+      ],
+      "title": "StudySpec",
+      "type": "object"
+    },
+    "TariffCurve": {
+      "additionalProperties": false,
+      "description": "One wholesale purchase price per 15-minute interval of an entire case.",
+      "properties": {
+        "filename": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string"
+        },
+        "unit": {
+          "const": "CNY/MWh",
+          "default": "CNY/MWh",
+          "title": "Unit",
+          "type": "string"
+        },
+        "step_minutes": {
+          "const": 15,
+          "default": 15,
+          "title": "Step Minutes",
+          "type": "integer"
+        },
+        "csv": {
+          "maxLength": 120000,
+          "minLength": 1,
+          "title": "Csv",
+          "type": "string"
+        }
+      },
+      "required": [
+        "filename",
+        "csv"
+      ],
+      "title": "TariffCurve",
+      "type": "object"
+    },
+    "WindReactivePolicy": {
+      "description": "Source-backed Q/P policy, independent of a device's absolute ratings.",
+      "enum": [
+        "general-333",
+        "SC-300"
+      ],
+      "title": "WindReactivePolicy",
+      "type": "string"
+    },
+    "ResearchCase": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "enum": [
+            "research-case-v1",
+            "research-case-custom-v1",
+            "research-cluster-v1"
+          ],
+          "title": "Version",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "template_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template Sha256"
+        },
+        "regions": {
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/CustomStudySpec"
+              },
+              {
+                "$ref": "#/$defs/StudySpec"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Regions",
+          "type": "array"
+        },
+        "members": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/HistoricalMemberSnapshot"
+              },
+              {
+                "$ref": "#/$defs/MemberSnapshot"
+              }
+            ]
+          },
+          "title": "Members",
+          "type": "array"
+        },
+        "cluster_import_limit_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Cluster Import Limit Mw",
+          "type": "number"
+        },
+        "curves": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CurveFile"
+          },
+          "title": "Curves",
+          "type": "array"
+        },
+        "disabled_resources": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 288,
+          "title": "Disabled Resources",
+          "type": "array"
+        },
+        "tariff": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TariffCurve"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "version",
+        "title",
+        "regions",
+        "cluster_import_limit_mw"
+      ],
+      "title": "ResearchCase",
+      "type": "object"
+    },
+    "BranchServiceState": {
+      "properties": {
+        "branch_id": {
+          "title": "Branch Id",
+          "type": "string"
+        },
+        "in_service": {
+          "title": "In Service",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "branch_id",
+        "in_service"
+      ],
+      "title": "BranchServiceState",
+      "type": "object"
+    },
+    "NetworkBranchKind": {
+      "enum": [
+        "line",
+        "transformer"
+      ],
+      "title": "NetworkBranchKind",
+      "type": "string"
+    },
+    "NetworkBus": {
+      "properties": {
+        "bus_id": {
+          "title": "Bus Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "nominal_voltage_kv": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Nominal Voltage Kv"
+        },
+        "provenance": {
+          "default": "",
+          "title": "Provenance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "bus_id",
+        "name",
+        "nominal_voltage_kv"
+      ],
+      "title": "NetworkBus",
+      "type": "object"
+    },
+    "NetworkContingency": {
+      "properties": {
+        "contingency_id": {
+          "title": "Contingency Id",
+          "type": "string"
+        },
+        "outaged_branch_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Outaged Branch Ids",
+          "type": "array"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "provenance": {
+          "default": "",
+          "title": "Provenance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contingency_id",
+        "outaged_branch_ids"
+      ],
+      "title": "NetworkContingency",
+      "type": "object"
+    },
+    "NetworkDataProvenance": {
+      "description": "网络数据包的来源和批准状态。\n\n``synthetic`` 与 ``approved_for_field_use`` 互斥，避免合成台账被误标为现场\n台账。正式现场模型必须同时给出审批人和审批时间。",
+      "properties": {
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "dataset_version": {
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "synthetic": {
+          "default": false,
+          "title": "Synthetic",
+          "type": "boolean"
+        },
+        "approved_for_field_use": {
+          "default": false,
+          "title": "Approved For Field Use",
+          "type": "boolean"
+        },
+        "approved_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approved By"
+        },
+        "approved_at_utc": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approved At Utc"
+        }
+      },
+      "required": [
+        "source",
+        "dataset_version"
+      ],
+      "title": "NetworkDataProvenance",
+      "type": "object"
+    },
+    "NetworkOperatingMode": {
+      "properties": {
+        "mode_id": {
+          "title": "Mode Id",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "switch_states": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SwitchState"
+          },
+          "title": "Switch States",
+          "type": "array"
+        },
+        "branch_states": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/BranchServiceState"
+          },
+          "title": "Branch States",
+          "type": "array"
+        },
+        "transformer_taps": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TransformerTapPosition"
+          },
+          "title": "Transformer Taps",
+          "type": "array"
+        },
+        "shunt_operating_points": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ShuntOperatingPoint"
+          },
+          "title": "Shunt Operating Points",
+          "type": "array"
+        },
+        "provenance": {
+          "default": "",
+          "title": "Provenance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode_id",
+        "description"
+      ],
+      "title": "NetworkOperatingMode",
+      "type": "object"
+    },
+    "NetworkPhaseModel": {
+      "enum": [
+        "balanced_positive_sequence",
+        "three_phase_unbalanced"
+      ],
+      "title": "NetworkPhaseModel",
+      "type": "string"
+    },
+    "NetworkSwitch": {
+      "properties": {
+        "switch_id": {
+          "title": "Switch Id",
+          "type": "string"
+        },
+        "controlled_branch_id": {
+          "title": "Controlled Branch Id",
+          "type": "string"
+        },
+        "normally_closed": {
+          "default": true,
+          "title": "Normally Closed",
+          "type": "boolean"
+        },
+        "provenance": {
+          "default": "",
+          "title": "Provenance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "switch_id",
+        "controlled_branch_id"
+      ],
+      "title": "NetworkSwitch",
+      "type": "object"
+    },
+    "SeriesBranch": {
+      "description": "线路或变压器串联支路。\n\n变压器 ``fixed_tap_ratio`` 是在两侧各自额定电压基准上的非额定标幺变比，\n不是高压侧/低压侧额定 kV 的直接比值。\n串联 R/X 位于声明方向的 to_bus 侧；反向解析时随变比折算，不保留原数值。",
+      "properties": {
+        "branch_id": {
+          "title": "Branch Id",
+          "type": "string"
+        },
+        "from_bus_id": {
+          "title": "From Bus Id",
+          "type": "string"
+        },
+        "to_bus_id": {
+          "title": "To Bus Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/NetworkBranchKind"
+        },
+        "r_pu": {
+          "title": "R Pu",
+          "type": "number"
+        },
+        "x_pu": {
+          "title": "X Pu",
+          "type": "number"
+        },
+        "s_max_mva": {
+          "title": "S Max Mva",
+          "type": "number"
+        },
+        "normally_in_service": {
+          "default": true,
+          "title": "Normally In Service",
+          "type": "boolean"
+        },
+        "fixed_tap_ratio": {
+          "default": 1.0,
+          "title": "Fixed Tap Ratio",
+          "type": "number"
+        },
+        "phase_shift_degrees": {
+          "default": 0.0,
+          "title": "Phase Shift Degrees",
+          "type": "number"
+        },
+        "tap_changer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TransformerTapChanger"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provenance": {
+          "default": "",
+          "title": "Provenance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "branch_id",
+        "from_bus_id",
+        "to_bus_id",
+        "kind",
+        "r_pu",
+        "x_pu",
+        "s_max_mva"
+      ],
+      "title": "SeriesBranch",
+      "type": "object"
+    },
+    "ShuntCompensator": {
+      "description": "并联电容/电抗器台账。\n\n``q_per_step_mvar`` 是母线电压为 1 pu 时每档的额定无功；实际注入按\n``Q = Q_nominal * |V|²`` 计算。",
+      "properties": {
+        "shunt_id": {
+          "title": "Shunt Id",
+          "type": "string"
+        },
+        "bus_id": {
+          "title": "Bus Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ShuntKind"
+        },
+        "q_per_step_mvar": {
+          "title": "Q Per Step Mvar",
+          "type": "number"
+        },
+        "minimum_steps": {
+          "title": "Minimum Steps",
+          "type": "integer"
+        },
+        "maximum_steps": {
+          "title": "Maximum Steps",
+          "type": "integer"
+        },
+        "default_steps": {
+          "title": "Default Steps",
+          "type": "integer"
+        },
+        "normally_in_service": {
+          "default": true,
+          "title": "Normally In Service",
+          "type": "boolean"
+        },
+        "provenance": {
+          "default": "",
+          "title": "Provenance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "shunt_id",
+        "bus_id",
+        "kind",
+        "q_per_step_mvar",
+        "minimum_steps",
+        "maximum_steps",
+        "default_steps"
+      ],
+      "title": "ShuntCompensator",
+      "type": "object"
+    },
+    "ShuntKind": {
+      "enum": [
+        "capacitor",
+        "reactor"
+      ],
+      "title": "ShuntKind",
+      "type": "string"
+    },
+    "ShuntOperatingPoint": {
+      "properties": {
+        "shunt_id": {
+          "title": "Shunt Id",
+          "type": "string"
+        },
+        "in_service": {
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "steps": {
+          "title": "Steps",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "shunt_id",
+        "in_service",
+        "steps"
+      ],
+      "title": "ShuntOperatingPoint",
+      "type": "object"
+    },
+    "SwitchState": {
+      "properties": {
+        "switch_id": {
+          "title": "Switch Id",
+          "type": "string"
+        },
+        "closed": {
+          "title": "Closed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "switch_id",
+        "closed"
+      ],
+      "title": "SwitchState",
+      "type": "object"
+    },
+    "TransformerTapChanger": {
+      "properties": {
+        "minimum_position": {
+          "title": "Minimum Position",
+          "type": "integer"
+        },
+        "maximum_position": {
+          "title": "Maximum Position",
+          "type": "integer"
+        },
+        "neutral_position": {
+          "title": "Neutral Position",
+          "type": "integer"
+        },
+        "default_position": {
+          "title": "Default Position",
+          "type": "integer"
+        },
+        "step_percent": {
+          "title": "Step Percent",
+          "type": "number"
+        }
+      },
+      "required": [
+        "minimum_position",
+        "maximum_position",
+        "neutral_position",
+        "default_position",
+        "step_percent"
+      ],
+      "title": "TransformerTapChanger",
+      "type": "object"
+    },
+    "TransformerTapPosition": {
+      "properties": {
+        "branch_id": {
+          "title": "Branch Id",
+          "type": "string"
+        },
+        "position": {
+          "title": "Position",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "branch_id",
+        "position"
+      ],
+      "title": "TransformerTapPosition",
+      "type": "object"
+    },
+    "NetworkModelV2": {
+      "properties": {
+        "network_id": {
+          "title": "Network Id",
+          "type": "string"
+        },
+        "base_mva": {
+          "title": "Base Mva",
+          "type": "number"
+        },
+        "pcc_bus_id": {
+          "title": "Pcc Bus Id",
+          "type": "string"
+        },
+        "buses": {
+          "items": {
+            "$ref": "#/$defs/NetworkBus"
+          },
+          "title": "Buses",
+          "type": "array"
+        },
+        "branches": {
+          "items": {
+            "$ref": "#/$defs/SeriesBranch"
+          },
+          "title": "Branches",
+          "type": "array"
+        },
+        "operating_modes": {
+          "items": {
+            "$ref": "#/$defs/NetworkOperatingMode"
+          },
+          "title": "Operating Modes",
+          "type": "array"
+        },
+        "default_operating_mode_id": {
+          "title": "Default Operating Mode Id",
+          "type": "string"
+        },
+        "provenance": {
+          "$ref": "#/$defs/NetworkDataProvenance"
+        },
+        "phase_model": {
+          "$ref": "#/$defs/NetworkPhaseModel",
+          "default": "balanced_positive_sequence"
+        },
+        "switches": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/NetworkSwitch"
+          },
+          "title": "Switches",
+          "type": "array"
+        },
+        "shunts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ShuntCompensator"
+          },
+          "title": "Shunts",
+          "type": "array"
+        },
+        "contingencies": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/NetworkContingency"
+          },
+          "title": "Contingencies",
+          "type": "array"
+        }
+      },
+      "required": [
+        "network_id",
+        "base_mva",
+        "pcc_bus_id",
+        "buses",
+        "branches",
+        "operating_modes",
+        "default_operating_mode_id",
+        "provenance"
+      ],
+      "title": "NetworkModelV2",
+      "type": "object"
+    },
+    "BoundedBusLoad": {
+      "additionalProperties": false,
+      "properties": {
+        "bus": {
+          "minLength": 1,
+          "title": "Bus",
+          "type": "string"
+        },
+        "p_mw": {
+          "$ref": "#/$defs/Interval"
+        },
+        "q_mvar": {
+          "$ref": "#/$defs/Interval"
+        }
+      },
+      "required": [
+        "bus",
+        "p_mw",
+        "q_mvar"
+      ],
+      "title": "BoundedBusLoad",
+      "type": "object"
+    },
+    "DisturbanceSettings": {
+      "additionalProperties": false,
+      "description": "Parameters of the execution-time disturbance, separate from case forecast seeds.",
+      "properties": {
+        "seed": {
+          "default": 20261110,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "correlation_seconds": {
+          "default": 30,
+          "minimum": 1,
+          "title": "Correlation Seconds",
+          "type": "integer"
+        },
+        "load_fraction": {
+          "default": 0.002,
+          "maximum": 0.2,
+          "minimum": 0,
+          "title": "Load Fraction",
+          "type": "number"
+        },
+        "renewable_fraction": {
+          "default": 0.01,
+          "maximum": 0.5,
+          "minimum": 0,
+          "title": "Renewable Fraction",
+          "type": "number"
+        }
+      },
+      "title": "DisturbanceSettings",
+      "type": "object"
+    },
+    "EventTimeAxis": {
+      "enum": [
+        "clock_minute",
+        "coordination_iteration"
+      ],
+      "title": "EventTimeAxis",
+      "type": "string"
+    },
+    "EventType": {
+      "enum": [
+        "load_drop",
+        "load_surge",
+        "communication_packet_loss",
+        "communication_outage"
+      ],
+      "title": "EventType",
+      "type": "string"
+    },
+    "Experiment": {
+      "additionalProperties": false,
+      "description": "Read and accept metadata from clients and records predating retirement.",
+      "properties": {
+        "factor": {
+          "default": "",
+          "maxLength": 160,
+          "title": "Factor",
+          "type": "string"
+        },
+        "comparison_factor": {
+          "default": "none",
+          "enum": [
+            "none",
+            "events",
+            "storage_enabled",
+            "scenario_type",
+            "initial_energy",
+            "curves",
+            "network"
+          ],
+          "title": "Comparison Factor",
+          "type": "string"
+        }
+      },
+      "title": "Experiment",
+      "type": "object"
+    },
+    "FirmGeneration": {
+      "additionalProperties": false,
+      "properties": {
+        "resource_id": {
+          "minLength": 1,
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "minimum_available_mw": {
+          "minimum": 0,
+          "title": "Minimum Available Mw",
+          "type": "number"
+        }
+      },
+      "required": [
+        "resource_id",
+        "minimum_available_mw"
+      ],
+      "title": "FirmGeneration",
+      "type": "object"
+    },
+    "Interval": {
+      "additionalProperties": false,
+      "properties": {
+        "low": {
+          "title": "Low",
+          "type": "number"
+        },
+        "high": {
+          "title": "High",
+          "type": "number"
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "Interval",
+      "type": "object"
+    },
+    "ScenarioEventRecord": {
+      "additionalProperties": false,
+      "description": "Stored event description; reading evidence does not authorize execution.",
+      "properties": {
+        "event_id": {
+          "maxLength": 48,
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "event_type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventType"
+            },
+            {
+              "enum": [
+                "pv_surge",
+                "wind_surge"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Event Type"
+        },
+        "target": {
+          "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "time_axis": {
+          "$ref": "#/$defs/EventTimeAxis"
+        },
+        "start": {
+          "minimum": 0.0,
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "exclusiveMinimum": 0.0,
+          "title": "End",
+          "type": "number"
+        },
+        "magnitude": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.0,
+          "maximum": 5.0,
+          "title": "Magnitude",
+          "type": "number"
+        },
+        "label": {
+          "default": "场景事件",
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "event_type",
+        "target",
+        "time_axis",
+        "start",
+        "end"
+      ],
+      "title": "ScenarioEventRecord",
+      "type": "object"
+    },
+    "ScenarioType": {
+      "enum": [
+        "single_microgrid",
+        "cluster_coordination"
+      ],
+      "title": "ScenarioType",
+      "type": "string"
+    },
+    "SimulationRequestRecord": {
+      "additionalProperties": false,
+      "description": "Recorded inputs, including historical combinations no longer executable.",
+      "properties": {
+        "name": {
+          "default": "单微网快速仿真",
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "patent2_case": {
+          "anyOf": [
+            {
+              "enum": [
+                "normal",
+                "low_energy"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Patent2 Case"
+        },
+        "region": {
+          "default": "SC",
+          "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+          "title": "Region",
+          "type": "string"
+        },
+        "sample_step_seconds": {
+          "default": 1,
+          "enum": [
+            1,
+            5,
+            10
+          ],
+          "title": "Sample Step Seconds",
+          "type": "integer"
+        },
+        "disturbance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DisturbanceSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "regional_plan_workers": {
+          "anyOf": [
+            {
+              "maximum": 3,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Regional Plan Workers"
+        },
+        "steps": {
+          "default": 8,
+          "maximum": 288,
+          "minimum": 1,
+          "title": "Steps",
+          "type": "integer"
+        },
+        "storage_enabled": {
+          "default": true,
+          "title": "Storage Enabled",
+          "type": "boolean"
+        },
+        "solver": {
+          "$ref": "#/$defs/SolverOptions"
+        },
+        "admm_max_iterations": {
+          "default": 220,
+          "maximum": 1000,
+          "minimum": 4,
+          "title": "Admm Max Iterations",
+          "type": "integer"
+        },
+        "single_boundary": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SingleBoundaryRequest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "single_research": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SingleResearchPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "scenario_type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScenarioType"
+            },
+            {
+              "const": "communication_fault",
+              "type": "string"
+            }
+          ],
+          "default": "single_microgrid",
+          "title": "Scenario Type"
+        },
+        "communication_loss_probability": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Communication Loss Probability"
+        },
+        "communication_max_delay_iterations": {
+          "anyOf": [
+            {
+              "maximum": 20,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Communication Max Delay Iterations"
+        },
+        "communication_outage_region": {
+          "anyOf": [
+            {
+              "enum": [
+                "SC",
+                "YA_B",
+                "YA_C"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Communication Outage Region"
+        },
+        "communication_outage_start_iteration": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Communication Outage Start Iteration"
+        },
+        "communication_outage_end_iteration": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Communication Outage End Iteration"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/ScenarioEventRecord"
+          },
+          "maxItems": 20,
+          "title": "Events",
+          "type": "array"
+        }
+      },
+      "title": "SimulationRequestRecord",
+      "type": "object"
+    },
+    "SingleBoundaryRequest": {
+      "additionalProperties": false,
+      "description": "Absolute envelopes remain valid through execution AND terminal continuation.\n\nThese inputs override research forecasts within the same unified algorithm.\nFixed topology, authority and the declared unified response model apply.",
+      "properties": {
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "loads": {
+          "items": {
+            "$ref": "#/$defs/BoundedBusLoad"
+          },
+          "title": "Loads",
+          "type": "array"
+        },
+        "generation": {
+          "items": {
+            "$ref": "#/$defs/FirmGeneration"
+          },
+          "title": "Generation",
+          "type": "array"
+        },
+        "target_p_mw": {
+          "title": "Target P Mw",
+          "type": "number"
+        },
+        "target_q_mvar": {
+          "title": "Target Q Mvar",
+          "type": "number"
+        },
+        "initial_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "initial_resource_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Initial Resource Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "loads",
+        "generation",
+        "target_p_mw",
+        "target_q_mvar"
+      ],
+      "title": "SingleBoundaryRequest",
+      "type": "object"
+    },
+    "SingleResearchPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "single-research-v3",
+          "default": "single-research-v3",
+          "title": "Version",
+          "type": "string"
+        },
+        "source": {
+          "default": "Configurable research bounds for the seeded synthetic study; not field-validated limits",
+          "title": "Source",
+          "type": "string"
+        },
+        "load_relative_error": {
+          "default": 0.025,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Load Relative Error",
+          "type": "number"
+        },
+        "wind_nameplate_error": {
+          "default": 0.05,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Wind Nameplate Error",
+          "type": "number"
+        },
+        "pv_nameplate_error": {
+          "default": 0.15,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Pv Nameplate Error",
+          "type": "number"
+        },
+        "settling_resolution": {
+          "default": 0.0001,
+          "exclusiveMinimum": 0,
+          "maximum": 0.001,
+          "title": "Settling Resolution",
+          "type": "number"
+        },
+        "backup_maximum_steps": {
+          "default": 90,
+          "maximum": 240,
+          "minimum": 10,
+          "title": "Backup Maximum Steps",
+          "type": "integer"
+        },
+        "planning_pf_tangent_fraction": {
+          "default": 0.6,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Planning Pf Tangent Fraction",
+          "type": "number"
+        },
+        "forecast_interpolation": {
+          "default": "linear",
+          "enum": [
+            "linear",
+            "hold"
+          ],
+          "title": "Forecast Interpolation",
+          "type": "string"
+        },
+        "track_outgoing_load_envelope": {
+          "default": false,
+          "title": "Track Outgoing Load Envelope",
+          "type": "boolean"
+        },
+        "storage_tracking_reserve_mwh": {
+          "default": 0.002,
+          "minimum": 0,
+          "title": "Storage Tracking Reserve Mwh",
+          "type": "number"
+        },
+        "energy_reference_cost_cny_per_mwh": {
+          "default": 50,
+          "minimum": 0,
+          "title": "Energy Reference Cost Cny Per Mwh",
+          "type": "number"
+        },
+        "certified_economic_candidates": {
+          "default": 3,
+          "maximum": 8,
+          "minimum": 1,
+          "title": "Certified Economic Candidates",
+          "type": "integer"
+        },
+        "allocation_search_budget": {
+          "default": 6,
+          "maximum": 32,
+          "minimum": 1,
+          "title": "Allocation Search Budget",
+          "type": "integer"
+        },
+        "renewable_command_reserve_mw": {
+          "default": 0.02,
+          "minimum": 0,
+          "title": "Renewable Command Reserve Mw",
+          "type": "number"
+        },
+        "reactive_regulator_reference_fraction": {
+          "default": 0.7,
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Reactive Regulator Reference Fraction",
+          "type": "number"
+        },
+        "terminal_persistence": {
+          "const": "last_forecast_envelope",
+          "default": "last_forecast_envelope",
+          "title": "Terminal Persistence",
+          "type": "string"
+        },
+        "within_step_disturbance": {
+          "default": "zero_order_hold",
+          "enum": [
+            "zero_order_hold",
+            "bounded_load_change"
+          ],
+          "title": "Within Step Disturbance",
+          "type": "string"
+        },
+        "recertify_forecast_excursions": {
+          "default": false,
+          "title": "Recertify Forecast Excursions",
+          "type": "boolean"
+        }
+      },
+      "title": "SingleResearchPolicy",
+      "type": "object"
+    },
+    "SolverFormulation": {
+      "enum": [
+        "misocp",
+        "legacy_milp"
+      ],
+      "title": "SolverFormulation",
+      "type": "string"
+    },
+    "SolverOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "formulation": {
+          "$ref": "#/$defs/SolverFormulation",
+          "default": "misocp"
+        },
+        "time_limit_seconds": {
+          "default": 60.0,
+          "exclusiveMinimum": 0.0,
+          "maximum": 1800,
+          "title": "Time Limit Seconds",
+          "type": "number"
+        },
+        "quality_policy": {
+          "anyOf": [
+            {
+              "const": "quality-first-v1",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quality Policy"
+        },
+        "single_solve_seconds": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 1800,
+                  "type": "number"
+                },
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 1800,
+                  "type": "number"
+                },
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 1800,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Three strictly increasing time limits in seconds for single-microgrid optimization.",
+          "title": "Single Solve Seconds"
+        }
+      },
+      "title": "SolverOptions",
+      "type": "object"
+    },
+    "TubeState": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        },
+        "energy_mwh": {
+          "title": "Energy Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar",
+        "energy_mwh"
+      ],
+      "title": "TubeState",
+      "type": "object"
+    },
+    "FrozenRun": {
+      "additionalProperties": false,
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/SimulationRequestRecord"
+        },
+        "experiment": {
+          "$ref": "#/$defs/Experiment",
+          "deprecated": true
+        },
+        "parent_run_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Run Id"
+        },
+        "pcc_target": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pcc Target"
+        },
+        "expected_revision": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Revision"
+        },
+        "revision": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "case_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Case Id"
+        },
+        "research_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Research Version",
+          "type": "integer"
+        },
+        "case": {
+          "$ref": "#/$defs/ResearchCase"
+        },
+        "code_sha256": {
+          "title": "Code Sha256",
+          "type": "string"
+        },
+        "runtime_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Runtime Versions",
+          "type": "object"
+        },
+        "case_source_json": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Case Source Json"
+        },
+        "curve_sha256": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Curve Sha256",
+          "type": "array"
+        }
+      },
+      "required": [
+        "request",
+        "revision",
+        "case",
+        "code_sha256"
+      ],
+      "title": "FrozenRun",
+      "type": "object"
+    },
+    "ResearchSimulationRequest": {
+      "additionalProperties": false,
+      "description": "Executable request; validated separately from stored historical evidence.",
+      "properties": {
+        "name": {
+          "default": "单微网快速仿真",
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "patent2_case": {
+          "anyOf": [
+            {
+              "enum": [
+                "normal",
+                "low_energy"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Patent2 Case"
+        },
+        "region": {
+          "default": "SC",
+          "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+          "title": "Region",
+          "type": "string"
+        },
+        "sample_step_seconds": {
+          "default": 1,
+          "enum": [
+            1,
+            5,
+            10
+          ],
+          "title": "Sample Step Seconds",
+          "type": "integer"
+        },
+        "disturbance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DisturbanceSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "regional_plan_workers": {
+          "anyOf": [
+            {
+              "maximum": 3,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Regional Plan Workers"
+        },
+        "steps": {
+          "default": 8,
+          "maximum": 288,
+          "minimum": 1,
+          "title": "Steps",
+          "type": "integer"
+        },
+        "storage_enabled": {
+          "default": true,
+          "title": "Storage Enabled",
+          "type": "boolean"
+        },
+        "solver": {
+          "$ref": "#/$defs/SolverOptions"
+        },
+        "admm_max_iterations": {
+          "default": 220,
+          "maximum": 1000,
+          "minimum": 4,
+          "title": "Admm Max Iterations",
+          "type": "integer"
+        },
+        "single_boundary": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SingleBoundaryRequest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "single_research": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SingleResearchPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "scenario_type": {
+          "$ref": "#/$defs/ScenarioType",
+          "default": "single_microgrid"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/ScenarioEvent"
+          },
+          "maxItems": 20,
+          "title": "Events",
+          "type": "array"
+        }
+      },
+      "title": "ResearchSimulationRequest",
+      "type": "object"
+    },
+    "ScenarioEvent": {
+      "additionalProperties": false,
+      "description": "Executable load event on the study clock.",
+      "properties": {
+        "event_id": {
+          "maxLength": 48,
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "event_type": {
+          "enum": [
+            "load_surge",
+            "load_drop"
+          ],
+          "title": "Event Type",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "time_axis": {
+          "const": "clock_minute",
+          "title": "Time Axis",
+          "type": "string"
+        },
+        "start": {
+          "minimum": 0.0,
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "exclusiveMinimum": 0.0,
+          "title": "End",
+          "type": "number"
+        },
+        "magnitude": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.0,
+          "maximum": 5.0,
+          "title": "Magnitude",
+          "type": "number"
+        },
+        "label": {
+          "default": "场景事件",
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "event_type",
+        "target",
+        "time_axis",
+        "start",
+        "end"
+      ],
+      "title": "ScenarioEvent",
+      "type": "object"
+    },
+    "RunSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/ResearchSimulationRequest"
+        },
+        "experiment": {
+          "$ref": "#/$defs/Experiment",
+          "deprecated": true
+        },
+        "parent_run_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Run Id"
+        },
+        "pcc_target": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pcc Target"
+        },
+        "expected_revision": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Revision"
+        },
+        "revision": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request",
+        "revision"
+      ],
+      "title": "RunSpec",
+      "type": "object"
+    },
+    "RegionInspection": {
+      "properties": {
+        "region": {
+          "title": "Region",
+          "type": "string"
+        },
+        "period": {
+          "title": "Period",
+          "type": "integer"
+        },
+        "buses": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Buses",
+          "type": "array"
+        },
+        "branches": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Branches",
+          "type": "array"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/ResourceLocation"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "series": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "title": "Series",
+          "type": "object"
+        },
+        "converged": {
+          "title": "Converged",
+          "type": "boolean"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "pcc_p_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pcc P Mw"
+        },
+        "pcc_q_mvar": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pcc Q Mvar"
+        },
+        "loss_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Loss Mw"
+        },
+        "voltage_pu": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Voltage Pu",
+          "type": "object"
+        },
+        "loading_pu": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Loading Pu",
+          "type": "object"
+        }
+      },
+      "required": [
+        "region",
+        "period",
+        "buses",
+        "branches",
+        "resources",
+        "series",
+        "converged",
+        "reason",
+        "pcc_p_mw",
+        "pcc_q_mvar",
+        "loss_mw",
+        "voltage_pu",
+        "loading_pu"
+      ],
+      "title": "RegionInspection",
+      "type": "object"
+    },
+    "ResourceLocation": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "bus": {
+          "title": "Bus",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "bus",
+        "kind"
+      ],
+      "title": "ResourceLocation",
+      "type": "object"
+    },
+    "Inspection": {
+      "properties": {
+        "revision": {
+          "title": "Revision",
+          "type": "string"
+        },
+        "regions": {
+          "items": {
+            "$ref": "#/$defs/RegionInspection"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "steps": {
+          "title": "Steps",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "revision",
+        "regions",
+        "steps"
+      ],
+      "title": "Inspection",
+      "type": "object"
+    },
+    "FrozenRegionVersion": {
+      "additionalProperties": false,
+      "properties": {
+        "region": {
+          "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+          "title": "Region",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "region_name": {
+          "title": "Region Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "region",
+        "title",
+        "revision",
+        "region_name"
+      ],
+      "title": "FrozenRegionVersion",
+      "type": "object"
+    },
+    "RegionCatalog": {
+      "properties": {
+        "versions": {
+          "items": {
+            "$ref": "#/$defs/FrozenRegionVersion"
+          },
+          "title": "Versions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "versions"
+      ],
+      "title": "RegionCatalog",
+      "type": "object"
+    },
+    "ClusterSelection": {
+      "additionalProperties": false,
+      "properties": {
+        "revisions": {
+          "items": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "minItems": 2,
+          "title": "Revisions",
+          "type": "array"
+        },
+        "title": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "cluster_import_limit_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Cluster Import Limit Mw",
+          "type": "number"
+        },
+        "tariff": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TariffCurve"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "revisions",
+        "title",
+        "cluster_import_limit_mw"
+      ],
+      "title": "ClusterSelection",
+      "type": "object"
+    },
+    "FrozenCaseVersion": {
+      "properties": {
+        "revision": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "regions": {
+          "items": {
+            "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "start": {
+          "title": "Start",
+          "type": "string"
+        },
+        "intervals": {
+          "title": "Intervals",
+          "type": "integer"
+        },
+        "interval_minutes": {
+          "title": "Interval Minutes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "revision",
+        "title",
+        "regions",
+        "start",
+        "intervals",
+        "interval_minutes"
+      ],
+      "title": "FrozenCaseVersion",
+      "type": "object"
+    },
+    "CaseCatalog": {
+      "properties": {
+        "versions": {
+          "items": {
+            "$ref": "#/$defs/FrozenCaseVersion"
+          },
+          "title": "Versions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "versions"
+      ],
+      "title": "CaseCatalog",
+      "type": "object"
+    },
+    "SavedCase": {
+      "properties": {
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "input_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Input Sha256",
+          "type": "string"
+        },
+        "regions": {
+          "items": {
+            "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "region_name": {
+          "title": "Region Name",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "string"
+        },
+        "intervals": {
+          "title": "Intervals",
+          "type": "integer"
+        },
+        "interval_minutes": {
+          "title": "Interval Minutes",
+          "type": "integer"
+        },
+        "fixed_profile": {
+          "default": false,
+          "title": "Fixed Profile",
+          "type": "boolean"
+        },
+        "operating_rules": {
+          "anyOf": [
+            {
+              "const": "local-pv-v1",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operating Rules"
+        }
+      },
+      "required": [
+        "case_id",
+        "title",
+        "input_sha256",
+        "regions",
+        "region_name",
+        "start",
+        "intervals",
+        "interval_minutes"
+      ],
+      "title": "SavedCase",
+      "type": "object"
+    },
+    "SavedCases": {
+      "properties": {
+        "cases": {
+          "items": {
+            "$ref": "#/$defs/SavedCase"
+          },
+          "title": "Cases",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cases"
+      ],
+      "title": "SavedCases",
+      "type": "object"
+    },
+    "CaseName": {
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "CaseName",
+      "type": "object"
+    },
+    "CaseRunOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/ResearchSimulationRequest"
+        },
+        "experiment": {
+          "$ref": "#/$defs/Experiment",
+          "deprecated": true
+        },
+        "parent_run_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Run Id"
+        },
+        "pcc_target": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pcc Target"
+        },
+        "expected_revision": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Revision"
+        }
+      },
+      "required": [
+        "request"
+      ],
+      "title": "CaseRunOptions",
+      "type": "object"
+    },
+    "ClusterCaseSelection": {
+      "additionalProperties": false,
+      "properties": {
+        "case_ids": {
+          "items": {
+            "pattern": "^(?:[a-f0-9]{32}|[a-f0-9]{64})$",
+            "type": "string"
+          },
+          "minItems": 2,
+          "title": "Case Ids",
+          "type": "array"
+        },
+        "title": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "cluster_import_limit_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Cluster Import Limit Mw",
+          "type": "number"
+        }
+      },
+      "required": [
+        "case_ids",
+        "title",
+        "cluster_import_limit_mw"
+      ],
+      "title": "ClusterCaseSelection",
+      "type": "object"
+    },
+    "ACBoxCertificate": {
+      "additionalProperties": false,
+      "description": "Bounds imply existence and uniqueness only inside the recorded voltage discs.",
+      "properties": {
+        "model": {
+          "default": "radial-ac-disc-v1",
+          "enum": [
+            "radial-ac-disc-v1",
+            "radial-ac-disc-v2"
+          ],
+          "title": "Model",
+          "type": "string"
+        },
+        "slack_voltage_input_pu": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "certified": {
+          "title": "Certified",
+          "type": "boolean"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "voltage_center": {
+          "default": [],
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Voltage Center",
+          "type": "array"
+        },
+        "voltage_radius_pu": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Voltage Radius Pu"
+        },
+        "contraction_upper": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Contraction Upper"
+        },
+        "high_voltage_uniqueness_upper": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "High Voltage Uniqueness Upper"
+        },
+        "voltage_bounds": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Voltage Bounds",
+          "type": "array"
+        },
+        "branch_mva_upper": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "Branch Mva Upper",
+          "type": "array"
+        },
+        "branch_current_pu_bounds": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Branch Current Pu Bounds",
+          "type": "array"
+        },
+        "pcc_p_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pcc_q_mvar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "balance_scope": {
+          "default": "independent_bus_box",
+          "enum": [
+            "independent_bus_box",
+            "aggregate_constrained_box"
+          ],
+          "title": "Balance Scope",
+          "type": "string"
+        },
+        "aggregate_p_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "aggregate_q_mvar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "certified"
+      ],
+      "title": "ACBoxCertificate",
+      "type": "object"
+    },
+    "EnvelopeBranch": {
+      "additionalProperties": false,
+      "properties": {
+        "parent": {
+          "minimum": 0,
+          "title": "Parent",
+          "type": "integer"
+        },
+        "child": {
+          "minimum": 0,
+          "title": "Child",
+          "type": "integer"
+        },
+        "r_pu": {
+          "minimum": 0,
+          "title": "R Pu",
+          "type": "number"
+        },
+        "x_pu": {
+          "minimum": 0,
+          "title": "X Pu",
+          "type": "number"
+        },
+        "tap": {
+          "exclusiveMinimum": 0,
+          "title": "Tap",
+          "type": "number"
+        },
+        "rating_mva": {
+          "exclusiveMinimum": 0,
+          "title": "Rating Mva",
+          "type": "number"
+        }
+      },
+      "required": [
+        "parent",
+        "child",
+        "r_pu",
+        "x_pu",
+        "tap",
+        "rating_mva"
+      ],
+      "title": "EnvelopeBranch",
+      "type": "object"
+    },
+    "InitialBranch": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "branch_kind": {
+          "enum": [
+            "line",
+            "transformer"
+          ],
+          "title": "Branch Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "branch_kind"
+      ],
+      "title": "InitialBranch",
+      "type": "object"
+    },
+    "InitialSources": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "enum": [
+            "measured",
+            "specified",
+            "computed",
+            "equipment"
+          ],
+          "title": "P Mw",
+          "type": "string"
+        },
+        "q_mvar": {
+          "enum": [
+            "measured",
+            "specified",
+            "computed",
+            "equipment"
+          ],
+          "title": "Q Mvar",
+          "type": "string"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar"
+      ],
+      "title": "InitialSources",
+      "type": "object"
+    },
+    "MultiDeviceModel": {
+      "additionalProperties": false,
+      "description": "Minute response with an explicit energy axis, including an empty axis.",
+      "properties": {
+        "version": {
+          "const": "unified-multi-device-v1",
+          "default": "unified-multi-device-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/TubeResource"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "alpha_q": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Alpha Q",
+          "type": "number"
+        },
+        "aggregate_q_ramp_mvar": {
+          "minimum": 0,
+          "title": "Aggregate Q Ramp Mvar",
+          "type": "number"
+        },
+        "step_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Step Minutes",
+          "type": "number"
+        },
+        "storages": {
+          "items": {
+            "$ref": "#/$defs/TubeStorage"
+          },
+          "title": "Storages",
+          "type": "array"
+        },
+        "context_id": {
+          "minLength": 1,
+          "title": "Context Id",
+          "type": "string"
+        },
+        "settling_resolution": {
+          "default": 0.0001,
+          "exclusiveMinimum": 0,
+          "maximum": 0.001,
+          "title": "Settling Resolution",
+          "type": "number"
+        }
+      },
+      "required": [
+        "resources",
+        "alpha_q",
+        "aggregate_q_ramp_mvar",
+        "step_minutes",
+        "storages",
+        "context_id"
+      ],
+      "title": "MultiDeviceModel",
+      "type": "object"
+    },
+    "MultiDeviceState": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        },
+        "storage_energy_mwh": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Storage Energy Mwh",
+          "type": "object"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar",
+        "storage_energy_mwh"
+      ],
+      "title": "MultiDeviceState",
+      "type": "object"
+    },
+    "RadialEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "slack_voltage_bounds_pu": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "network_id": {
+          "minLength": 1,
+          "title": "Network Id",
+          "type": "string"
+        },
+        "buses": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Buses",
+          "type": "array"
+        },
+        "branches": {
+          "items": {
+            "$ref": "#/$defs/EnvelopeBranch"
+          },
+          "title": "Branches",
+          "type": "array"
+        },
+        "slack": {
+          "minimum": 0,
+          "title": "Slack",
+          "type": "integer"
+        },
+        "base_mva": {
+          "exclusiveMinimum": 0,
+          "title": "Base Mva",
+          "type": "number"
+        },
+        "slack_voltage_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Slack Voltage Pu",
+          "type": "number"
+        },
+        "shunt_q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Shunt Q Mvar",
+          "type": "array"
+        },
+        "voltage_min_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Voltage Min Pu",
+          "type": "number"
+        },
+        "voltage_max_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Voltage Max Pu",
+          "type": "number"
+        },
+        "pcc_min_mw": {
+          "minimum": 0,
+          "title": "Pcc Min Mw",
+          "type": "number"
+        },
+        "pcc_max_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Pcc Max Mw",
+          "type": "number"
+        },
+        "pf_min": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Pf Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "network_id",
+        "buses",
+        "branches",
+        "slack",
+        "base_mva",
+        "slack_voltage_pu",
+        "shunt_q_mvar",
+        "voltage_min_pu",
+        "voltage_max_pu",
+        "pcc_min_mw",
+        "pcc_max_mw",
+        "pf_min"
+      ],
+      "title": "RadialEnvelope",
+      "type": "object"
+    },
+    "SingleForecastEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "loads": {
+          "items": {
+            "$ref": "#/$defs/BoundedBusLoad"
+          },
+          "title": "Loads",
+          "type": "array"
+        },
+        "generation": {
+          "items": {
+            "$ref": "#/$defs/FirmGeneration"
+          },
+          "title": "Generation",
+          "type": "array"
+        }
+      },
+      "required": [
+        "loads",
+        "generation"
+      ],
+      "title": "SingleForecastEnvelope",
+      "type": "object"
+    },
+    "SingleInitialNetwork": {
+      "additionalProperties": false,
+      "properties": {
+        "startup": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StartupAssessment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        },
+        "observation": {
+          "$ref": "#/$defs/SingleForecastEnvelope"
+        },
+        "branches": {
+          "items": {
+            "$ref": "#/$defs/InitialBranch"
+          },
+          "title": "Branches",
+          "type": "array"
+        },
+        "certificate": {
+          "$ref": "#/$defs/ACBoxCertificate"
+        },
+        "branch_sending_p_mw_bounds": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Interval"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch Sending P Mw Bounds"
+        },
+        "active_loss_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "start",
+        "observation",
+        "branches",
+        "certificate"
+      ],
+      "title": "SingleInitialNetwork",
+      "type": "object"
+    },
+    "StartupAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "sources": {
+          "additionalProperties": {
+            "$ref": "#/$defs/InitialSources"
+          },
+          "title": "Sources",
+          "type": "object"
+        },
+        "proposal_method": {
+          "default": "",
+          "title": "Proposal Method",
+          "type": "string"
+        },
+        "search_settings": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {},
+          "title": "Search Settings",
+          "type": "object"
+        },
+        "certified": {
+          "title": "Certified",
+          "type": "boolean"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "pcc_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pcc_mvar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "sources",
+        "certified"
+      ],
+      "title": "StartupAssessment",
+      "type": "object"
+    },
+    "TubeDeviceModel": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "default": "cluster-device-v1",
+          "enum": [
+            "unified-device-v1",
+            "cluster-device-v1"
+          ],
+          "title": "Version",
+          "type": "string"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/TubeResource"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "alpha_q": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Alpha Q",
+          "type": "number"
+        },
+        "aggregate_q_ramp_mvar": {
+          "minimum": 0,
+          "title": "Aggregate Q Ramp Mvar",
+          "type": "number"
+        },
+        "step_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Step Minutes",
+          "type": "number"
+        },
+        "energy_mwh": {
+          "$ref": "#/$defs/Interval"
+        },
+        "eta_charge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Charge",
+          "type": "number"
+        },
+        "eta_discharge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Discharge",
+          "type": "number"
+        },
+        "context_id": {
+          "minLength": 1,
+          "title": "Context Id",
+          "type": "string"
+        },
+        "settling_resolution": {
+          "default": 0.0001,
+          "exclusiveMinimum": 0,
+          "maximum": 0.001,
+          "title": "Settling Resolution",
+          "type": "number"
+        }
+      },
+      "required": [
+        "resources",
+        "alpha_q",
+        "aggregate_q_ramp_mvar",
+        "step_minutes",
+        "energy_mwh",
+        "eta_charge",
+        "eta_discharge",
+        "context_id"
+      ],
+      "title": "TubeDeviceModel",
+      "type": "object"
+    },
+    "TubeResource": {
+      "additionalProperties": false,
+      "properties": {
+        "resource_id": {
+          "minLength": 1,
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "bus": {
+          "minLength": 1,
+          "title": "Bus",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "wind",
+            "pv",
+            "storage",
+            "svg"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "p": {
+          "$ref": "#/$defs/Interval"
+        },
+        "q": {
+          "$ref": "#/$defs/Interval"
+        },
+        "s_mva": {
+          "exclusiveMinimum": 0,
+          "title": "S Mva",
+          "type": "number"
+        },
+        "q_over_p": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Q Over P"
+        },
+        "alpha_p": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Alpha P",
+          "type": "number"
+        },
+        "ramp_p_mw": {
+          "minimum": 0,
+          "title": "Ramp P Mw",
+          "type": "number"
+        }
+      },
+      "required": [
+        "resource_id",
+        "bus",
+        "kind",
+        "p",
+        "q",
+        "s_mva",
+        "alpha_p",
+        "ramp_p_mw"
+      ],
+      "title": "TubeResource",
+      "type": "object"
+    },
+    "TubeStorage": {
+      "additionalProperties": false,
+      "properties": {
+        "resource_id": {
+          "minLength": 1,
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "energy_mwh": {
+          "$ref": "#/$defs/Interval"
+        },
+        "eta_charge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Charge",
+          "type": "number"
+        },
+        "eta_discharge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Discharge",
+          "type": "number"
+        }
+      },
+      "required": [
+        "resource_id",
+        "energy_mwh",
+        "eta_charge",
+        "eta_discharge"
+      ],
+      "title": "TubeStorage",
+      "type": "object"
+    },
+    "SingleInitialPreview": {
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "region": {
+          "title": "Region",
+          "type": "string"
+        },
+        "initialization": {
+          "enum": [
+            "declared_actual_state",
+            "declared_safe_state",
+            "computed_state",
+            "mixed_state"
+          ],
+          "title": "Initialization",
+          "type": "string"
+        },
+        "initial": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeState"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceState"
+            }
+          ],
+          "title": "Initial"
+        },
+        "network": {
+          "$ref": "#/$defs/RadialEnvelope"
+        },
+        "devices": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeDeviceModel"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceModel"
+            }
+          ],
+          "title": "Devices"
+        },
+        "initial_network": {
+          "$ref": "#/$defs/SingleInitialNetwork"
+        }
+      },
+      "required": [
+        "revision",
+        "region",
+        "initialization",
+        "initial",
+        "network",
+        "devices",
+        "initial_network"
+      ],
+      "title": "SingleInitialPreview",
+      "type": "object"
+    },
+    "TariffPreview": {
+      "properties": {
+        "price_cny_per_mwh": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Price Cny Per Mwh",
+          "type": "array"
+        }
+      },
+      "required": [
+        "price_cny_per_mwh"
+      ],
+      "title": "TariffPreview",
+      "type": "object"
+    },
+    "BusImpedance": {
+      "additionalProperties": false,
+      "properties": {
+        "node": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Node",
+          "type": "string"
+        },
+        "large_mode_ohm": {
+          "exclusiveMinimum": 0,
+          "title": "Large Mode Ohm",
+          "type": "number"
+        },
+        "small_mode_ohm": {
+          "exclusiveMinimum": 0,
+          "title": "Small Mode Ohm",
+          "type": "number"
+        },
+        "source": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node",
+        "large_mode_ohm",
+        "small_mode_ohm",
+        "source"
+      ],
+      "title": "BusImpedance",
+      "type": "object"
+    },
+    "InstalledResource": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "node": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Node",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "wind",
+            "pv",
+            "storage",
+            "svg"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "capacity": {
+          "exclusiveMinimum": 0,
+          "title": "Capacity",
+          "type": "number"
+        },
+        "energy_mwh": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Energy Mwh"
+        },
+        "source": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "node",
+        "kind",
+        "capacity",
+        "energy_mwh",
+        "source"
+      ],
+      "title": "InstalledResource",
+      "type": "object"
+    },
+    "InventoryBranch": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "start": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "End",
+          "type": "string"
+        },
+        "source": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "rating_mva": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rating Mva"
+        }
+      },
+      "required": [
+        "name",
+        "start",
+        "end",
+        "source",
+        "rating_mva"
+      ],
+      "title": "InventoryBranch",
+      "type": "object"
+    },
+    "InventoryNode": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "station": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Station",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "voltage_kv": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Voltage Kv"
+        },
+        "external": {
+          "default": false,
+          "title": "External",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "station",
+        "name",
+        "voltage_kv"
+      ],
+      "title": "InventoryNode",
+      "type": "object"
+    },
+    "InventoryRegion": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "boundary": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Boundary",
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "maxLength": 240,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Notes",
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/InventoryNode"
+          },
+          "maxItems": 500,
+          "minItems": 1,
+          "title": "Nodes",
+          "type": "array"
+        },
+        "branches": {
+          "items": {
+            "$ref": "#/$defs/InventoryBranch"
+          },
+          "maxItems": 1000,
+          "title": "Branches",
+          "type": "array"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/InstalledResource"
+          },
+          "maxItems": 1000,
+          "title": "Resources",
+          "type": "array"
+        },
+        "impedances": {
+          "items": {
+            "$ref": "#/$defs/BusImpedance"
+          },
+          "maxItems": 500,
+          "title": "Impedances",
+          "type": "array"
+        },
+        "meters": {
+          "items": {
+            "maxLength": 240,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 500,
+          "title": "Meters",
+          "type": "array"
+        },
+        "diagram_caption": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Diagram Caption",
+          "type": "string"
+        },
+        "diagram_width": {
+          "exclusiveMinimum": 0,
+          "maximum": 8192,
+          "title": "Diagram Width",
+          "type": "integer"
+        },
+        "diagram_height": {
+          "exclusiveMinimum": 0,
+          "maximum": 8192,
+          "title": "Diagram Height",
+          "type": "integer"
+        },
+        "diagram_png": {
+          "anyOf": [
+            {
+              "maxLength": 1500000,
+              "pattern": "^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diagram Png"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "boundary",
+        "notes",
+        "nodes",
+        "branches",
+        "resources",
+        "impedances",
+        "meters",
+        "diagram_caption",
+        "diagram_width",
+        "diagram_height"
+      ],
+      "title": "InventoryRegion",
+      "type": "object"
+    },
+    "InventorySource": {
+      "additionalProperties": false,
+      "properties": {
+        "filename": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "filename",
+        "sha256"
+      ],
+      "title": "InventorySource",
+      "type": "object"
+    },
+    "InventoryTie": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "first_region": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "First Region",
+          "type": "string"
+        },
+        "first_node": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "First Node",
+          "type": "string"
+        },
+        "second_region": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Second Region",
+          "type": "string"
+        },
+        "second_node": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Second Node",
+          "type": "string"
+        },
+        "source": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "first_region",
+        "first_node",
+        "second_region",
+        "second_node",
+        "source"
+      ],
+      "title": "InventoryTie",
+      "type": "object"
+    },
+    "NetworkInventory": {
+      "additionalProperties": false,
+      "description": "Installed MW (wind/PCS), kWp (PV), Mvar (SVG), and MWh (storage).",
+      "properties": {
+        "version": {
+          "const": "network-inventory-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "members": {
+          "items": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Members",
+          "type": "array"
+        },
+        "regions": {
+          "items": {
+            "$ref": "#/$defs/InventoryRegion"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Regions",
+          "type": "array"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/InventorySource"
+          },
+          "maxItems": 50,
+          "title": "Sources",
+          "type": "array"
+        },
+        "ties": {
+          "items": {
+            "$ref": "#/$defs/InventoryTie"
+          },
+          "maxItems": 500,
+          "title": "Ties",
+          "type": "array"
+        }
+      },
+      "required": [
+        "version",
+        "title",
+        "members",
+        "regions",
+        "sources",
+        "ties"
+      ],
+      "title": "NetworkInventory",
+      "type": "object"
+    },
+    "CaseLoadEvent": {
+      "additionalProperties": false,
+      "description": "A load event addressed to a member of the stored network.",
+      "properties": {
+        "event_id": {
+          "maxLength": 48,
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "event_type": {
+          "enum": [
+            "load_surge",
+            "load_drop"
+          ],
+          "title": "Event Type",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "time_axis": {
+          "const": "clock_minute",
+          "title": "Time Axis",
+          "type": "string"
+        },
+        "start": {
+          "minimum": 0.0,
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "exclusiveMinimum": 0.0,
+          "title": "End",
+          "type": "number"
+        },
+        "magnitude": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.0,
+          "maximum": 5.0,
+          "title": "Magnitude",
+          "type": "number"
+        },
+        "label": {
+          "default": "场景事件",
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "event_type",
+        "target",
+        "time_axis",
+        "start",
+        "end"
+      ],
+      "title": "CaseLoadEvent",
+      "type": "object"
+    },
+    "DeviceCommandEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "event_type": {
+          "const": "device_pq_command",
+          "title": "Event Type",
+          "type": "string"
+        },
+        "event_id": {
+          "maxLength": 48,
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Device Id",
+          "type": "string"
+        },
+        "start_minute": {
+          "exclusiveMaximum": 1440,
+          "minimum": 0,
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "validity_minutes": {
+          "exclusiveMinimum": 0,
+          "maximum": 1440,
+          "title": "Validity Minutes",
+          "type": "integer"
+        },
+        "p_mw": {
+          "title": "P Mw",
+          "type": "number"
+        },
+        "q_mvar": {
+          "title": "Q Mvar",
+          "type": "number"
+        }
+      },
+      "required": [
+        "event_type",
+        "event_id",
+        "target",
+        "device_id",
+        "start_minute",
+        "validity_minutes",
+        "p_mw",
+        "q_mvar"
+      ],
+      "title": "DeviceCommandEvent",
+      "type": "object"
+    },
+    "EmbeddedMemberSource": {
+      "additionalProperties": false,
+      "properties": {
+        "region": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Region",
+          "type": "string"
+        },
+        "case_id": {
+          "pattern": "^(?:[a-f0-9]{32}|[a-f0-9]{64})$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "input_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Input Sha256",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "region",
+        "case_id",
+        "input_sha256",
+        "title"
+      ],
+      "title": "EmbeddedMemberSource",
+      "type": "object"
+    },
+    "FleetClusterLimits": {
+      "additionalProperties": false,
+      "properties": {
+        "import_limit_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Import Limit Mw",
+          "type": "number"
+        },
+        "min_power_factor": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Min Power Factor",
+          "type": "number"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "startup_generation_fraction": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Startup Generation Fraction"
+        }
+      },
+      "required": [
+        "import_limit_mw",
+        "min_power_factor",
+        "source"
+      ],
+      "title": "FleetClusterLimits",
+      "type": "object"
+    },
+    "InitialReading": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "source": {
+          "enum": [
+            "measured",
+            "specified"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "source"
+      ],
+      "title": "InitialReading",
+      "type": "object"
+    },
+    "LocalOperatingRules": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "local-pv-v1",
+          "default": "local-pv-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "emergency_change_fraction": {
+          "default": 0.1,
+          "exclusiveMinimum": 0,
+          "title": "Emergency Change Fraction",
+          "type": "number"
+        },
+        "recovery_step_fraction": {
+          "default": 0.25,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Recovery Step Fraction",
+          "type": "number"
+        },
+        "recovery_wait_minutes": {
+          "default": 3,
+          "minimum": 1,
+          "title": "Recovery Wait Minutes",
+          "type": "integer"
+        },
+        "storage_schedule_clock": {
+          "default": "study",
+          "enum": [
+            "study",
+            "daily_utc_plus_8"
+          ],
+          "title": "Storage Schedule Clock",
+          "type": "string"
+        },
+        "storage_schedule_mw": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Storage Schedule Mw",
+          "type": "object"
+        }
+      },
+      "title": "LocalOperatingRules",
+      "type": "object"
+    },
+    "ProfileRenewable": {
+      "additionalProperties": false,
+      "properties": {
+        "initial_p": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InitialReading"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "initial_q": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InitialReading"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "bus": {
+          "title": "Bus",
+          "type": "string"
+        },
+        "available_mw": {
+          "items": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "title": "Available Mw",
+          "type": "array"
+        },
+        "apparent_mva": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Apparent Mva"
+        },
+        "reactive_limit_mvar": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Reactive Limit Mvar",
+          "type": "number"
+        },
+        "reactive_over_active": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reactive Over Active"
+        }
+      },
+      "required": [
+        "id",
+        "bus",
+        "available_mw"
+      ],
+      "title": "ProfileRenewable",
+      "type": "object"
+    },
+    "ProfileStorage": {
+      "additionalProperties": false,
+      "properties": {
+        "initial_p": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InitialReading"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "initial_q": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InitialReading"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "bus": {
+          "title": "Bus",
+          "type": "string"
+        },
+        "power_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Power Mw",
+          "type": "number"
+        },
+        "capacity_mwh": {
+          "exclusiveMinimum": 0,
+          "title": "Capacity Mwh",
+          "type": "number"
+        },
+        "initial_mwh": {
+          "minimum": 0,
+          "title": "Initial Mwh",
+          "type": "number"
+        },
+        "minimum_mwh": {
+          "minimum": 0,
+          "title": "Minimum Mwh",
+          "type": "number"
+        },
+        "eta_charge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Charge",
+          "type": "number"
+        },
+        "eta_discharge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Discharge",
+          "type": "number"
+        },
+        "apparent_mva": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Apparent Mva"
+        },
+        "reactive_limit_mvar": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Reactive Limit Mvar",
+          "type": "number"
+        },
+        "terminal_mwh": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Terminal Mwh"
+        }
+      },
+      "required": [
+        "id",
+        "bus",
+        "power_mw",
+        "capacity_mwh",
+        "initial_mwh",
+        "minimum_mwh",
+        "eta_charge",
+        "eta_discharge"
+      ],
+      "title": "ProfileStorage",
+      "type": "object"
+    },
+    "ProfileSvg": {
+      "additionalProperties": false,
+      "properties": {
+        "initial_p": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InitialReading"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "initial_q": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InitialReading"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "bus": {
+          "title": "Bus",
+          "type": "string"
+        },
+        "s_mva": {
+          "exclusiveMinimum": 0,
+          "title": "S Mva",
+          "type": "number"
+        },
+        "low_mvar": {
+          "title": "Low Mvar",
+          "type": "number"
+        },
+        "high_mvar": {
+          "title": "High Mvar",
+          "type": "number"
+        },
+        "startup_mvar": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Startup Mvar"
+        },
+        "power_factor_control": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SvgPowerFactorControl"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "bus",
+        "s_mva",
+        "low_mvar",
+        "high_mvar"
+      ],
+      "title": "ProfileSvg",
+      "type": "object"
+    },
+    "RandomExecutionEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "maxLength": 48,
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "start_second": {
+          "exclusiveMaximum": 86400,
+          "minimum": 0,
+          "title": "Start Second",
+          "type": "integer"
+        },
+        "end_second": {
+          "exclusiveMinimum": 0,
+          "maximum": 86400,
+          "title": "End Second",
+          "type": "integer"
+        },
+        "event_type": {
+          "const": "random_disturbance",
+          "title": "Event Type",
+          "type": "string"
+        },
+        "seed": {
+          "default": 20261110,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "correlation_seconds": {
+          "default": 30,
+          "minimum": 1,
+          "title": "Correlation Seconds",
+          "type": "integer"
+        },
+        "load_fraction": {
+          "anyOf": [
+            {
+              "maximum": 0.2,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Load Fraction"
+        },
+        "wind_fraction": {
+          "anyOf": [
+            {
+              "maximum": 0.5,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wind Fraction"
+        },
+        "pv_fraction": {
+          "anyOf": [
+            {
+              "maximum": 0.5,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pv Fraction"
+        }
+      },
+      "required": [
+        "event_id",
+        "target",
+        "start_second",
+        "end_second",
+        "event_type"
+      ],
+      "title": "RandomExecutionEvent",
+      "type": "object"
+    },
+    "RenewableExecutionEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "maxLength": 48,
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "start_second": {
+          "exclusiveMaximum": 86400,
+          "minimum": 0,
+          "title": "Start Second",
+          "type": "integer"
+        },
+        "end_second": {
+          "exclusiveMinimum": 0,
+          "maximum": 86400,
+          "title": "End Second",
+          "type": "integer"
+        },
+        "event_type": {
+          "enum": [
+            "wind_surge",
+            "pv_surge",
+            "wind_drop",
+            "pv_drop"
+          ],
+          "title": "Event Type",
+          "type": "string"
+        },
+        "device_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Id"
+        },
+        "magnitude": {
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Magnitude",
+          "type": "number"
+        }
+      },
+      "required": [
+        "event_id",
+        "target",
+        "start_second",
+        "end_second",
+        "event_type",
+        "magnitude"
+      ],
+      "title": "RenewableExecutionEvent",
+      "type": "object"
+    },
+    "SavedNetworkMember": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "pattern": "^(?:[a-f0-9]{32}|[a-f0-9]{64})$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "input_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Input Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "case_id",
+        "input_sha256"
+      ],
+      "title": "SavedNetworkMember",
+      "type": "object"
+    },
+    "SingleFleetProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "local_rules": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LocalOperatingRules"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "schema_version": {
+          "const": "single-fleet-profile-v1",
+          "default": "single-fleet-profile-v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        },
+        "step_minutes": {
+          "const": 15,
+          "default": 15,
+          "title": "Step Minutes",
+          "type": "integer"
+        },
+        "network": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Network",
+          "type": "object"
+        },
+        "excluded_bus_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Excluded Bus Ids",
+          "type": "array"
+        },
+        "wind": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProfileRenewable"
+          },
+          "title": "Wind",
+          "type": "array"
+        },
+        "pv": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProfileRenewable"
+          },
+          "title": "Pv",
+          "type": "array"
+        },
+        "storage": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProfileStorage"
+          },
+          "title": "Storage",
+          "type": "array"
+        },
+        "svg": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProfileSvg"
+          },
+          "title": "Svg",
+          "type": "array"
+        },
+        "p_load_mw": {
+          "items": {
+            "items": {
+              "minimum": 0,
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "P Load Mw",
+          "type": "array"
+        },
+        "q_load_mvar": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Q Load Mvar",
+          "type": "array"
+        },
+        "purchase_price": {
+          "items": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "maxItems": 96,
+          "minItems": 1,
+          "title": "Purchase Price",
+          "type": "array"
+        },
+        "min_voltage_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Min Voltage Pu",
+          "type": "number"
+        },
+        "max_voltage_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Max Voltage Pu",
+          "type": "number"
+        },
+        "pcc_max_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Pcc Max Mw",
+          "type": "number"
+        },
+        "pcc_min_mw": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Pcc Min Mw",
+          "type": "number"
+        },
+        "min_power_factor": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Min Power Factor",
+          "type": "number"
+        },
+        "storage_throughput_cny_per_mwh": {
+          "minimum": 0,
+          "title": "Storage Throughput Cny Per Mwh",
+          "type": "number"
+        },
+        "assumptions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Assumptions",
+          "type": "object"
+        },
+        "safe_start": {
+          "default": false,
+          "title": "Safe Start",
+          "type": "boolean"
+        },
+        "forecast_interpolation": {
+          "anyOf": [
+            {
+              "enum": [
+                "hold",
+                "linear"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Forecast Interpolation"
+        },
+        "terminal_energy_tolerance_mwh": {
+          "default": 1e-06,
+          "minimum": 0,
+          "title": "Terminal Energy Tolerance Mwh",
+          "type": "number"
+        },
+        "rolling_horizon_intervals": {
+          "anyOf": [
+            {
+              "maximum": 96,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rolling Horizon Intervals"
+        }
+      },
+      "required": [
+        "start",
+        "network",
+        "p_load_mw",
+        "q_load_mvar",
+        "purchase_price",
+        "min_voltage_pu",
+        "max_voltage_pu",
+        "pcc_max_mw",
+        "min_power_factor",
+        "storage_throughput_cny_per_mwh"
+      ],
+      "title": "SingleFleetProfile",
+      "type": "object"
+    },
+    "StorageEnergyEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "maxLength": 48,
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "event_type": {
+          "const": "storage_energy_target",
+          "title": "Event Type",
+          "type": "string"
+        },
+        "target": {
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "device_id": {
+          "minLength": 1,
+          "title": "Device Id",
+          "type": "string"
+        },
+        "deadline_minute": {
+          "maximum": 1440,
+          "minimum": 1,
+          "title": "Deadline Minute",
+          "type": "integer"
+        },
+        "target_mwh": {
+          "minimum": 0,
+          "title": "Target Mwh",
+          "type": "number"
+        },
+        "tolerance_mwh": {
+          "minimum": 0,
+          "title": "Tolerance Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "event_id",
+        "event_type",
+        "target",
+        "device_id",
+        "deadline_minute",
+        "target_mwh",
+        "tolerance_mwh"
+      ],
+      "title": "StorageEnergyEvent",
+      "type": "object"
+    },
+    "SvgPowerFactorControl": {
+      "additionalProperties": false,
+      "description": "Installation-specific meter selection for standalone SVG regulation.",
+      "properties": {
+        "target": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Target",
+          "type": "number"
+        },
+        "meter_source": {
+          "enum": [
+            "transformer",
+            "equivalent",
+            "unavailable"
+          ],
+          "title": "Meter Source",
+          "type": "string"
+        },
+        "branch_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch Id"
+        },
+        "bus_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bus Id"
+        }
+      },
+      "required": [
+        "target",
+        "meter_source"
+      ],
+      "title": "SvgPowerFactorControl",
+      "type": "object"
+    },
+    "NetworkResearchCase": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "research-network-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "network": {
+          "$ref": "#/$defs/NetworkInventory"
+        },
+        "member_cases": {
+          "items": {
+            "$ref": "#/$defs/SavedNetworkMember"
+          },
+          "maxItems": 32,
+          "title": "Member Cases",
+          "type": "array"
+        },
+        "fleet_profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SingleFleetProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cluster_limits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FleetClusterLimits"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "region_profiles": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SingleFleetProfile"
+          },
+          "title": "Region Profiles",
+          "type": "object"
+        },
+        "portable": {
+          "default": false,
+          "title": "Portable",
+          "type": "boolean"
+        },
+        "source_recipe_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Recipe Sha256"
+        },
+        "member_sources": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EmbeddedMemberSource"
+          },
+          "title": "Member Sources",
+          "type": "array"
+        },
+        "events": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CaseLoadEvent"
+              },
+              "maxItems": 640,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Events"
+        },
+        "execution_events": {
+          "default": [],
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "pv_drop": "#/$defs/RenewableExecutionEvent",
+                "pv_surge": "#/$defs/RenewableExecutionEvent",
+                "random_disturbance": "#/$defs/RandomExecutionEvent",
+                "wind_drop": "#/$defs/RenewableExecutionEvent",
+                "wind_surge": "#/$defs/RenewableExecutionEvent"
+              },
+              "propertyName": "event_type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/RenewableExecutionEvent"
+              },
+              {
+                "$ref": "#/$defs/RandomExecutionEvent"
+              }
+            ]
+          },
+          "maxItems": 640,
+          "title": "Execution Events",
+          "type": "array"
+        },
+        "storage_energy_events": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/StorageEnergyEvent"
+              },
+              "maxItems": 640,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Storage Energy Events"
+        },
+        "device_command_events": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DeviceCommandEvent"
+          },
+          "maxItems": 640,
+          "title": "Device Command Events",
+          "type": "array"
+        }
+      },
+      "required": [
+        "version",
+        "title",
+        "network",
+        "member_cases"
+      ],
+      "title": "NetworkResearchCase",
+      "type": "object"
+    },
+    "NetworkCaseEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "pattern": "^(?:[a-f0-9]{32}|[a-f0-9]{64})$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "input_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Input Sha256",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "regions": {
+          "items": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+            "type": "string"
+          },
+          "title": "Regions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "case_id",
+        "input_sha256",
+        "title",
+        "regions"
+      ],
+      "title": "NetworkCaseEntry",
+      "type": "object"
+    },
+    "EditorCaseCatalog": {
+      "properties": {
+        "cases": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SavedCase"
+              },
+              {
+                "$ref": "#/$defs/NetworkCaseEntry"
+              }
+            ]
+          },
+          "title": "Cases",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cases"
+      ],
+      "title": "EditorCaseCatalog",
+      "type": "object"
+    },
+    "FrozenFleetRun": {
+      "additionalProperties": false,
+      "properties": {
+        "research_version": {
+          "const": 3,
+          "default": 3,
+          "title": "Research Version",
+          "type": "integer"
+        },
+        "case_id": {
+          "pattern": "^(?:[a-f0-9]{32}|[a-f0-9]{64})$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "selected_revision": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selected Revision"
+        },
+        "case": {
+          "$ref": "#/$defs/NetworkResearchCase"
+        },
+        "request": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Request",
+          "type": "object"
+        },
+        "experiment": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "deprecated": true,
+          "title": "Experiment",
+          "type": "object"
+        },
+        "parent_run_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Run Id"
+        },
+        "pcc_target": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pcc Target"
+        },
+        "profile_json": {
+          "title": "Profile Json",
+          "type": "string"
+        },
+        "profile_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Profile Sha256",
+          "type": "string"
+        },
+        "code_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Code Sha256",
+          "type": "string"
+        },
+        "runtime_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Runtime Versions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "case_id",
+        "revision",
+        "case",
+        "request",
+        "profile_json",
+        "profile_sha256",
+        "code_sha256",
+        "runtime_versions"
+      ],
+      "title": "FrozenFleetRun",
+      "type": "object"
+    },
+    "FrozenClusterFleetRun": {
+      "additionalProperties": false,
+      "properties": {
+        "research_version": {
+          "const": 4,
+          "default": 4,
+          "title": "Research Version",
+          "type": "integer"
+        },
+        "case_id": {
+          "pattern": "^(?:[a-f0-9]{32}|[a-f0-9]{64})$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "selected_revision": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selected Revision"
+        },
+        "case": {
+          "$ref": "#/$defs/NetworkResearchCase"
+        },
+        "member_inputs": {
+          "items": {
+            "$ref": "#/$defs/NetworkResearchCase"
+          },
+          "title": "Member Inputs",
+          "type": "array"
+        },
+        "request": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Request",
+          "type": "object"
+        },
+        "experiment": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "deprecated": true,
+          "title": "Experiment",
+          "type": "object"
+        },
+        "parent_run_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Run Id"
+        },
+        "code_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Code Sha256",
+          "type": "string"
+        },
+        "runtime_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Runtime Versions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "case_id",
+        "revision",
+        "case",
+        "member_inputs",
+        "request",
+        "code_sha256",
+        "runtime_versions"
+      ],
+      "title": "FrozenClusterFleetRun",
+      "type": "object"
+    },
+    "HourCaseOption": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "input_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Input Sha256",
+          "type": "string"
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        },
+        "intervals": {
+          "const": 4,
+          "default": 4,
+          "title": "Intervals",
+          "type": "integer"
+        },
+        "interval_minutes": {
+          "const": 15,
+          "default": 15,
+          "title": "Interval Minutes",
+          "type": "integer"
+        },
+        "regions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Regions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "case_id",
+        "title",
+        "input_sha256",
+        "start",
+        "regions"
+      ],
+      "title": "HourCaseOption",
+      "type": "object"
+    },
+    "HourRenewable": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "bus": {
+          "title": "Bus",
+          "type": "string"
+        },
+        "available_mw": {
+          "items": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Available Mw",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "bus",
+        "available_mw"
+      ],
+      "title": "HourRenewable",
+      "type": "object"
+    },
+    "HourStorage": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "bus": {
+          "title": "Bus",
+          "type": "string"
+        },
+        "power_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Power Mw",
+          "type": "number"
+        },
+        "capacity_mwh": {
+          "exclusiveMinimum": 0,
+          "title": "Capacity Mwh",
+          "type": "number"
+        },
+        "initial_mwh": {
+          "exclusiveMinimum": 0,
+          "title": "Initial Mwh",
+          "type": "number"
+        },
+        "minimum_mwh": {
+          "minimum": 0,
+          "title": "Minimum Mwh",
+          "type": "number"
+        },
+        "eta_charge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Charge",
+          "type": "number"
+        },
+        "eta_discharge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Discharge",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "bus",
+        "power_mw",
+        "capacity_mwh",
+        "initial_mwh",
+        "minimum_mwh",
+        "eta_charge",
+        "eta_discharge"
+      ],
+      "title": "HourStorage",
+      "type": "object"
+    },
+    "HourStudyInput": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "research-hour-v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "source_case_id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Source Case Id",
+          "type": "string"
+        },
+        "source_input_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Source Input Sha256",
+          "type": "string"
+        },
+        "source_pack_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Source Pack Sha256",
+          "type": "string"
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        },
+        "step_minutes": {
+          "const": 15,
+          "title": "Step Minutes",
+          "type": "integer"
+        },
+        "periods": {
+          "const": 4,
+          "title": "Periods",
+          "type": "integer"
+        },
+        "network": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Network",
+          "type": "object"
+        },
+        "excluded_nodes": {
+          "items": {
+            "$ref": "#/$defs/InventoryNode"
+          },
+          "title": "Excluded Nodes",
+          "type": "array"
+        },
+        "storage": {
+          "items": {
+            "$ref": "#/$defs/HourStorage"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Storage",
+          "type": "array"
+        },
+        "wind": {
+          "items": {
+            "$ref": "#/$defs/HourRenewable"
+          },
+          "title": "Wind",
+          "type": "array"
+        },
+        "pv": {
+          "items": {
+            "$ref": "#/$defs/HourRenewable"
+          },
+          "title": "Pv",
+          "type": "array"
+        },
+        "p_load_mw": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "P Load Mw",
+          "type": "array"
+        },
+        "q_load_mvar": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Q Load Mvar",
+          "type": "array"
+        },
+        "measured": {
+          "additionalProperties": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Measured",
+          "type": "object"
+        },
+        "assumptions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Assumptions",
+          "type": "object"
+        },
+        "purchase_price": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Purchase Price",
+          "type": "array"
+        },
+        "pcc_max_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Pcc Max Mw",
+          "type": "number"
+        },
+        "min_power_factor": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Min Power Factor",
+          "type": "number"
+        },
+        "min_voltage_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Min Voltage Pu",
+          "type": "number"
+        },
+        "max_voltage_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Max Voltage Pu",
+          "type": "number"
+        },
+        "storage_throughput_cny_per_mwh": {
+          "minimum": 0,
+          "title": "Storage Throughput Cny Per Mwh",
+          "type": "number"
+        },
+        "solver_seconds": {
+          "exclusiveMinimum": 0,
+          "maximum": 120,
+          "title": "Solver Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "schema_version",
+        "source_case_id",
+        "source_input_sha256",
+        "source_pack_sha256",
+        "start",
+        "step_minutes",
+        "periods",
+        "network",
+        "excluded_nodes",
+        "storage",
+        "wind",
+        "pv",
+        "p_load_mw",
+        "q_load_mvar",
+        "measured",
+        "assumptions",
+        "purchase_price",
+        "pcc_max_mw",
+        "min_power_factor",
+        "min_voltage_pu",
+        "max_voltage_pu",
+        "storage_throughput_cny_per_mwh",
+        "solver_seconds"
+      ],
+      "title": "HourStudyInput",
+      "type": "object"
+    },
+    "HourRunInput": {
+      "additionalProperties": false,
+      "properties": {
+        "simulation_id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Simulation Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "study_input_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Study Input Sha256",
+          "type": "string"
+        },
+        "study": {
+          "$ref": "#/$defs/HourStudyInput"
+        },
+        "active_branch_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Active Branch Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "simulation_id",
+        "name",
+        "study_input_sha256",
+        "study",
+        "active_branch_ids"
+      ],
+      "title": "HourRunInput",
+      "type": "object"
+    },
+    "HourFlow": {
+      "additionalProperties": false,
+      "properties": {
+        "pcc_p_mw": {
+          "title": "Pcc P Mw",
+          "type": "number"
+        },
+        "pcc_q_mvar": {
+          "title": "Pcc Q Mvar",
+          "type": "number"
+        },
+        "loss_mw": {
+          "title": "Loss Mw",
+          "type": "number"
+        },
+        "maximum_residual_pu": {
+          "title": "Maximum Residual Pu",
+          "type": "number"
+        },
+        "voltage_pu": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Voltage Pu",
+          "type": "object"
+        },
+        "loading_pu": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Loading Pu",
+          "type": "object"
+        },
+        "constraints_passed": {
+          "title": "Constraints Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "pcc_p_mw",
+        "pcc_q_mvar",
+        "loss_mw",
+        "maximum_residual_pu",
+        "voltage_pu",
+        "loading_pu",
+        "constraints_passed"
+      ],
+      "title": "HourFlow",
+      "type": "object"
+    },
+    "HourStorageSchedule": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "bus": {
+          "title": "Bus",
+          "type": "string"
+        },
+        "initial_mwh": {
+          "title": "Initial Mwh",
+          "type": "number"
+        },
+        "charge_mw": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Charge Mw",
+          "type": "array"
+        },
+        "discharge_mw": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Discharge Mw",
+          "type": "array"
+        },
+        "end_mwh": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "End Mwh",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "bus",
+        "initial_mwh",
+        "charge_mw",
+        "discharge_mw",
+        "end_mwh"
+      ],
+      "title": "HourStorageSchedule",
+      "type": "object"
+    },
+    "HourStudyResult": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "research-hour-result-v2",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "case_id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "source_input_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Source Input Sha256",
+          "type": "string"
+        },
+        "study_input_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Study Input Sha256",
+          "type": "string"
+        },
+        "code_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Code Sha256",
+          "type": "string"
+        },
+        "runtime_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Runtime Versions",
+          "type": "object"
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        },
+        "step_minutes": {
+          "const": 15,
+          "title": "Step Minutes",
+          "type": "integer"
+        },
+        "dispatched_flow": {
+          "items": {
+            "$ref": "#/$defs/HourFlow"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Dispatched Flow",
+          "type": "array"
+        },
+        "solver_status": {
+          "title": "Solver Status",
+          "type": "string"
+        },
+        "relative_gap": {
+          "minimum": 0,
+          "title": "Relative Gap",
+          "type": "number"
+        },
+        "objective_cny": {
+          "title": "Objective Cny",
+          "type": "number"
+        },
+        "ac_validated_cost_cny": {
+          "title": "Ac Validated Cost Cny",
+          "type": "number"
+        },
+        "maximum_pcc_difference_mva": {
+          "minimum": 0,
+          "title": "Maximum Pcc Difference Mva",
+          "type": "number"
+        },
+        "storage": {
+          "items": {
+            "$ref": "#/$defs/HourStorageSchedule"
+          },
+          "title": "Storage",
+          "type": "array"
+        },
+        "renewable_mw": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "title": "Renewable Mw",
+          "type": "object"
+        },
+        "wind_mw": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Wind Mw",
+          "type": "array"
+        },
+        "pv_mw": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Pv Mw",
+          "type": "array"
+        },
+        "assumptions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Assumptions",
+          "type": "object"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schema_version",
+        "case_id",
+        "source_input_sha256",
+        "study_input_sha256",
+        "code_sha256",
+        "runtime_versions",
+        "start",
+        "step_minutes",
+        "dispatched_flow",
+        "solver_status",
+        "relative_gap",
+        "objective_cny",
+        "ac_validated_cost_cny",
+        "maximum_pcc_difference_mva",
+        "storage",
+        "renewable_mw",
+        "wind_mw",
+        "pv_mw",
+        "assumptions",
+        "passed"
+      ],
+      "title": "HourStudyResult",
+      "type": "object"
+    },
+    "OpenedResearchCase": {
+      "additionalProperties": false,
+      "properties": {
+        "input_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Input Sha256",
+          "type": "string"
+        },
+        "case": {
+          "$ref": "#/$defs/NetworkResearchCase"
+        }
+      },
+      "required": [
+        "input_sha256",
+        "case"
+      ],
+      "title": "OpenedResearchCase",
+      "type": "object"
+    }
+  }
+}

@@ -1,23 +1,44 @@
 """Public solver-independent dispatch accounting operations."""
 
-from .application_ac_recovery import (
-    run_ac_feasibility_recovery as run_ac_feasibility_recovery,
-)
-
-from .application_capacity import (
-    cluster_import_tracking_margin as cluster_import_tracking_margin,
-)
-
 from .application import (
     account_renewable,
     assess_reference_economics,
-    assess_single_economic_requirement,
     evaluate_economics,
     single_planning_power_factor,
 )
+from .application_ac_recovery import (
+    run_ac_feasibility_recovery as run_ac_feasibility_recovery,
+)
 from .application_candidates import select_network_candidates
-from .application_storage_window import storage_window_target
+from .application_interval_reserve import forecast_pcc_reserve as forecast_pcc_reserve
+from .application_capacity import (
+    cluster_import_tracking_margin as cluster_import_tracking_margin,
+)
 from .application_coordination import capture_coordination_snapshot
+from .application_dlr import run_dlr_cycle as run_dlr_cycle
+from .application_dlr_directional import (
+    directional_dispatch as directional_dispatch,
+)
+from .application_dlr_directional import (
+    directional_packet as directional_packet,
+)
+from .application_dlr_directional import (
+    run_directional_cycle as run_directional_cycle,
+)
+from .application_literature import dlr_capacity as dlr_capacity
+from .application_literature import dlr_dispatch as dlr_dispatch
+from .application_literature import dlr_packet as dlr_packet
+from .application_literature import dlr_recharge as dlr_recharge
+from .application_literature import dlr_request_feasible as dlr_request_feasible
+from .application_literature import future_cost_cuts as future_cost_cuts
+from .application_literature import (
+    observed_scenario_weights as observed_scenario_weights,
+)
+from .application_literature import original_soft_bounds as original_soft_bounds
+from .application_literature import printed_safcf_slope_update as printed_safcf_slope_update
+from .application_literature import reachable_soft_bounds as reachable_soft_bounds
+from .application_literature import safcf_scalar_decision as safcf_scalar_decision
+from .application_literature import synthesized_future_cost as synthesized_future_cost
 from .application_network_calibration import (
     build_coordination_calibration,
     coordination_shunt_injection,
@@ -28,16 +49,27 @@ from .application_power_factor import (
     cluster_power_factor_tracking_margin,
     tighten_cluster_power_factor_reference,
 )
+from .application_pq import nominal_pq_nodes, pq_planning_rows, pq_witness_violation, replay_pq_storage
 from .application_quality import solve_for_quality
 from .application_reactive import plan_reactive_envelope
-from .application_pq import pq_planning_rows, pq_witness_violation
 from .application_reserve import (
     plan_storage_reserve,
-    reserve_reactive_hold_rows,
-    reserve_import_headroom,
     reserve_energy_bounds,
+    reserve_import_headroom,
+    reserve_reactive_hold_rows,
 )
 from .application_reserve_recovery import observe_reserve_recovery
+from .application_safcf import online_future_cuts as online_future_cuts
+from .application_safcf import train_safcf_recourse as train_safcf_recourse
+from .application_safcf_recovery import (
+    run_safcf_recovery as run_safcf_recovery,
+)
+from .application_safcf_recovery import (
+    train_safcf_recovery as train_safcf_recovery,
+)
+from .application_safcf_recovery import (
+    validate_safcf_weight as validate_safcf_weight,
+)
 from .application_schedules import (
     adopt_first_steps,
     read_adopted_schedule,
@@ -47,7 +79,7 @@ from .application_storage_reachability import (
     assess_storage_reachability,
     storage_reachability_rows,
 )
-
+from .application_storage_window import storage_window_target
 from .domain_security import (
     calculate_load_change_rate,
     calculate_pv_penetration,
@@ -56,12 +88,36 @@ from .domain_security import (
 )
 
 __all__ = [
+    "forecast_pcc_reserve",
+    "nominal_pq_nodes",
+    "printed_safcf_slope_update",
+    "directional_packet",
+    "directional_dispatch",
+    "run_directional_cycle",
+    "dlr_packet",
+    "dlr_capacity",
+    "dlr_dispatch",
+    "dlr_recharge",
+    "dlr_request_feasible",
+    "run_dlr_cycle",
+    "original_soft_bounds",
+    "reachable_soft_bounds",
+    "synthesized_future_cost",
+    "future_cost_cuts",
+    "observed_scenario_weights",
+    "online_future_cuts",
+    "train_safcf_recourse",
+    "safcf_scalar_decision",
+    "train_safcf_recovery",
+    "run_safcf_recovery",
+    "validate_safcf_weight",
     "calculate_load_change_rate",
     "calculate_pv_penetration",
     "calculate_risk_index",
     "calculate_thresholds",
     "pq_planning_rows",
     "pq_witness_violation",
+    "replay_pq_storage",
     "run_ac_feasibility_recovery",
     "reserve_energy_bounds",
     "reserve_import_headroom",
@@ -71,7 +127,6 @@ __all__ = [
     "assess_storage_reachability",
     "storage_reachability_rows",
     "single_planning_power_factor",
-    "assess_single_economic_requirement",
     "select_network_candidates",
     "cluster_power_factor_tracking_margin",
     "tighten_cluster_power_factor_reference",

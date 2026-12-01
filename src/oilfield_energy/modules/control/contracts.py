@@ -14,30 +14,31 @@ from pydantic import (
     model_validator,
 )
 
+from oilfield_energy.modules.resources.contracts import (
+    TubeBox as TubeBox,
+)
+from oilfield_energy.modules.resources.contracts import (
+    TubeCommand as TubeCommand,
+)
+from oilfield_energy.modules.resources.contracts import (
+    TubeDeviceModel as TubeDeviceModel,
+)
+from oilfield_energy.modules.resources.contracts import (
+    TubeResource as TubeResource,
+)
+from oilfield_energy.modules.resources.contracts import (
+    TubeState as TubeState,
+)
+from oilfield_energy.modules.resources.contracts import (
+    TubeTransition as TubeTransition,
+)
+
 from .contracts_energy_policy import EnergyReturnPolicy as EnergyReturnPolicy
+from .contracts_policy import MultiDevicePolicyTransition as MultiDevicePolicyTransition
 from .contracts_policy import BalancePolicy as BalancePolicy
 from .contracts_policy import PolicyTransition as PolicyTransition
 from .contracts_protection import ProtectionTarget as ProtectionTarget
 from .contracts_protection import ProtectionTargetRecord as ProtectionTargetRecord
-
-from .contracts_tube import (
-    TubeBox as TubeBox,
-)
-from .contracts_tube import (
-    TubeCommand as TubeCommand,
-)
-from .contracts_tube import (
-    TubeDeviceModel as TubeDeviceModel,
-)
-from .contracts_tube import (
-    TubeResource as TubeResource,
-)
-from .contracts_tube import (
-    TubeState as TubeState,
-)
-from .contracts_tube import (
-    TubeTransition as TubeTransition,
-)
 
 
 class DynamicTrackingPolicy(BaseModel):
@@ -591,6 +592,7 @@ class BusSeries(BaseModel):
 class PlantInputs(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
     schema_version: str = "synthetic-plant-v1"
+    native_recipe_json: str | None = None
     start: AwareDatetime
     step_minutes: int = Field(gt=0)
     load_p: tuple[BusSeries, ...]
@@ -640,6 +642,7 @@ class PlantInputs(BaseModel):
 
         return PlantInputs(
             start=at,
+            native_recipe_json=self.native_recipe_json,
             step_minutes=self.step_minutes,
             load_p=cut(self.load_p),
             load_q=cut(self.load_q),

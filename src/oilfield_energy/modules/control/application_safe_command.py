@@ -3,7 +3,11 @@
 from fractions import Fraction as F
 from math import nextafter, sqrt
 
-from .contracts_tube import TubeCommand, TubeDeviceModel, TubeState
+from oilfield_energy.modules.resources.contracts import (
+    TubeCommand,
+    DeviceModel,
+    DeviceState,
+)
 
 
 def _l1_projection(values: list[float], radius: float) -> list[float]:
@@ -21,12 +25,12 @@ def _l1_projection(values: list[float], radius: float) -> list[float]:
 
 
 def approach_device_command(
-    model: TubeDeviceModel,
-    state: TubeState,
+    model: DeviceModel,
+    state: DeviceState,
     target: TubeCommand,
     *,
     movement_fraction: float = 1.0,
-    next_model: TubeDeviceModel | None = None,
+    next_model: DeviceModel | None = None,
 ) -> TubeCommand:
     """Project P/Q jointly without reducing unrelated resource commands.
 
@@ -101,6 +105,8 @@ def approach_device_command(
                 z[i], z[n + i] = p + r.q_over_p * amount, q - sign * amount
         return z
 
+    if not n:
+        return target
     corrections = [[0.0] * (2 * n) for _ in range(2 + 3 * n)]
     for _ in range(160):
         previous = values.copy()
@@ -133,12 +139,12 @@ def approach_device_command(
 
 
 def approach_backup_command(
-    model: TubeDeviceModel,
-    state: TubeState,
+    model: DeviceModel,
+    state: DeviceState,
     target: TubeCommand,
     *,
     movement_fraction: float = 1.0,
-    next_model: TubeDeviceModel | None = None,
+    next_model: DeviceModel | None = None,
 ) -> TubeCommand:
     """Backup and economic construction share the same local projection."""
     return approach_device_command(

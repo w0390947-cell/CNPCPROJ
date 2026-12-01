@@ -19,10 +19,6 @@ from .modules.dispatch.contracts import (
     EconomicCost,
     RenewableAccounting,
 )
-from .modules.studies.contracts import (
-    CommunicationEventExecution,
-    CommunicationFaultWindow,
-)
 
 
 @dataclass(frozen=True)
@@ -62,17 +58,7 @@ class ADMMConfig:
 
 @dataclass(frozen=True)
 class CommunicationConfig:
-    loss_probability: float = 0.0
-    loss_start_iteration: int | None = None
-    loss_end_iteration: int | None = None
-    min_delay_iterations: int = 0
-    max_delay_iterations: int = 0
     stale_limit_iterations: int = 4
-    outage_region: str | None = None
-    outage_start_iteration: int | None = None
-    outage_end_iteration: int | None = None
-    random_seed: int = 20260830
-    events: tuple[CommunicationFaultWindow, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -182,13 +168,9 @@ class ADMMIteration:
 class CommunicationMetrics:
     sent: int = 0
     delivered: int = 0
-    dropped: int = 0
-    delayed: int = 0
-    outage_dropped: int = 0
     stale_uses: int = 0
     fallback_uses: int = 0
     rejected_stale_messages: int = 0
-    event_executions: tuple[CommunicationEventExecution, ...] = ()
 
 
 @dataclass

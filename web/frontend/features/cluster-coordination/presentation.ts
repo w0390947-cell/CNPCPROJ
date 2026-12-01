@@ -2,6 +2,10 @@ import type { RegionalCoordinationTrace } from '@/shared/api/generated/coordinat
 
 export type CoordinationMode = 'process' | 'plan';
 
+export function trackingAnchor(member: string, axis: string, start: number) {
+  return 'cluster-tracking-' + member + '-' + axis + '-' + start;
+}
+
 /** Historical grids retain their actual labels; never resample saved results here. */
 const baseOptimizationOptions = [
   { steps: 4, label: '6 小时／时段（全天 4 个时段）' },

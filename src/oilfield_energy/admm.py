@@ -96,8 +96,16 @@ class CoordinationWorkspace:
 
     def __init__(self) -> None:
         self._key: bytes | None = None
+        self.builds = 0
+        self.reuses = 0
+        self.cross_job_reuses = 0
+        self._prior_job_key: bytes | None = None
         self.controllers: dict[str, RegionalConvexController] = {}
         self.coordinator: ClusterProjectionController | None = None
+
+    def begin_job(self) -> None:
+        """Remember only state already present before this decision began."""
+        self._prior_job_key = self._key
 
     def prepare(
         self,
@@ -177,6 +185,8 @@ class CoordinationWorkspace:
                 )
                 self.controllers, self.coordinator = controllers, coordinator
                 self._key = key
+                self.builds += 1
+                self._prior_job_key = None
             else:
                 for mg in microgrids:
                     self.controllers[mg.name].update_window(
@@ -186,6 +196,9 @@ class CoordinationWorkspace:
                         floors[mg.name],
                     )
                 self.coordinator.update_window(floors)
+                self.reuses += 1
+                if self._prior_job_key == key:
+                    self.cross_job_reuses += 1
             return self.controllers, self.coordinator
         except Exception:
             # A partially updated workspace may not be reused after bad input.
@@ -260,7 +273,7 @@ def run_admm_coordination(
         loss_calibration,
         network_candidates,
     )
-    channel = SimulatedCommunicationChannel(comm_config)
+    channel = SimulatedCommunicationChannel()
     M, T = len(names), len(case.time_hours)
 
     autonomous = {name: controllers[name].solve(None, fallback=True) for name in names}
@@ -468,7 +481,7 @@ def run_admm_coordination(
                             else None,
                             response_sent_tick=latest_proposal_sent.get(name),
                             fresh=name in fresh_regions,
-                            outage=channel.region_outage_at(name, k),
+                            outage=False,
                             fallback=name in fallback_regions,
                             proposal_p_mw=tuple(float(v) for v in latest_schedules[name].p_grid_mw)
                             if name in latest_proposal_sent
@@ -514,7 +527,6 @@ def run_admm_coordination(
         published_schedules = {plan.name: _legacy_plan(plan) for plan in snapshot.regions}
     else:
         published_schedules = latest_schedules
-    channel.metrics.event_executions = channel.event_executions()
     return ADMMResult(
         network_model=config.network_model,
         converged=converged,

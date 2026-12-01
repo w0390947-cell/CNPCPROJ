@@ -1,0 +1,237 @@
+{
+  "$defs": {
+    "PairedCostSubset": {
+      "additionalProperties": false,
+      "properties": {
+        "criterion": {
+          "enum": [
+            "task_physical_success",
+            "e5_relative_1pct_return_success",
+            "strict_control_success"
+          ],
+          "title": "Criterion",
+          "type": "string"
+        },
+        "both_successful": {
+          "minimum": 0,
+          "title": "Both Successful",
+          "type": "integer"
+        },
+        "complete_cost_pairs": {
+          "minimum": 0,
+          "title": "Complete Cost Pairs",
+          "type": "integer"
+        },
+        "missing_cost_pairs": {
+          "minimum": 0,
+          "title": "Missing Cost Pairs",
+          "type": "integer"
+        },
+        "difference_mean_cny": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Difference Mean Cny"
+        },
+        "difference_ci95_cny": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Difference Ci95 Cny"
+        },
+        "paired_seeds": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Paired Seeds",
+          "type": "array"
+        }
+      },
+      "required": [
+        "criterion",
+        "both_successful",
+        "complete_cost_pairs",
+        "missing_cost_pairs",
+        "difference_mean_cny",
+        "difference_ci95_cny",
+        "paired_seeds"
+      ],
+      "title": "PairedCostSubset",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "default": "paper-computation-pair-v1",
+      "enum": [
+        "paper-computation-pair-v1",
+        "paper-computation-pair-v2"
+      ],
+      "title": "Version",
+      "type": "string"
+    },
+    "success_costs": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PairedCostSubset"
+      },
+      "title": "Success Costs",
+      "type": "array"
+    },
+    "left": {
+      "title": "Left",
+      "type": "string"
+    },
+    "right": {
+      "title": "Right",
+      "type": "string"
+    },
+    "independent_runs": {
+      "title": "Independent Runs",
+      "type": "integer"
+    },
+    "sources": {
+      "items": {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "timeout_rate_difference": {
+      "anyOf": [
+        {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Timeout Rate Difference"
+    },
+    "mean_latency_difference": {
+      "anyOf": [
+        {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Mean Latency Difference"
+    },
+    "complete_cost_difference": {
+      "anyOf": [
+        {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Complete Cost Difference"
+    },
+    "missing_cost_pairs": {
+      "title": "Missing Cost Pairs",
+      "type": "integer"
+    },
+    "resampling_unit": {
+      "const": "paired_complete_run",
+      "default": "paired_complete_run",
+      "title": "Resampling Unit",
+      "type": "string"
+    },
+    "draws": {
+      "title": "Draws",
+      "type": "integer"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "left",
+    "right",
+    "independent_runs",
+    "sources",
+    "timeout_rate_difference",
+    "mean_latency_difference",
+    "complete_cost_difference",
+    "missing_cost_pairs",
+    "draws",
+    "seed"
+  ],
+  "title": "ComputationPair",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.paper_realtime.contracts_metrics.ComputationPair; do not edit."
+}

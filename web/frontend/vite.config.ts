@@ -2,7 +2,13 @@ import { sites } from '@openai/sites-vite-plugin';
 import tailwindcss from '@tailwindcss/postcss';
 import vinext from 'vinext';
 import { defineConfig } from 'vite';
+import { fileURLToPath } from 'node:url';
 import hostingConfig from './.openai/hosting.json';
+
+const frontendRoot = fileURLToPath(new URL('.', import.meta.url)).replaceAll(
+  '\\',
+  '/',
+);
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
   '00000000-0000-4000-8000-000000000000';
@@ -46,9 +52,28 @@ export default defineConfig(async () => {
 
   return {
     css: { postcss: { plugins: [tailwindcss()] } },
-    server: isCodexSeatbeltSandbox
-      ? { watch: { useFsEvents: false, usePolling: true } }
-      : undefined,
+    server: {
+      watch: isCodexSeatbeltSandbox
+        ? { useFsEvents: false, usePolling: true }
+        : undefined,
+      fs: {
+        strict: true,
+        allow: [frontendRoot],
+        deny: [
+          '.env',
+          '.env.*',
+          '*.{crt,pem}',
+          '**/.git/**',
+          '**/tests/**',
+          '**/*.test.*',
+          '**/*.md',
+          '**/.wrangler/**',
+          '**/.next/**',
+          `${frontendRoot}dist/**`,
+          `${frontendRoot}.vinext/**`,
+        ],
+      },
+    },
     plugins: [
       vinext(),
       sites(),

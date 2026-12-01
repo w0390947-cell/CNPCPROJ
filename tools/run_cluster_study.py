@@ -17,7 +17,7 @@ from oilfield_energy.bootstrap.adapters.cluster_study import (
     ClusterStudySpec,
     build_cluster_study,
 )
-from oilfield_energy.bootstrap.adapters.demo_case import encode
+from oilfield_energy.bootstrap.adapters.study_json import encode_study_json
 from oilfield_energy.service import SimulationRequest, run_simulation
 from oilfield_energy.workflows.cluster_execution.api import replay_cluster_safety
 from oilfield_energy.workflows.cluster_execution.contracts import ClusterSafetyEvidence
@@ -48,7 +48,7 @@ def main() -> None:
         solver={"time_limit_seconds": args.solver_seconds},
     )
     args.output.mkdir(parents=True, exist_ok=False)
-    inputs = encode(case)
+    inputs = encode_study_json(case)
     (args.output / "case.json").write_bytes(inputs)
     source = Path(__file__).resolve().parents[1] / "src/oilfield_energy"
     manifest = {
@@ -56,7 +56,6 @@ def main() -> None:
         "request": request.model_dump(mode="json"),
         "base_dataset_sha256": case.dataset_sha256,
         "case_sha256": sha256(inputs).hexdigest(),
-        "input_basis": "captured day-ahead quarter-hour slice; minute input held; final envelope persists",
         "source_sha256": {
             str(p.relative_to(source)): sha256(p.read_bytes()).hexdigest()
             for p in sorted(source.rglob("*.py"))

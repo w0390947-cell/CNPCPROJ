@@ -4,7 +4,9 @@ from collections.abc import Callable
 from datetime import datetime
 from time import monotonic
 
-from oilfield_energy.modules.control.api import point_box
+from oilfield_energy.modules.resources.api import (
+    point_box,
+)
 
 from .contracts import InitializationFailure
 from .contracts_execution import (

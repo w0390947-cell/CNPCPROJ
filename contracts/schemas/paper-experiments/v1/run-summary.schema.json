@@ -1,0 +1,334 @@
+{
+  "$defs": {
+    "MarginOccurrence": {
+      "additionalProperties": false,
+      "properties": {
+        "constraint": {
+          "title": "Constraint",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "runs_with_observed_violation": {
+          "title": "Runs With Observed Violation",
+          "type": "integer"
+        },
+        "runs_with_unknown_observations": {
+          "title": "Runs With Unknown Observations",
+          "type": "integer"
+        },
+        "applicable_runs": {
+          "title": "Applicable Runs",
+          "type": "integer"
+        },
+        "observed_violation_fraction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Violation Fraction"
+        },
+        "minimum_observed_margin": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum Observed Margin"
+        },
+        "maximum_observed_violation": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Observed Violation"
+        }
+      },
+      "required": [
+        "constraint",
+        "unit",
+        "runs_with_observed_violation",
+        "runs_with_unknown_observations",
+        "applicable_runs",
+        "observed_violation_fraction",
+        "minimum_observed_margin",
+        "maximum_observed_violation"
+      ],
+      "title": "MarginOccurrence",
+      "type": "object"
+    },
+    "MeanSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "observed_runs": {
+          "title": "Observed Runs",
+          "type": "integer"
+        },
+        "missing_runs": {
+          "title": "Missing Runs",
+          "type": "integer"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean"
+        },
+        "bootstrap_ci95": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bootstrap Ci95"
+        }
+      },
+      "required": [
+        "name",
+        "observed_runs",
+        "missing_runs",
+        "mean",
+        "bootstrap_ci95"
+      ],
+      "title": "MeanSummary",
+      "type": "object"
+    },
+    "RateSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "criterion": {
+          "title": "Criterion",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "integer"
+        },
+        "failed": {
+          "title": "Failed",
+          "type": "integer"
+        },
+        "unknown": {
+          "title": "Unknown",
+          "type": "integer"
+        },
+        "not_applicable": {
+          "title": "Not Applicable",
+          "type": "integer"
+        },
+        "fraction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fraction"
+        },
+        "wilson_ci95": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Wilson Ci95"
+        }
+      },
+      "required": [
+        "criterion",
+        "passed",
+        "failed",
+        "unknown",
+        "not_applicable",
+        "fraction",
+        "wilson_ci95"
+      ],
+      "title": "RateSummary",
+      "type": "object"
+    },
+    "RecoverySummary": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "criterion": {
+          "title": "Criterion",
+          "type": "string"
+        },
+        "observed_recoveries": {
+          "title": "Observed Recoveries",
+          "type": "integer"
+        },
+        "censored_or_unknown_runs": {
+          "title": "Censored Or Unknown Runs",
+          "type": "integer"
+        },
+        "runs_with_evaluation_gaps": {
+          "title": "Runs With Evaluation Gaps",
+          "type": "integer"
+        },
+        "mean_observed_delay_minutes": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean Observed Delay Minutes"
+        }
+      },
+      "required": [
+        "task_id",
+        "criterion",
+        "observed_recoveries",
+        "censored_or_unknown_runs",
+        "runs_with_evaluation_gaps",
+        "mean_observed_delay_minutes"
+      ],
+      "title": "RecoverySummary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "paper-run-summary-v1",
+      "default": "paper-run-summary-v1",
+      "title": "Version",
+      "type": "string"
+    },
+    "variant": {
+      "title": "Variant",
+      "type": "string"
+    },
+    "independent_runs": {
+      "title": "Independent Runs",
+      "type": "integer"
+    },
+    "seeds": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Seeds",
+      "type": "array"
+    },
+    "sources_sha256": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Sources Sha256",
+      "type": "array"
+    },
+    "rates": {
+      "items": {
+        "$ref": "#/$defs/RateSummary"
+      },
+      "title": "Rates",
+      "type": "array"
+    },
+    "means": {
+      "items": {
+        "$ref": "#/$defs/MeanSummary"
+      },
+      "title": "Means",
+      "type": "array"
+    },
+    "recovery": {
+      "items": {
+        "$ref": "#/$defs/RecoverySummary"
+      },
+      "title": "Recovery",
+      "type": "array"
+    },
+    "margins": {
+      "items": {
+        "$ref": "#/$defs/MarginOccurrence"
+      },
+      "title": "Margins",
+      "type": "array"
+    },
+    "bootstrap_seed": {
+      "title": "Bootstrap Seed",
+      "type": "integer"
+    },
+    "bootstrap_draws": {
+      "title": "Bootstrap Draws",
+      "type": "integer"
+    },
+    "scope": {
+      "const": "independent_complete_runs; recovery_means_observed_only; missing_not_zero",
+      "default": "independent_complete_runs; recovery_means_observed_only; missing_not_zero",
+      "title": "Scope",
+      "type": "string"
+    }
+  },
+  "required": [
+    "variant",
+    "independent_runs",
+    "seeds",
+    "sources_sha256",
+    "rates",
+    "means",
+    "recovery",
+    "margins",
+    "bootstrap_seed",
+    "bootstrap_draws"
+  ],
+  "title": "PaperSummary",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.baseline_study.contracts_summary.PaperSummary; do not edit."
+}

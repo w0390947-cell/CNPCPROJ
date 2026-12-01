@@ -3,18 +3,18 @@
 from bisect import bisect_right
 from datetime import timedelta
 
-from oilfield_energy.modules.control.contracts import (
-    TubeCommand,
-    TubeDeviceModel,
-    TubeResource,
-    TubeState,
-)
 from oilfield_energy.modules.dispatch.contracts import CostRates
 from oilfield_energy.modules.power_flow.contracts import (
     PowerInterval as I,
 )
 from oilfield_energy.modules.power_flow.contracts import (
     RadialEnvelope,
+)
+from oilfield_energy.modules.resources.contracts import (
+    TubeCommand,
+    TubeDeviceModel,
+    TubeResource,
+    TubeState,
 )
 from oilfield_energy.workflows.single_execution.contracts import (
     BoundedBusLoad,
@@ -263,7 +263,6 @@ def map_planning_domain(
             settling_resolution=policy.settling_resolution,
             forecast_interpolation=plan.forecast_interpolation,
         ),
-        bound_source=plan.source_ref,
         forecasts=tuple(forecast),
         terminal_command=terminal,
         p_band_mw=policy.p_tracking_tolerance_mw,

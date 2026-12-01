@@ -47,9 +47,13 @@ def test_live_http_reads_real_worker_attempt_and_survives_cancel(tmp_path, monke
 import sys
 from pathlib import Path
 from oilfield_energy.live_journal import LiveJournal
+from oilfield_energy.runtime.algorithm_trace import AlgorithmTrace
 session = Path(sys.argv[sys.argv.index('--session') + 1])
 journal = LiveJournal(session)
 journal.publish({'kind': 'initial'})
+trace = AlgorithmTrace(LiveJournal(session, channel='algorithm').publish)
+trace.handoff('inputs', 'baseline', 'case_inputs')
+trace.stage('baseline')
 for minute in range(1, 65):
     journal.publish({'kind': 'cycle', 'minute': minute})
 sys.stdin.read()
@@ -76,9 +80,16 @@ sys.stdin.read()
         second = http(f'/api/simulations/{job_id}/live?after=32&stream={first["stream"]}')
         assert second['events'][0]['sequence'] == 33
         assert http(f'/api/simulations/{job_id}/live?after=32&stream={first["stream"]}') == second
+        trace_url = f'/api/simulations/{job_id}/algorithm-trace'
+        recorded = http(trace_url)
+        assert recorded['cursor'] == 2 and not recorded['more']
+        assert recorded['events'][0]['data'] == 'case_inputs'
+        assert recorded['events'][1]['node'] == 'baseline'
         http(f'/api/simulations/{job_id}/cancel', {})
         final = http(f'/api/simulations/{job_id}/live?after=64&stream={first["stream"]}')
         assert final['events'][0]['minute'] == 64 and not final['more']
+        assert http(trace_url) == recorded
+        assert not http(f'{trace_url}?after=2&stream={recorded["stream"]}')['events']
 
 
 def test_live_journal_pages_reconnect_and_new_attempt(tmp_path):
@@ -103,10 +114,14 @@ def test_live_route_validates_cursor_and_unknown_job():
     from fastapi import FastAPI
     from oilfield_energy.web_api import router, _jobs
     class Jobs:
+        def is_local_research(self, job):
+            return False
+
         def live(self, job, after, stream):
             if job == "missing":
                 raise KeyError(job)
             return {"stream": None, "events": [], "cursor": 0, "more": False}
+        algorithm_trace = live
     app = FastAPI()
     app.include_router(router)
     app.dependency_overrides[_jobs] = lambda: Jobs()
@@ -120,6 +135,7 @@ def test_live_route_validates_cursor_and_unknown_job():
                    "headers": [], "scheme": "http", "server": ("test", 80),
                    "client": ("test", 1), "root_path": "", "http_version": "1.1"}, receive, send)
         return next(m['status'] for m in messages if m['type'] == 'http.response.start')
-    assert asyncio.run(get('/api/simulations/job/live')) == 200
-    assert asyncio.run(get('/api/simulations/job/live', b'after=-1')) == 422
-    assert asyncio.run(get('/api/simulations/missing/live')) == 404
+    for endpoint in ('live', 'algorithm-trace'):
+        assert asyncio.run(get(f'/api/simulations/job/{endpoint}')) == 200
+        assert asyncio.run(get(f'/api/simulations/job/{endpoint}', b'after=-1')) == 422
+        assert asyncio.run(get(f'/api/simulations/missing/{endpoint}')) == 404

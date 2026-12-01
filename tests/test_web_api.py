@@ -27,11 +27,7 @@ class WebApiContractTests(unittest.TestCase):
         self.assertIn("/api/simulations/{simulation_id}", schema["paths"])
         self.assertIn("/api/simulations/{simulation_id}/cancel", schema["paths"])
         self.assertIn("/api/simulations/{simulation_id}/result", schema["paths"])
-        self.assertIn("/api/demo/catalog", schema["paths"])
-        self.assertIn("/api/demo/telemetry", schema["paths"])
-        self.assertIn("/api/demo/commands", schema["paths"])
-        self.assertIn("/api/demo/fault", schema["paths"])
-        self.assertIn("/api/demo/rearm", schema["paths"])
+        self.assertFalse(any(path.startswith("/api/demo/") for path in schema["paths"]))
         self.assertIn("SimulationRequest", schema["components"]["schemas"])
         self.assertIn("SimulationResult", schema["components"]["schemas"])
         websocket_paths = {route.path for route in router.routes if hasattr(route, "path")}
@@ -41,6 +37,8 @@ class WebApiContractTests(unittest.TestCase):
         response = run_quick_simulation(SimulationRequest(steps=4))
         self.assertTrue(response.executive_summary.overall_passed)
         self.assertEqual(len(response.timeseries), 4)
+        self.assertEqual(response.single_execution.completed_minutes, 60)
+        self.assertEqual(response.computation_quality.policy.version, "quality-first-v1")
 
     def test_quick_endpoint_rejects_formal_size(self) -> None:
         with self.assertRaises(HTTPException) as caught:

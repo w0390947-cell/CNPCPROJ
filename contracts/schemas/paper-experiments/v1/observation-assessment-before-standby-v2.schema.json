@@ -1,0 +1,561 @@
+{
+  "$defs": {
+    "AvailabilitySummary": {
+      "additionalProperties": false,
+      "properties": {
+        "observed_minutes": {
+          "minimum": 0,
+          "title": "Observed Minutes",
+          "type": "integer"
+        },
+        "certified_minutes": {
+          "minimum": 0,
+          "title": "Certified Minutes",
+          "type": "integer"
+        },
+        "unknown_minutes": {
+          "minimum": 0,
+          "title": "Unknown Minutes",
+          "type": "integer"
+        },
+        "failed_minutes": {
+          "minimum": 0,
+          "title": "Failed Minutes",
+          "type": "integer"
+        },
+        "occupied_minutes": {
+          "minimum": 0,
+          "title": "Occupied Minutes",
+          "type": "integer"
+        },
+        "accepting_minutes": {
+          "minimum": 0,
+          "title": "Accepting Minutes",
+          "type": "integer"
+        },
+        "certified_fraction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Certified Fraction"
+        },
+        "accepting_fraction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accepting Fraction"
+        },
+        "timing": {
+          "const": "minute_start_nodes_0_to_T_minus_1; endpoint_T_not_an_extra_minute",
+          "default": "minute_start_nodes_0_to_T_minus_1; endpoint_T_not_an_extra_minute",
+          "title": "Timing",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observed_minutes",
+        "certified_minutes",
+        "unknown_minutes",
+        "failed_minutes",
+        "occupied_minutes",
+        "accepting_minutes",
+        "certified_fraction",
+        "accepting_fraction"
+      ],
+      "title": "AvailabilitySummary",
+      "type": "object"
+    },
+    "ConstraintMarginSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "constraint": {
+          "title": "Constraint",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "tolerance": {
+          "minimum": 0,
+          "title": "Tolerance",
+          "type": "number"
+        },
+        "minimum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum"
+        },
+        "worst_minute": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Worst Minute"
+        },
+        "worst_entity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Worst Entity"
+        },
+        "maximum_violation": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Violation"
+        },
+        "sampled_violation_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sampled Violation Seconds"
+        },
+        "unknown_seconds": {
+          "minimum": 0,
+          "title": "Unknown Seconds",
+          "type": "number"
+        },
+        "observed_samples": {
+          "minimum": 0,
+          "title": "Observed Samples",
+          "type": "integer"
+        },
+        "unknown_samples": {
+          "minimum": 0,
+          "title": "Unknown Samples",
+          "type": "integer"
+        },
+        "scope": {
+          "enum": [
+            "sampled_actual; duration_trapezoidal_not_continuous_proof",
+            "minute_transition",
+            "declared_linear_energy_extrema; duration_not_computed"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "constraint",
+        "unit",
+        "tolerance",
+        "minimum",
+        "worst_minute",
+        "worst_entity",
+        "maximum_violation",
+        "sampled_violation_seconds",
+        "unknown_seconds",
+        "observed_samples",
+        "unknown_samples",
+        "scope"
+      ],
+      "title": "ConstraintMarginSummary",
+      "type": "object"
+    },
+    "ReadinessNode": {
+      "additionalProperties": false,
+      "properties": {
+        "minute": {
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "energy": {
+          "items": {
+            "enum": [
+              "passed",
+              "failed",
+              "unknown",
+              "not_applicable"
+            ],
+            "type": "string"
+          },
+          "title": "Energy",
+          "type": "array"
+        },
+        "power": {
+          "items": {
+            "enum": [
+              "passed",
+              "failed",
+              "unknown",
+              "not_applicable"
+            ],
+            "type": "string"
+          },
+          "title": "Power",
+          "type": "array"
+        },
+        "full": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Full",
+          "type": "string"
+        },
+        "full_witness_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Full Witness Sha256"
+        },
+        "full_reason": {
+          "title": "Full Reason",
+          "type": "string"
+        },
+        "evaluation_seconds": {
+          "minimum": 0,
+          "title": "Evaluation Seconds",
+          "type": "number"
+        },
+        "occupied": {
+          "title": "Occupied",
+          "type": "boolean"
+        },
+        "accepting_new_request": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Accepting New Request",
+          "type": "string"
+        }
+      },
+      "required": [
+        "minute",
+        "energy",
+        "power",
+        "full",
+        "full_reason",
+        "evaluation_seconds",
+        "occupied",
+        "accepting_new_request"
+      ],
+      "title": "ReadinessNode",
+      "type": "object"
+    },
+    "RecoveryMilestone": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "region": {
+          "title": "Region",
+          "type": "string"
+        },
+        "direction": {
+          "title": "Direction",
+          "type": "string"
+        },
+        "required_mw": {
+          "title": "Required Mw",
+          "type": "number"
+        },
+        "released_minute": {
+          "title": "Released Minute",
+          "type": "integer"
+        },
+        "deadline_minute": {
+          "title": "Deadline Minute",
+          "type": "integer"
+        },
+        "observation_end_minute": {
+          "title": "Observation End Minute",
+          "type": "integer"
+        },
+        "first_energy_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "First Energy Minute"
+        },
+        "first_power_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "First Power Minute"
+        },
+        "first_full_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "First Full Minute"
+        },
+        "energy_unknown_nodes": {
+          "title": "Energy Unknown Nodes",
+          "type": "integer"
+        },
+        "power_unknown_nodes": {
+          "title": "Power Unknown Nodes",
+          "type": "integer"
+        },
+        "full_unknown_nodes": {
+          "title": "Full Unknown Nodes",
+          "type": "integer"
+        },
+        "deadline": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Deadline",
+          "type": "string"
+        },
+        "scope": {
+          "const": "first_observed_since_release; null_is_right_censored_or_unknown",
+          "default": "first_observed_since_release; null_is_right_censored_or_unknown",
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "region",
+        "direction",
+        "required_mw",
+        "released_minute",
+        "deadline_minute",
+        "observation_end_minute",
+        "first_energy_minute",
+        "first_power_minute",
+        "first_full_minute",
+        "energy_unknown_nodes",
+        "power_unknown_nodes",
+        "full_unknown_nodes",
+        "deadline"
+      ],
+      "title": "RecoveryMilestone",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "paper-observation-assessment-v1",
+      "default": "paper-observation-assessment-v1",
+      "title": "Version",
+      "type": "string"
+    },
+    "input_sha256": {
+      "title": "Input Sha256",
+      "type": "string"
+    },
+    "evaluator_source_sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Evaluator Source Sha256"
+    },
+    "result_sha256": {
+      "title": "Result Sha256",
+      "type": "string"
+    },
+    "regions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Regions",
+      "type": "array"
+    },
+    "reserve_mw": {
+      "items": {
+        "type": "number"
+      },
+      "title": "Reserve Mw",
+      "type": "array"
+    },
+    "network_sha256": {
+      "title": "Network Sha256",
+      "type": "string"
+    },
+    "grid_context_sha256": {
+      "title": "Grid Context Sha256",
+      "type": "string"
+    },
+    "observation_mode": {
+      "default": "declared_model",
+      "enum": [
+        "declared_model",
+        "independent_object"
+      ],
+      "title": "Observation Mode",
+      "type": "string"
+    },
+    "grid_deadline_minute": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Grid Deadline Minute"
+    },
+    "observation_minutes": {
+      "minimum": 1,
+      "title": "Observation Minutes",
+      "type": "integer"
+    },
+    "evaluation_budget_seconds_per_node": {
+      "exclusiveMinimum": 0,
+      "title": "Evaluation Budget Seconds Per Node",
+      "type": "number"
+    },
+    "nodes": {
+      "items": {
+        "$ref": "#/$defs/ReadinessNode"
+      },
+      "title": "Nodes",
+      "type": "array"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/RecoveryMilestone"
+      },
+      "title": "Tasks",
+      "type": "array"
+    },
+    "availability": {
+      "$ref": "#/$defs/AvailabilitySummary"
+    },
+    "margins": {
+      "items": {
+        "$ref": "#/$defs/ConstraintMarginSummary"
+      },
+      "title": "Margins",
+      "type": "array"
+    },
+    "task_physical_success": {
+      "enum": [
+        "passed",
+        "failed",
+        "unknown",
+        "not_applicable"
+      ],
+      "title": "Task Physical Success",
+      "type": "string"
+    },
+    "e5_relative_1pct_return_success": {
+      "enum": [
+        "passed",
+        "failed",
+        "unknown",
+        "not_applicable"
+      ],
+      "title": "E5 Relative 1Pct Return Success",
+      "type": "string"
+    },
+    "strict_control_success": {
+      "enum": [
+        "passed",
+        "failed",
+        "unknown",
+        "not_applicable"
+      ],
+      "title": "Strict Control Success",
+      "type": "string"
+    },
+    "certificate_scope": {
+      "const": "frozen_declared_model; not_independent_object_validation",
+      "default": "frozen_declared_model; not_independent_object_validation",
+      "title": "Certificate Scope",
+      "type": "string"
+    }
+  },
+  "required": [
+    "input_sha256",
+    "result_sha256",
+    "regions",
+    "reserve_mw",
+    "network_sha256",
+    "grid_context_sha256",
+    "grid_deadline_minute",
+    "observation_minutes",
+    "evaluation_budget_seconds_per_node",
+    "nodes",
+    "tasks",
+    "availability",
+    "margins",
+    "task_physical_success",
+    "e5_relative_1pct_return_success",
+    "strict_control_success"
+  ],
+  "title": "PaperAssessment",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.baseline_study.contracts_assessment.PaperAssessment; do not edit."
+}

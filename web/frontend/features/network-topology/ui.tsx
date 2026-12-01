@@ -1,54 +1,54 @@
-import { BatteryCharging, Network, SunMedium, Wind, Zap } from 'lucide-react';
-import { numberLabel, type ProfileFrame } from '@/lib/simulation-presentation';
-import { regionDisplayName } from '@/shared/lib/region-presentation';
-import styles from './power-plan.module.css';
+import { memo } from 'react';
+import type { SimulationResult } from '@/lib/simulation-api';
+import { SingleLineDiagram } from '@/shared/ui/single-line-diagram';
+import styles from './topology.module.css';
 
-/** Functional groups show regional plan totals, not individual physical buses. */
-export function SingleMicrogridCanvas({
-  current,
-  region,
+type RecordedTopology = Pick<
+  SimulationResult,
+  'topology_nodes' | 'topology_edges'
+>;
+
+const busKinds: Record<string, string> = {
+  pcc: '并网点 · PCC',
+  main: '母线',
+  wind: '风电接入',
+  pv: '光伏接入',
+  flex: '可调资源接入',
+};
+
+export const SingleMicrogridTopology = memo(function SingleMicrogridTopology({
+  result,
+  showSelectionControls,
 }: {
-  current: ProfileFrame;
-  region: string;
+  result: RecordedTopology | null;
+  showSelectionControls?: boolean;
 }) {
+  if (!result)
+    return <p className={styles.notice}>运行后显示本次算例的母线和支路。</p>;
+
+  const nodes = result.topology_nodes ?? [];
+  const edges = result.topology_edges ?? [];
+  if (!nodes.length || new Set(nodes.map(({ id }) => id)).size !== nodes.length)
+    return <p className={styles.notice}>该结果缺少可绘制的母线接线记录。</p>;
+
   return (
-    <div
-      className="single-network"
-      aria-label={`${regionDisplayName(region)}微电网功能分组示意`}
-    >
-      <div className="single-link link-pcc" />
-      <div className="single-link link-wind" />
-      <div className="single-link link-pv" />
-      <div className="single-link link-flex" />
-      <div className="single-device single-pcc">
-        <Zap />
-        <span>PCC 受电</span>
-        <b>{numberLabel(current.import)} MW</b>
-      </div>
-      <div className="single-device single-main">
-        <Network />
-        <span>主母线</span>
-        <b>全网负荷 {numberLabel(current.load)}</b>
-      </div>
-      <div className={`single-device single-wind ${styles.wind}`}>
-        <Wind />
-        <span>风电计划</span>
-        <b className={styles.power}>
-          P：{numberLabel(current.wind)} MW / Q：{numberLabel(current.windQ)} Mvar
-        </b>
-      </div>
-      <div className="single-device single-pv">
-        <SunMedium />
-        <span>光伏计划</span>
-        <b>{numberLabel(current.pv)} MW</b>
-      </div>
-      <div className="single-device single-flex">
-        <BatteryCharging />
-        <span>储能 / SVG</span>
-        <b>
-          {numberLabel(current.storage)} MW / {numberLabel(current.svg)} Mvar
-        </b>
-      </div>
-    </div>
+    <SingleLineDiagram
+      label="微电网母线与支路接线图"
+      showSelectionControls={showSelectionControls}
+      topology={{
+        pcc: nodes.find(({ kind }) => kind === 'pcc')?.id,
+        buses: nodes.map(({ id, kind }) => ({
+          id,
+          detail: busKinds[kind] ?? '母线',
+        })),
+        branches: edges.map((edge) => ({
+          id: edge.id,
+          from: edge.source,
+          to: edge.target,
+          transformer: edge.branch_kind === 'transformer',
+          detail: `${edge.branch_kind === 'transformer' ? '变压器' : '支路'} · 容量 ${edge.capacity_mva} MVA`,
+        })),
+      }}
+    />
   );
-}
+});

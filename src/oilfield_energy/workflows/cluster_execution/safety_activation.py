@@ -1,19 +1,27 @@
 """Accept a bounded multi-region reserve event only with a certified successor."""
 
 # pyright: strict
-from oilfield_energy.modules.control.api import point_box, validate_device_box
-from oilfield_energy.modules.control.contracts import TubeBox, TubeCommand, TubeState
+from oilfield_energy.modules.resources.api import (
+    point_box,
+    validate_device_box,
+)
+from oilfield_energy.modules.resources.contracts import (
+    DeviceState,
+    TubeBox,
+    TubeCommand,
+)
+
 from .contracts_reserve import ReserveActivationCommand
-from .contracts_safety import ClusterSafetyDomain, ClusterForecast, ClusterReserveEvent
+from .contracts_safety import ClusterForecast, ClusterReserveEvent, ClusterSafetyDomain
 from .reserve_delivery import reserve_activation_command
-from .safety_network import model_at, nodal_demands, certify_joint_boxes
-from .safety_reserve import certify_state_reserve
 from .safety_certificates import certify_continuation
+from .safety_network import certify_joint_boxes, model_at, nodal_demands
+from .safety_reserve import certify_state_reserve
 
 
 def certify_event(
     domain: ClusterSafetyDomain,
-    states: tuple[TubeState, ...],
+    states: tuple[DeviceState, ...],
     minute: int,
     terminal: tuple[TubeCommand, ...],
     digest: str,
@@ -22,20 +30,23 @@ def certify_event(
     boxes = tuple(point_box(s) for s in states)
     certificate = certify_state_reserve(domain, boxes, minute)
     if certificate is None or certificate.status != "certified":
-        raise ValueError("reserve event requires a fresh full product certificate")
+        raise ValueError("reserve event requires a fresh response/support certificate")
     assert domain.reserve_policy is not None and domain.delivery_policy is not None
     duration = (
         domain.reserve_policy.support_minutes + domain.delivery_policy.response_minutes
     )
     post: list[TubeBox] = []
     for r, b, c in zip(domain.regions, boxes, certificate.regions, strict=True):
+        if not isinstance(b, TubeBox):
+            raise ValueError("reserve activation state differs from the certified PCS product")
         i = next(i for i, x in enumerate(r.devices.resources) if x.kind == "storage")
         p = list(b.p_mw)
         p[i] = c.storage_power_mw
         post.append(b.model_copy(update={"p_mw": tuple(p), "energy_mwh": c.energy_mwh}))
     enclosure = tuple(post)
     # A stronger sufficient admission rule: even the whole call envelope retains
-    # full reserve adequacy. Thus no accepted original recovery deadline is lost.
+    # response/support adequacy. The common return is certified separately below;
+    # deadline adequacy alone must never authorize an event.
     for k in range(minute, minute + duration + 1):
         for r, b in zip(domain.regions, enclosure, strict=True):
             validate_device_box(model_at(r, k), b)
@@ -60,7 +71,7 @@ def certify_event(
 def activation_commands(
     domain: ClusterSafetyDomain,
     event: ClusterReserveEvent,
-    states: tuple[TubeState, ...],
+    states: tuple[DeviceState, ...],
     observed: tuple[ClusterForecast, ...],
     minute: int,
     requests: tuple[float, ...],

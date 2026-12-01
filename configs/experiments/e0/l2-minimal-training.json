@@ -1,0 +1,18 @@
+{
+  "physical": {
+    "energy_min_mwh": 0,
+    "energy_max_mwh": 4,
+    "terminal_energy_mwh": 2,
+    "charge_limit_mw": 1,
+    "discharge_limit_mw": 1,
+    "eta_charge": 1,
+    "eta_discharge": 1,
+    "step_hours": 1,
+    "planned_increments_mwh": [0, 0]
+  },
+  "samples": [
+    {"seed": 20001, "prices_cny_per_mwh": [40, 10]},
+    {"seed": 20002, "prices_cny_per_mwh": [60, 30]}
+  ],
+  "grid_points": 5
+}

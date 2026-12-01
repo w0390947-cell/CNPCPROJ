@@ -1,0 +1,38 @@
+:root {
+  --ui-font-sans: 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC',
+    'Noto Sans CJK SC', system-ui, sans-serif;
+  --ui-font-mono: 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+  --ui-text-caption: 0.8125rem;
+  --ui-text-compact: 0.875rem;
+  --ui-text-control: 0.9375rem;
+  --ui-text-body: 1rem;
+  --ui-text-subtitle: 1.125rem;
+  --ui-text-heading: 1.25rem;
+  --ui-text-title: 1.5rem;
+  --ui-leading-tight: 1.35;
+  --ui-leading-control: 1.45;
+  --ui-leading-body: 1.6;
+  --ui-control-height: 2.5rem;
+  --ui-focus-outline: 2px solid var(--science-accent);
+  --ui-focus-offset: 3px;
+}
+
+html {
+  font-size: 100%;
+  scrollbar-gutter: stable;
+}
+
+body {
+  font-family: var(--ui-font-sans);
+  font-size: var(--ui-text-body);
+  line-height: var(--ui-leading-body);
+}
+
+:where(button, input, select, textarea) {
+  font-family: inherit;
+}
+
+:is(button, input, select, textarea, summary, a):focus-visible {
+  outline: var(--ui-focus-outline);
+  outline-offset: var(--ui-focus-offset);
+}

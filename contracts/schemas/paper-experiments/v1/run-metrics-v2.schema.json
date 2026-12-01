@@ -1,0 +1,325 @@
+{
+  "$defs": {
+    "ComparisonIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "comparison-identity-v1",
+          "default": "comparison-identity-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        },
+        "common_input_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Common Input Sha256",
+          "type": "string"
+        },
+        "comparison_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Comparison Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "case_id",
+        "variant",
+        "common_input_sha256",
+        "comparison_sha256"
+      ],
+      "title": "ComparisonIdentity",
+      "type": "object"
+    },
+    "TimingDistribution": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "p50_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P50 Seconds"
+        },
+        "p95_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P95 Seconds"
+        },
+        "p99_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P99 Seconds"
+        },
+        "maximum_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Maximum Seconds"
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "title": "TimingDistribution",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "default": "paper-run-metrics-v1",
+      "enum": [
+        "paper-run-metrics-v1",
+        "paper-run-metrics-v2"
+      ],
+      "title": "Version",
+      "type": "string"
+    },
+    "comparison": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ComparisonIdentity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "method": {
+      "title": "Method",
+      "type": "string"
+    },
+    "input_sha256": {
+      "title": "Input Sha256",
+      "type": "string"
+    },
+    "complete_minutes": {
+      "title": "Complete Minutes",
+      "type": "integer"
+    },
+    "service_and_safety_success": {
+      "title": "Service And Safety Success",
+      "type": "boolean"
+    },
+    "observed_no_violations": {
+      "title": "Observed No Violations",
+      "type": "boolean"
+    },
+    "physical_failed_minutes": {
+      "minimum": 0,
+      "title": "Physical Failed Minutes",
+      "type": "integer"
+    },
+    "physical_unknown_minutes": {
+      "minimum": 0,
+      "title": "Physical Unknown Minutes",
+      "type": "integer"
+    },
+    "initial_guarantee_established": {
+      "title": "Initial Guarantee Established",
+      "type": "boolean"
+    },
+    "known_cost_subtotal_cny": {
+      "title": "Known Cost Subtotal Cny",
+      "type": "number"
+    },
+    "missing_purchase_minutes": {
+      "title": "Missing Purchase Minutes",
+      "type": "integer"
+    },
+    "complete_bill_cny": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Complete Bill Cny"
+    },
+    "inventory_value_cny_per_stored_mwh": {
+      "title": "Inventory Value Cny Per Stored Mwh",
+      "type": "number"
+    },
+    "inventory_credit_cny": {
+      "title": "Inventory Credit Cny",
+      "type": "number"
+    },
+    "inventory_adjusted_bill_cny": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Inventory Adjusted Bill Cny"
+    },
+    "backup_minutes": {
+      "title": "Backup Minutes",
+      "type": "integer"
+    },
+    "emergency_minutes": {
+      "title": "Emergency Minutes",
+      "type": "integer"
+    },
+    "joint_recovery_attempts": {
+      "title": "Joint Recovery Attempts",
+      "type": "integer"
+    },
+    "candidate_rejections": {
+      "title": "Candidate Rejections",
+      "type": "integer"
+    },
+    "deadline_unknown": {
+      "title": "Deadline Unknown",
+      "type": "integer"
+    },
+    "deadline_failed": {
+      "title": "Deadline Failed",
+      "type": "integer"
+    },
+    "external_offers": {
+      "title": "External Offers",
+      "type": "integer"
+    },
+    "rejected_offers": {
+      "title": "Rejected Offers",
+      "type": "integer"
+    },
+    "service_rmse_mw_by_region": {
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Service Rmse Mw By Region",
+      "type": "array"
+    },
+    "service_max_error_mw_by_region": {
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Service Max Error Mw By Region",
+      "type": "array"
+    },
+    "service_cluster_rmse_mw": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Service Cluster Rmse Mw"
+    },
+    "missing_delivery_observations": {
+      "title": "Missing Delivery Observations",
+      "type": "integer"
+    },
+    "decision_times": {
+      "$ref": "#/$defs/TimingDistribution"
+    },
+    "publication_ready": {
+      "const": false,
+      "default": false,
+      "title": "Publication Ready",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "run_id",
+    "seed",
+    "method",
+    "input_sha256",
+    "complete_minutes",
+    "service_and_safety_success",
+    "observed_no_violations",
+    "physical_failed_minutes",
+    "physical_unknown_minutes",
+    "initial_guarantee_established",
+    "known_cost_subtotal_cny",
+    "missing_purchase_minutes",
+    "complete_bill_cny",
+    "inventory_value_cny_per_stored_mwh",
+    "inventory_credit_cny",
+    "inventory_adjusted_bill_cny",
+    "backup_minutes",
+    "emergency_minutes",
+    "joint_recovery_attempts",
+    "candidate_rejections",
+    "deadline_unknown",
+    "deadline_failed",
+    "external_offers",
+    "rejected_offers",
+    "service_rmse_mw_by_region",
+    "service_max_error_mw_by_region",
+    "service_cluster_rmse_mw",
+    "missing_delivery_observations",
+    "decision_times"
+  ],
+  "title": "PaperRunMetrics",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.baseline_study.contracts_metrics.PaperRunMetrics; do not edit."
+}

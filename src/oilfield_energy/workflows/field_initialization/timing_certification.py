@@ -14,9 +14,15 @@ from oilfield_energy.kernel.intervals import Interval
 from oilfield_energy.modules.control.api import (
     balance_policy_command,
     energy_return_command,
+)
+from oilfield_energy.modules.resources.api import (
     validate_device_box,
 )
-from oilfield_energy.modules.control.contracts import TubeBox, TubeCommand, TubeState
+from oilfield_energy.modules.resources.contracts import (
+    TubeBox,
+    TubeCommand,
+    TubeState,
+)
 from oilfield_energy.workflows.single_execution.api import (
     device_model_at,
     unified_network_box,

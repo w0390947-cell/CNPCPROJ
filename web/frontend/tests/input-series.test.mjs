@@ -86,7 +86,7 @@ test('cluster input regions and resource axes are joined by identity and observe
     },
   };
   const regions = clusterInputRegions(
-    { regions: [source('SC'), source('YA_B')] },
+    { regions: [source('SC'), source('YA_B')], duration_minutes: 60, interval_minutes: 15 },
     execution,
   );
   assert.deepEqual(
@@ -102,8 +102,9 @@ test('cluster input regions and resource axes are joined by identity and observe
   assert.equal(sc.metrics[2].lowerOnly, true);
 });
 
-test('cluster preview never fabricates declared envelopes before receiving an execution domain', () => {
+test('recorded cluster input uses its actual time grid before receiving an execution domain', () => {
   const regions = clusterInputRegions({
+    duration_minutes: 20, interval_minutes: 5,
     regions: [
       {
         name: 'SC',
@@ -115,6 +116,8 @@ test('cluster preview never fabricates declared envelopes before receiving an ex
     ],
   });
   assert.equal(regions[0].metrics[0].forecast[0], 1);
+  assert.equal(regions[0].total, 20);
+  assert.equal(regions[0].metrics[0].forecast[19], 4);
   assert.ok(regions[0].metrics[0].declared.every((v) => v === null));
   assert.ok(regions[0].metrics[0].observed.every((v) => v === null));
 });

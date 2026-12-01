@@ -488,7 +488,7 @@ def test_energy_return_prediction_changes_energy_without_confirming_it(
     command = next(c for c in data.commands if c.resource_id == "storage")
     p = command.p_setpoint_mw
     assert p * sign > 0
-    expected = 1.0 - (p / 0.95 if p > 0 else p * 0.95) / 60
+    expected = 1.0 - (p / 0.95 if p > 0 else p * 0.95) / 120
     assert data.predicted_endpoint.storage_energy_mwh == pytest.approx(
         expected, abs=1e-12
     )

@@ -1,5 +1,6 @@
 """Numerical bridge for causal, synchronized cluster rolling execution."""
 
+from contextlib import nullcontext
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from math import gcd, isclose, ceil
@@ -9,6 +10,7 @@ from numpy.typing import NDArray
 
 from oilfield_energy.admm import CoordinationWorkspace, run_admm_coordination
 from oilfield_energy.data import ProjectCase
+from oilfield_energy.kernel.observability import ExecutionObserver
 from oilfield_energy.hierarchy_types import (
     ADMMConfig,
     ADMMResult,
@@ -244,6 +246,7 @@ class RollingClusterEngine:
         rolling_progress: Callable[[RollingProgress], None] | None = None,
         live: Callable[[dict], None] | None = None,
         diagnose_regions: RegionalDiagnostics | None = None,
+        trace: ExecutionObserver | None = None,
     ):
         if policy.cluster_safety is None:
             raise ValueError("cluster execution requires the certified safety policy")
@@ -270,6 +273,7 @@ class RollingClusterEngine:
         self.diagnose_regions = diagnose_regions
         self.rolling_progress = rolling_progress
         self.live = live
+        self.trace = trace
         self.total = len(self.case.time_hours) * self.step
         self.names = tuple(m.name for m in self.case.microgrids)
         self.day_ahead = {r.region: r for r in day_ahead}
@@ -604,30 +608,33 @@ class RollingClusterEngine:
                 margin: tuple[float, ...],
                 candidates: tuple[RegionalNetworkCandidate, ...] = (),
             ) -> ADMMResult:
-                return run_admm_coordination(
-                    replace(
-                        window,
-                        cluster_import_limit_mw=window.cluster_import_limit_mw
-                        - cluster_import_tracking_margin(
-                            region_count=len(self.names),
-                            tracking=self.policy.tracking_limits,
+                if self.trace is not None:
+                    self.trace.handoff("rolling", "admm", "model_inputs", minute=start)
+                with self.trace.span("admm", minute=start) if self.trace is not None else nullcontext():
+                    return run_admm_coordination(
+                        replace(
+                            window,
+                            cluster_import_limit_mw=window.cluster_import_limit_mw
+                            - cluster_import_tracking_margin(
+                                region_count=len(self.names),
+                                tracking=self.policy.tracking_limits,
+                            ),
                         ),
-                    ),
-                    self.names,
-                    admm_config=replace(
-                        self.admm_config, aggregate_pf_margin_mvar=margin
-                    ),
-                    communication_config=self.communication_config,
-                    p_grid_security_floors_mw={
-                        n: security[n].effective_floor_mw for n in self.names
-                    },
-                    storage_enabled=self.storage_enabled,
-                    loss_calibration=current,
-                    network_candidates={c.region: c for c in candidates}
-                    if candidates
-                    else None,
-                    workspace=self.coordination_workspace,
-                )
+                        self.names,
+                        admm_config=replace(
+                            self.admm_config, aggregate_pf_margin_mvar=margin
+                        ),
+                        communication_config=self.communication_config,
+                        p_grid_security_floors_mw={
+                            n: security[n].effective_floor_mw for n in self.names
+                        },
+                        storage_enabled=self.storage_enabled,
+                        loss_calibration=current,
+                        network_candidates={c.region: c for c in candidates}
+                        if candidates
+                        else None,
+                        workspace=self.coordination_workspace,
+                    )
 
             recovered = solve_with_reference_recovery(
                 case=window,
@@ -685,10 +692,9 @@ class RollingClusterEngine:
             assert self.safety is not None
             self.safety.plans = {n: r for n, (r, _) in plans.items()}
             self.safety.plan_start = start
-            proposal = self.safety.propose()
-            assert proposal is not None
             try:
-                self.safety.controller.certify_candidate(proposal)
+                proposal = self.safety.propose()
+                assert proposal is not None
             except ValueError as exc:
                 return evidence.model_copy(
                     update={"reason": "联合连续安全/后续可行性未获证明：" + str(exc)}
@@ -721,18 +727,22 @@ class RollingClusterEngine:
                     raise ValueError(
                         "joint safety clock differs from rolling execution"
                     )
-                self.safety.advance(
-                    "采用保留的认证后续策略" if not self.safety.plans else ""
-                )
-                self._sync_safety()
-                if self.live is not None:
+                try:
+                    self.safety.advance(
+                        "采用保留的认证后续策略" if not self.safety.plans else ""
+                    )
+                finally:
                     controller = self.safety.controller
-                    self.live({
-                        "kind": "cluster_cycle", "minute": controller.minute,
-                        "step": controller.steps[-1].model_dump(mode="json"),
-                        "pcc": {n: list(self.safety.outputs[n][-1]) for n in self.names},
-                        "tasks": [t.model_dump(mode="json") for t in controller.tasks.values()],
-                    })
+                    if controller.minute == minute + 1:
+                        self._sync_safety()
+                        if self.live is not None:
+                            self.live({
+                                "kind": "cluster_cycle", "minute": controller.minute,
+                                "step": controller.steps[-1].model_dump(mode="json"),
+                                "pcc": {n: list(self.safety.outputs[n][minute]) for n in self.names
+                                        if len(self.safety.outputs[n]) > minute},
+                                "tasks": [t.model_dump(mode="json") for t in controller.tasks.values()],
+                            })
         except (ValueError, RuntimeError, FloatingPointError) as exc:
             self.safety.controller.failure = str(exc)
             raise
@@ -772,6 +782,7 @@ class RollingClusterEngine:
             progress=self.progress,
             rolling_progress=self.rolling_progress,
             on_update=publish_window if self.live is not None else None,
+            trace=self.trace,
         )
 
     def intraday_evidence(self) -> tuple[RegionalExecution, ...]:

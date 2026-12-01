@@ -1,0 +1,233 @@
+{
+  "$defs": {
+    "RefinementComparison": {
+      "additionalProperties": false,
+      "properties": {
+        "coarse_seconds": {
+          "title": "Coarse Seconds",
+          "type": "number"
+        },
+        "fine_seconds": {
+          "title": "Fine Seconds",
+          "type": "number"
+        },
+        "maximum_p_error_mw": {
+          "minimum": 0,
+          "title": "Maximum P Error Mw",
+          "type": "number"
+        },
+        "maximum_q_error_mvar": {
+          "minimum": 0,
+          "title": "Maximum Q Error Mvar",
+          "type": "number"
+        },
+        "maximum_energy_error_mwh": {
+          "minimum": 0,
+          "title": "Maximum Energy Error Mwh",
+          "type": "number"
+        },
+        "maximum_voltage_error_pu": {
+          "minimum": 0,
+          "title": "Maximum Voltage Error Pu",
+          "type": "number"
+        },
+        "maximum_branch_error_mva": {
+          "minimum": 0,
+          "title": "Maximum Branch Error Mva",
+          "type": "number"
+        },
+        "missing_network_observations": {
+          "minimum": 0,
+          "title": "Missing Network Observations",
+          "type": "integer"
+        },
+        "within_tolerances": {
+          "title": "Within Tolerances",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "coarse_seconds",
+        "fine_seconds",
+        "maximum_p_error_mw",
+        "maximum_q_error_mvar",
+        "maximum_energy_error_mwh",
+        "maximum_voltage_error_pu",
+        "maximum_branch_error_mva",
+        "missing_network_observations",
+        "within_tolerances"
+      ],
+      "title": "RefinementComparison",
+      "type": "object"
+    },
+    "ValidationObjectSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "default": "independent-linear-v1",
+          "enum": [
+            "independent-linear-v1",
+            "continuous-zoh-rk4-v1"
+          ],
+          "title": "Model",
+          "type": "string"
+        },
+        "integration_seconds": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Integration Seconds",
+          "type": "number"
+        },
+        "time_constant_multiplier": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "title": "Time Constant Multiplier",
+          "type": "number"
+        },
+        "command_delay_seconds": {
+          "default": 0,
+          "exclusiveMaximum": 60,
+          "minimum": 0,
+          "title": "Command Delay Seconds",
+          "type": "number"
+        },
+        "eta_charge": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eta Charge"
+        },
+        "eta_discharge": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eta Discharge"
+        }
+      },
+      "title": "ValidationObjectSettings",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "independent-object-refinement-v1",
+      "default": "independent-object-refinement-v1",
+      "title": "Version",
+      "type": "string"
+    },
+    "scope": {
+      "const": "fixed_executed_commands_independent_numerical_replay",
+      "default": "fixed_executed_commands_independent_numerical_replay",
+      "title": "Scope",
+      "type": "string"
+    },
+    "input_sha256": {
+      "title": "Input Sha256",
+      "type": "string"
+    },
+    "commands_sha256": {
+      "title": "Commands Sha256",
+      "type": "string"
+    },
+    "object_settings": {
+      "$ref": "#/$defs/ValidationObjectSettings"
+    },
+    "integration_seconds": {
+      "items": {
+        "type": "number"
+      },
+      "title": "Integration Seconds",
+      "type": "array"
+    },
+    "power_tolerance_mw": {
+      "exclusiveMinimum": 0,
+      "title": "Power Tolerance Mw",
+      "type": "number"
+    },
+    "reactive_tolerance_mvar": {
+      "exclusiveMinimum": 0,
+      "title": "Reactive Tolerance Mvar",
+      "type": "number"
+    },
+    "apparent_tolerance_mva": {
+      "exclusiveMinimum": 0,
+      "title": "Apparent Tolerance Mva",
+      "type": "number"
+    },
+    "energy_tolerance_mwh": {
+      "exclusiveMinimum": 0,
+      "title": "Energy Tolerance Mwh",
+      "type": "number"
+    },
+    "voltage_tolerance_pu": {
+      "exclusiveMinimum": 0,
+      "title": "Voltage Tolerance Pu",
+      "type": "number"
+    },
+    "comparisons": {
+      "items": {
+        "$ref": "#/$defs/RefinementComparison"
+      },
+      "title": "Comparisons",
+      "type": "array"
+    },
+    "converged": {
+      "title": "Converged",
+      "type": "boolean"
+    },
+    "sampled_violating_minutes": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Sampled Violating Minutes",
+      "type": "array"
+    },
+    "safety_certified": {
+      "const": false,
+      "default": false,
+      "title": "Safety Certified",
+      "type": "boolean"
+    },
+    "observation_seconds": {
+      "const": 1,
+      "default": 1,
+      "title": "Observation Seconds",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "input_sha256",
+    "commands_sha256",
+    "object_settings",
+    "integration_seconds",
+    "power_tolerance_mw",
+    "reactive_tolerance_mvar",
+    "apparent_tolerance_mva",
+    "energy_tolerance_mwh",
+    "voltage_tolerance_pu",
+    "comparisons",
+    "converged",
+    "sampled_violating_minutes"
+  ],
+  "title": "ObjectRefinementResult",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.baseline_study.contracts_refinement.ObjectRefinementResult; do not edit."
+}

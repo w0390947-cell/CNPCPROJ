@@ -81,12 +81,22 @@ def test_disabled_storage_reaches_actual_admm_and_scope_is_explicit():
     assert type(archived.request) is service.SimulationRequestRecord
     assert archived.model_dump(mode="json") == result.model_dump(mode="json")
     assert (
-        service.SimulationRequest.model_validate(archived.request.model_dump())
-        == result.request
+        service.SimulationRequestRecord.model_validate(result.request.model_dump())
+        == archived.request
     )
 
 
-def test_delayed_messages_do_not_regress_accepted_epoch_and_certificate_matches():
+def test_replayed_messages_do_not_regress_accepted_epoch_and_certificate_matches(monkeypatch):
+    receive = admm.SimulatedCommunicationChannel.receive
+    previous_messages = {}
+
+    def with_replay(channel, receiver, iteration):
+        messages = receive(channel, receiver, iteration)
+        replay = previous_messages.get(receiver, ())
+        previous_messages[receiver] = messages
+        return [*messages, *replay]
+
+    monkeypatch.setattr(admm.SimulatedCommunicationChannel, "receive", with_replay)
     accepted_epochs = {}
     original = admm.RegionalConvexController.solve
 
@@ -102,7 +112,7 @@ def test_delayed_messages_do_not_regress_accepted_epoch_and_certificate_matches(
             build_synthetic_case(8),
             admm_config=ADMMConfig(max_iterations=220),
             communication_config=CommunicationConfig(
-                max_delay_iterations=4, stale_limit_iterations=5, random_seed=20260830
+                stale_limit_iterations=5
             ),
         )
     assert result.converged
@@ -135,12 +145,13 @@ def test_delayed_messages_do_not_regress_accepted_epoch_and_certificate_matches(
     assert snap.regions[0].p_grid_mw == before
 
 
-def test_total_outage_has_no_certified_snapshot():
+def test_missing_responses_have_no_certified_snapshot(monkeypatch):
+    monkeypatch.setattr(admm.SimulatedCommunicationChannel, "receive", lambda *_: [])
     result = admm.run_admm_coordination(
         build_synthetic_case(4),
         admm_config=ADMMConfig(max_iterations=8),
         communication_config=CommunicationConfig(
-            loss_probability=1, stale_limit_iterations=2
+            stale_limit_iterations=2
         ),
     )
     assert not result.converged
@@ -152,7 +163,7 @@ def test_cli_refuses_uncertified_archived_execution(tmp_path):
     result = SimpleNamespace(cluster_execution=SimpleNamespace(status="unknown"))
     with patch.object(cli, "run_cluster_study", return_value=result) as archive:
         with pytest.raises(RuntimeError, match="not certified"):
-            cli.run_hierarchy(4, tmp_path, 30, False)
+            cli.run_hierarchy(4, tmp_path, 30)
     archive.assert_called_once()
     assert (
         archive.call_args.args[0].scenario_type

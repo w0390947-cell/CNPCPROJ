@@ -3,11 +3,39 @@
 from dataclasses import dataclass
 from enum import Enum
 from math import isfinite
-from typing import Literal
+from typing import Annotated, Literal, get_args
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from oilfield_energy.modules.resources.contracts import WindReactivePolicy
+from .contracts_sampling import ExecutionTrace as ExecutionTrace
+from .contracts_device_commands import DeviceCommandEvent as DeviceCommandEvent
+from .contracts_device_commands import DeviceCommandReceipt as DeviceCommandReceipt
+from .contracts_external import DisturbanceSettings as DisturbanceSettings
+from .contracts_external import ExecutionEvent as ExecutionEvent
+from .contracts_external import ExternalCycle as ExternalCycle
+from .contracts_external import ExternalLoad as ExternalLoad
+from .contracts_external import ExternalSample as ExternalSample
+from .contracts_external import RandomExecutionEvent as RandomExecutionEvent
+from .contracts_external import RenewableExecutionEvent as RenewableExecutionEvent
+from .contracts_external import SamplingStepSeconds as SamplingStepSeconds
+from .contracts_external import SecondInputPolicy as SecondInputPolicy
+from .contracts_sampling import SampledNetworkMetrics as SampledNetworkMetrics
+
+from .contracts_patent2 import Patent2Branch as Patent2Branch
+from .contracts_patent2 import Patent2Evidence as Patent2Evidence
+from .contracts_patent2 import Patent2Inputs as Patent2Inputs
+from .contracts_patent2 import Patent2Region as Patent2Region
+from .contracts_patent2 import Patent2RunRequest as Patent2RunRequest
+from .contracts_patent2 import Patent2Scenario as Patent2Scenario
+from .contracts_cluster_inputs import ClusterInputBranch as ClusterInputBranch
+from .contracts_cluster_inputs import ClusterInputRegion as ClusterInputRegion
+from .contracts_cluster_inputs import ClusterRunInputs as ClusterRunInputs, ClusterTimeSeriesPoint as ClusterTimeSeriesPoint
+
+
+PackagedRegion = Literal["SC", "YA_B", "YA_C"]
+PACKAGED_REGIONS = get_args(PackagedRegion)
+RegionId = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]{0,31}$")]
 
 
 class StrictModel(BaseModel):
@@ -24,35 +52,6 @@ class NetworkScenarioSummaryMetadata(StrictModel):
     all_immediate_states_secure: bool
     n_minus_one_coverage_complete: bool
     field_acceptance_certified: Literal[False]
-
-
-class ScenarioCatalog(StrictModel):
-    schema_version: Literal["SC-scenarios-v1"]
-    seed: int = Field(ge=0)
-    cases: tuple[
-        Literal[
-            "normal",
-            "load_drop",
-            "wind_trip",
-            "bad_quality",
-            "stale_telemetry",
-            "voltage_violation",
-            "nonconvergence",
-        ],
-        ...,
-    ]
-    fault_start_minute: int = Field(ge=0)
-    fault_end_minute: int = Field(gt=0)
-    rearm_minute: int = Field(gt=0)
-    window_intervals: Literal[4]
-
-    @model_validator(mode="after")
-    def validate_scenarios(self) -> "ScenarioCatalog":
-        if len(self.cases) != 7 or len(set(self.cases)) != 7:
-            raise ValueError("scenario catalog must cover all seven distinct cases")
-        if not self.fault_start_minute < self.fault_end_minute < self.rearm_minute < 60:
-            raise ValueError("invalid fault/rearm timing")
-        return self
 
 
 class ResourceSpec(StrictModel):
@@ -79,10 +78,12 @@ class StorageSpec(StrictModel):
     eta_discharge: float = Field(gt=0, le=1)
 
 
-class StudySpec(StrictModel):
-    schema_version: Literal["shancheng-simulation-v1", "shancheng-simulation-v2"]
+class RegionalStudySpec(StrictModel):
+    """Shared electrical and time-grid constraints of a single regional study."""
+
+    schema_version: str
     wind_reactive_policy: WindReactivePolicy | None = None
-    region_id: Literal["SC", "YA_B", "YA_C"] = "SC"
+    region_id: RegionId
     dataset_id: str
     revision: str
     synthetic: Literal[True]
@@ -103,8 +104,8 @@ class StudySpec(StrictModel):
     rolling_horizon_intervals: int = Field(ge=1, le=16)
 
     @model_validator(mode="after")
-    def validate_recipe(self) -> "StudySpec":
-        if self.schema_version == "shancheng-simulation-v2":
+    def validate_recipe(self) -> "RegionalStudySpec":
+        if self.schema_version.endswith("-v2"):
             if self.wind_reactive_policy is None:
                 raise ValueError("v2 study requires an explicit wind reactive policy")
             if any(r.kind == "wind" and not r.capacity_provenance for r in self.resources):
@@ -113,28 +114,38 @@ class StudySpec(StrictModel):
             raise ValueError("explicit wind policies require a v2 study")
         known = set(self.bus_ids)
         if self.network.get("pcc_bus_id") not in known:
-            raise ValueError("PCC bus missing")
-        if any(r.bus_id not in known for r in self.resources) or any(
-            load.bus_id not in known for load in self.loads
-        ):
-            raise ValueError("unknown resource/load bus")
+            raise ValueError(f"{self.region_id} 的 PCC 母线 {self.network.get('pcc_bus_id')} 不存在")
+        for device in self.resources:
+            if device.bus_id not in known:
+                raise ValueError(f"设备 {device.resource_id} 引用的母线 {device.bus_id} 不存在")
+        for load in self.loads:
+            if load.bus_id not in known:
+                raise ValueError(f"负荷引用的母线 {load.bus_id} 不存在")
         if self.pcc_min_mw >= self.pcc_max_mw or self.voltage_min_pu >= self.voltage_max_pu:
             raise ValueError("invalid study limits")
         if not self.storage.minimum_mwh < self.storage.initial_mwh <= self.storage.energy_mwh:
             raise ValueError("invalid storage initial state")
         if len({r.resource_id for r in self.resources}) != len(self.resources):
             raise ValueError("duplicate resource ID")
-        for kind, count in (("storage", 1), ("svg", 1)):
-            if sum(r.kind == kind for r in self.resources) != count:
-                raise ValueError(f"study requires {count} {kind} resources")
-        if not any(r.kind == "wind" for r in self.resources):
-            raise ValueError("study requires wind")
-        if not any(r.kind == "pv" for r in self.resources):
-            raise ValueError("study requires PV")
-        if len({r.bus_id for r in self.resources if r.kind in ("wind", "pv")}) != sum(
-            r.kind in ("wind", "pv") for r in self.resources
-        ):
-            raise ValueError("legacy optimization requires separate wind/PV buses")
+        kinds = [r.kind for r in self.resources]
+        missing = [
+            message for ok, message in (
+                (kinds.count("storage") == 1, "恰好一台储能 PCS"),
+                (kinds.count("svg") == 1, "恰好一台 SVG"),
+                ("wind" in kinds, "至少一台风机"),
+                ("pv" in kinds, "至少一台光伏"),
+            ) if not ok
+        ]
+        if missing:
+            if not self.loads:
+                missing.append("至少一项负荷")
+            raise ValueError(f"{self.region_id} 需要" + "、".join(missing))
+        renewable_buses: set[str] = set()
+        for device in self.resources:
+            if device.kind in ("wind", "pv"):
+                if device.bus_id in renewable_buses:
+                    raise ValueError(f"母线 {device.bus_id} 重复接入风光设备，请为 {device.resource_id} 选择独立母线")
+                renewable_buses.add(device.bus_id)
         if len({load.bus_id for load in self.loads}) != len(self.loads):
             raise ValueError("duplicate load bus")
         return self
@@ -154,6 +165,11 @@ class StudySpec(StrictModel):
         return tuple(result)
 
 
+class StudySpec(RegionalStudySpec):
+    schema_version: Literal["shancheng-simulation-v1", "shancheng-simulation-v2", "SC-simulation-v1", "SC-simulation-v2"]
+    region_id: PackagedRegion = "SC"
+
+
 class UnifiedDataset(StrictModel):
     """One version owns all regional recipes; variants retain their lineage."""
 
@@ -170,12 +186,7 @@ class UnifiedDataset(StrictModel):
             raise ValueError("unified dataset requires SC, YA_B and YA_C")
         first = self.regions[0]
         for region in self.regions:
-            expected_schema = (
-                "shancheng-simulation-v2"
-                if self.schema_version.endswith("v2")
-                else "shancheng-simulation-v1"
-            )
-            if region.schema_version != expected_schema:
+            if region.schema_version.rsplit("-", 1)[-1] != self.schema_version.rsplit("-", 1)[-1]:
                 raise ValueError("dataset and regional schema versions differ")
             if (region.dataset_id, region.revision) != (self.dataset_id, self.revision):
                 raise ValueError("regional dataset identity mismatch")
@@ -193,8 +204,6 @@ class UnifiedDataset(StrictModel):
 
 
 class EventType(str, Enum):
-    PV_SURGE = "pv_surge"
-    WIND_SURGE = "wind_surge"
     LOAD_DROP = "load_drop"
     LOAD_SURGE = "load_surge"
     COMMUNICATION_PACKET_LOSS = "communication_packet_loss"
@@ -212,8 +221,8 @@ class ScenarioEventRecord(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     event_id: str = Field(min_length=1, max_length=48)
-    event_type: EventType
-    target: Literal["SC", "YA_B", "YA_C"]
+    event_type: EventType | Literal["pv_surge", "wind_surge"]
+    target: RegionId
     time_axis: EventTimeAxis
     start: float = Field(ge=0.0)
     end: float = Field(gt=0.0)
@@ -224,11 +233,13 @@ class ScenarioEventRecord(BaseModel):
     def validate_interval_and_axis(self) -> "ScenarioEventRecord":
         if self.end <= self.start:
             raise ValueError("event end must be greater than start")
-        if self.time_axis is EventTimeAxis.CLOCK_MINUTE and self.end > 1440.0:
-            raise ValueError("clock-minute events must end within the 24-hour horizon")
+        if self.time_axis is EventTimeAxis.CLOCK_MINUTE and (
+            self.end > 2880 or self.end - self.start > 1440
+        ):
+            raise ValueError("clock-minute events may extend into the next day for up to 24 hours")
         physical = {
-            EventType.PV_SURGE,
-            EventType.WIND_SURGE,
+            "pv_surge",
+            "wind_surge",
             EventType.LOAD_DROP,
             EventType.LOAD_SURGE,
         }
@@ -246,7 +257,7 @@ class ScenarioEventRecord(BaseModel):
         if self.event_type is EventType.COMMUNICATION_PACKET_LOSS and self.magnitude > 1.0:
             raise ValueError("packet-loss magnitude is a probability and must not exceed 1")
         if (
-            self.event_type in {EventType.PV_SURGE, EventType.WIND_SURGE, EventType.LOAD_SURGE}
+            self.event_type in {"pv_surge", "wind_surge", EventType.LOAD_SURGE}
             and self.magnitude < 1.0
         ):
             raise ValueError("surge event magnitude must be at least 1")
@@ -256,14 +267,17 @@ class ScenarioEventRecord(BaseModel):
 
 
 class ScenarioEvent(ScenarioEventRecord):
-    """Executable event with current iteration semantics."""
+    """Executable load event on the study clock."""
 
-    @model_validator(mode="after")
-    def validate_executable_ticks(self) -> "ScenarioEvent":
-        if self.time_axis is EventTimeAxis.COORDINATION_ITERATION:
-            if self.start < 1 or not self.start.is_integer() or not self.end.is_integer():
-                raise ValueError("communication events require positive integer ticks")
-        return self
+    event_type: Literal[EventType.LOAD_SURGE, EventType.LOAD_DROP]
+    time_axis: Literal[EventTimeAxis.CLOCK_MINUTE]
+
+    def clock_window(self, first_minute: float) -> tuple[float, float]:
+        """Locate a local clock interval on the study's continuous minute axis."""
+        day = first_minute // 1440 * 1440
+        if self.end <= 1440 and day + self.end <= first_minute:
+            day += 1440
+        return day + self.start, day + self.end
 
 
 @dataclass(frozen=True)
@@ -305,13 +319,3 @@ class CommunicationEventExecution:
     observed_ticks: tuple[int, ...]
     matched_messages: int
     dropped_while_active: int
-
-
-@dataclass(frozen=True)
-class CommunicationEventEffect:
-    """None delegates a fault kind to the legacy default configuration."""
-
-    active: tuple[CommunicationFaultWindow, ...]
-    outage: bool | None
-    loss_probability: float | None
-    loss_window_active: bool

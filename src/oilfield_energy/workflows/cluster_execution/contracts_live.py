@@ -14,6 +14,7 @@ class DisplayEvent(BaseModel):
 
 class ClusterInitial(DisplayEvent):
     kind: Literal["cluster_initial"]
+    algorithm_version: Literal["fleet-joint-interval-v1"] | None = None
     total: int = Field(gt=0)
     domain: ClusterSafetyDomain
     policy: ExecutionPolicy

@@ -4,7 +4,6 @@ from dataclasses import replace
 
 import pytest
 
-from oilfield_energy.bootstrap.adapters.demo_case import build_bundle, case_from_bundle
 from oilfield_energy.bootstrap.adapters.project_dataset import build_synthetic_case
 from oilfield_energy.network_model import (
     NetworkBranchKind,
@@ -60,17 +59,8 @@ def test_documented_switch_opening_is_not_silently_solved_as_connected(switch_id
     assert {"SC_WT1", "SC_WT2"} <= set(assessment.disconnected_bus_ids)
 
 
-def test_svg_rating_and_dispatch_limit_remain_distinct_in_demo_round_trip():
-    bundle = build_bundle()
-    for case in (build_synthetic_case(4), case_from_bundle(bundle, 4)):
-        sc = case.microgrids[0]
-        capability = sc.svg_capability()
-        assert capability.s_max_mva == 2.0
-        assert capability.effective_q_min_mvar == -1.8
-        assert capability.effective_q_max_mvar == 1.8
-        device = next(d for d in bundle.devices if d.region == "SC" and d.kind == "svg")
-        assert device.s_max_mva == 2.0
-        assert device.q_max_mvar == 1.8
-        assert device.bus_id == sc.svg_bus
-        # Existing equipment identity survives the split from the storage bus.
-        assert device.device_id == "SC:svg:SC_FLEX"
+def test_svg_rating_and_dispatch_limit_remain_distinct():
+    capability = build_synthetic_case(4).microgrids[0].svg_capability()
+    assert capability.s_max_mva == 2.0
+    assert capability.effective_q_min_mvar == -1.8
+    assert capability.effective_q_max_mvar == 1.8

@@ -175,6 +175,7 @@ class Harness:
                 for x in p["model_package"]["devices"]
                 if x["resource_id"] == cmd.resource_id
             )
+            initial_p = F(self.state[cmd.resource_id][0])
             for i, (u, alpha) in enumerate(
                 (
                     (cmd.p_setpoint_mw, d["alpha_p"]),
@@ -188,20 +189,32 @@ class Harness:
                     self.state[cmd.resource_id][i] = float(
                         F(u)
                         if abs(value - F(u))
-                        <= F(p["control_policy"]["settling_resolution"])
+                        <= F(
+                            min(1e-12, p["control_policy"]["settling_resolution"])
+                            if d["kind"] == "storage" and i == 0
+                            else p["control_policy"]["settling_resolution"]
+                        )
                         else value
                     )
             if d["kind"] == "storage":
-                power = F(cmd.p_setpoint_mw)
-                self.energy = float(
-                    F(self.energy)
-                    + (
-                        -power / F(d["eta_discharge"])
-                        if power >= 0
-                        else -power * F(d["eta_charge"])
+                final_p = F(self.state[cmd.resource_id][0])
+                if initial_p * final_p >= 0:
+                    mean = (initial_p + final_p) / 2
+                    delta = (
+                        -mean / F(d["eta_discharge"])
+                        if mean >= 0
+                        else -mean * F(d["eta_charge"])
                     )
-                    / 60
-                )
+                else:
+                    positive, negative = (
+                        max(initial_p, final_p),
+                        -min(initial_p, final_p),
+                    )
+                    delta = (
+                        negative**2 * F(d["eta_charge"])
+                        - positive**2 / F(d["eta_discharge"])
+                    ) / (2 * (positive + negative))
+                self.energy = float(F(self.energy) + delta / 60)
         self.now += timedelta(minutes=1)
         self.minute += 1
         self.sequence += 1

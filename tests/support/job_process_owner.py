@@ -6,7 +6,7 @@ import os
 import time
 from pathlib import Path
 
-from oilfield_energy.job_manager import SimulationJobManager
+from oilfield_energy.job_manager import JobState, SimulationJobManager
 from oilfield_energy.service import SimulationRequest
 
 
@@ -18,10 +18,9 @@ def main() -> None:
     manager = SimulationJobManager(args.root / "jobs")
     status = manager.create(SimulationRequest(steps=96))
     if args.solving:
-        deadline = time.monotonic() + 30
         while status.stage not in {"solving_baseline", "solving_optimized"}:
-            if time.monotonic() >= deadline:
-                raise TimeoutError("worker did not start solving")
+            if status.state not in (JobState.QUEUED, JobState.RUNNING):
+                raise RuntimeError(f"worker stopped before solving: {status.state}")
             time.sleep(0.01)
             status = manager.get(status.simulation_id)
     (args.root / "ready.json").write_text(

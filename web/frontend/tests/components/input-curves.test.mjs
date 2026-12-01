@@ -7,6 +7,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { JSDOM } from 'jsdom';
 import ts from 'typescript';
+import { usePlotWidth } from '../../shared/ui/plot-width.ts';
 
 const require = createRequire(import.meta.url);
 const source = fs.readFileSync(
@@ -23,10 +24,12 @@ vm.runInNewContext(
   }).outputText,
   {
     exports: loaded.exports,
-    require: (name) =>
-      name.endsWith('.css')
-        ? { default: new Proxy({}, { get: (_, key) => key }), __esModule: true }
-        : require(name),
+    require: (name) => {
+      if (name === './plot-width') return { usePlotWidth };
+      if (name.endsWith('.css'))
+        return { default: new Proxy({}, { get: (_, key) => key }), __esModule: true };
+      return require(name);
+    },
   },
 );
 const { InputCurves } = loaded.exports;
@@ -40,13 +43,14 @@ const metric = (key, lowerOnly = false) => ({
   declared: [range(0), range(0)],
   observed: [null, null],
 });
-function render(metrics, completed = 0, minute = 0) {
+function render(metrics, completed = 0, minute = 0, context) {
   const doc = new JSDOM(
     renderToStaticMarkup(
       React.createElement(InputCurves, {
         regions: [{ name: 'SC', total: 2, metrics }],
         completed,
         minute,
+        context,
       }),
     ),
   ).window.document;
@@ -74,6 +78,58 @@ test('preview has one shared legend and retains genuine zero forecasts and guara
     doc.querySelectorAll('figure [aria-label="输入曲线公共图例"]').length,
     0,
   );
+  assert.doesNotMatch(doc.body.textContent, /执行前预览/);
+});
+
+test('power, recorded price and operating settings share one external input grid', () => {
+  const { doc } = render(
+    [metric('P'), metric('Q'), metric('wind', true), metric('pv', true)],
+    2,
+    2,
+    {
+      prices: [720, 280],
+      timing: [{ label: '参考计划时域', value: '2 个时段 · 每时段 1 min' }],
+      model: [{ label: '储能初始电量', value: '2 MWh' }],
+      control: (minute) => [{ label: '运行节点', value: `${minute} min` }],
+    },
+  );
+  const panel = doc.querySelector('[aria-label="外部输入"]');
+  const grid = panel.querySelector('.inputGrid');
+  assert.match(
+    panel.querySelector('.timing').textContent,
+    /参考计划时域2 个时段/,
+  );
+  assert.deepEqual(
+    [...grid.children].map(
+      (item) => item.querySelector('figcaption, h3').textContent,
+    ),
+    [
+      'P / MW',
+      'Q / MW',
+      'wind / MW',
+      'pv / MW',
+      '分时购电电价 / 元/MWh',
+      '算例模型与初始条件',
+      '控制与扰动设置',
+    ],
+  );
+  assert.equal(
+    grid.querySelector('[aria-label="分时购电电价输入曲线"]').parentElement,
+    grid,
+  );
+  assert.match(grid.querySelector('.priceChart').textContent, /280 元\/MWh/);
+  assert.match(grid.lastElementChild.textContent, /运行节点2 min/);
+  for (const description of [
+    '本次仿真还使用',
+    '购电电价用于计算购电成本',
+    '功率曲线按区域汇总',
+    '当前输入对应',
+    '接线、设备能力和初始电量',
+    '储能策略、负荷事件和扰动设置',
+    '功率图保留已记录的区间',
+  ]) {
+    assert.ok(!panel.textContent.includes(description), description);
+  }
 });
 
 test('historical records without predictions omit that legend but retain recorded observations at cursor zero', () => {

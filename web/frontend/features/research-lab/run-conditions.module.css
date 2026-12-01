@@ -1,0 +1,39 @@
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+  margin: 0;
+}
+
+.fields > div {
+  min-width: 0;
+  padding-block: 8px;
+  border-top: 1px solid var(--science-border);
+}
+
+.fields dt {
+  color: var(--science-muted);
+  font-size: var(--ui-text-caption);
+}
+
+.fields dd {
+  margin: 2px 0 0;
+  color: var(--science-text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.fields ul {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 650px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

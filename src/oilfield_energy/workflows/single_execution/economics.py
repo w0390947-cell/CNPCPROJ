@@ -4,13 +4,19 @@ from fractions import Fraction as F
 
 from oilfield_energy.modules.control.api import (
     balance_policy_command,
-    execute_tube_command,
-    point_box,
 )
-from oilfield_energy.modules.control.contracts import TubeState
 from oilfield_energy.modules.dispatch.api import evaluate_economics
 from oilfield_energy.modules.power_flow.api import certified_ac_loss_bounds
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
+from oilfield_energy.modules.resources.api import (
+    execute_tube_command,
+    linear_power_means,
+    point_box,
+    midpoint_state,
+)
+from oilfield_energy.modules.resources.contracts import (
+    TubeBox,
+)
 
 from .contracts_unified import UnifiedDomain, UnifiedPlanCertificate
 from .network import device_model_at, forecast_at, unified_network_box
@@ -28,24 +34,22 @@ def admitted_policy_cost(
     if domain.economic_rates is None or plan.tracking is None:
         return None
     from_state = plan.initial
-    if any(
-        x.low != x.high
-        for x in (*from_state.p_mw, *from_state.q_mvar, from_state.energy_mwh)
-    ):
+    energy = (
+        (from_state.energy_mwh,)
+        if isinstance(from_state, TubeBox)
+        else tuple(from_state.storage_energy_mwh.values())
+    )
+    if any(x.low != x.high for x in (*from_state.p_mw, *from_state.q_mvar, *energy)):
         raise ValueError("repricing requires the completed point state")
 
-    state = TubeState(
-        p_mw=tuple(x.low for x in from_state.p_mw),
-        q_mvar=tuple(x.low for x in from_state.q_mvar),
-        energy_mwh=from_state.energy_mwh.low,
-    )
+    state = midpoint_state(from_state)
     prices: list[float] = []
     imports: list[float] = []
     curtailed: list[float] = []
     charge: list[float] = []
     discharge: list[float] = []
     losses: list[float] = []
-    storage = next(
+    storages = tuple(
         i for i, r in enumerate(domain.devices.resources) if r.kind == "storage"
     )
     for offset, policy in enumerate(plan.tracking.policies):
@@ -70,9 +74,23 @@ def admitted_policy_cost(
         q = float(sum((F(b.q_mvar.low) for b in loads), F(0)))
         model = device_model_at(domain, k)
         command = balance_policy_command(model, state, policy, p, q)
+        before = state
         state = execute_tube_command(model, state, command)
+        # Midpoint quadrature for quasi-static AC cost; storage throughput uses
+        # the exact signed trajectory areas, including charge/discharge reversal.
+        midpoint = before.model_copy(
+            update={
+                "p_mw": tuple(
+                    (a + b) / 2 for a, b in zip(before.p_mw, state.p_mw, strict=True)
+                ),
+                "q_mvar": tuple(
+                    (a + b) / 2
+                    for a, b in zip(before.q_mvar, state.q_mvar, strict=True)
+                ),
+            }
+        )
         ac = unified_network_box(
-            domain, point_box(state), f.model_copy(update={"loads": loads})
+            domain, point_box(midpoint), f.model_copy(update={"loads": loads})
         )
         if not ac.certified or ac.pcc_p_mw is None:
             raise ValueError("adopted-policy forecast repricing has no AC witness")
@@ -93,13 +111,16 @@ def admitted_policy_cost(
         imports.append((ac.pcc_p_mw.low + ac.pcc_p_mw.high) / 2)
         curtailed.append(
             sum(
-                max(0, available[r.resource_id] - state.p_mw[i])
+                max(0, available[r.resource_id] - midpoint.p_mw[i])
                 for i, r in enumerate(model.resources)
                 if r.resource_id in available
             )
         )
-        charge.append(max(0, -command.p_mw[storage]))
-        discharge.append(max(0, command.p_mw[storage]))
+        throughput = tuple(
+            linear_power_means(F(before.p_mw[i]), F(state.p_mw[i])) for i in storages
+        )
+        charge.append(float(sum((c for _, c in throughput), F(0))))
+        discharge.append(float(sum((d for d, _ in throughput), F(0))))
         losses.append((lp.low + lp.high) / 2)
     return evaluate_economics(
         price_cny_per_mwh=prices,

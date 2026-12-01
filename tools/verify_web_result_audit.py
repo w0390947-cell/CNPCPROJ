@@ -23,8 +23,8 @@ def main() -> None:
         "solver": {"formulation": "misocp", "time_limit_seconds": 60},
     }
     event = {
-        "event_id": "audit-pv",
-        "event_type": "pv_surge",
+        "event_id": "audit-load",
+        "event_type": "load_surge",
         "target": "SC",
         "time_axis": "clock_minute",
         "start": 0,

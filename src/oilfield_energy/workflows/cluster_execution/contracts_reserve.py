@@ -69,6 +69,7 @@ class ReserveServiceInput(BaseModel):
         return self
 
 
+# Response/support evidence; a post-call return requires ClusterReserveEvent.
 class ReserveServiceCertificate(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
     model: Literal["reserve-delivery-box-v1"] = "reserve-delivery-box-v1"
@@ -146,3 +147,15 @@ class ReserveActivationCommand(BaseModel):
     command_storage_mw: float
     pcc_response_mw: float
     elapsed_minutes: int = Field(ge=0)
+
+
+class ReserveDeliveryObservation(BaseModel):
+    """Realised endpoint service, distinct from the activation proposal."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+    requested_pcc_up_mw: float
+    baseline_pcc_mw: PowerInterval | None
+    actual_pcc_mw: PowerInterval | None
+    delivered_up_mw: PowerInterval | None
+    certified: bool
+    reason: str

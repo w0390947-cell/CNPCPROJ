@@ -1,0 +1,376 @@
+{
+  "$defs": {
+    "PairedComparisonSource": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "common_input_sha256": {
+          "title": "Common Input Sha256",
+          "type": "string"
+        },
+        "left_metrics_sha256": {
+          "title": "Left Metrics Sha256",
+          "type": "string"
+        },
+        "right_metrics_sha256": {
+          "title": "Right Metrics Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "case_id",
+        "seed",
+        "common_input_sha256",
+        "left_metrics_sha256",
+        "right_metrics_sha256"
+      ],
+      "title": "PairedComparisonSource",
+      "type": "object"
+    },
+    "PairedServiceThreshold": {
+      "additionalProperties": false,
+      "properties": {
+        "threshold": {
+          "title": "Threshold",
+          "type": "number"
+        },
+        "left": {
+          "$ref": "#/$defs/ServiceThresholdSummary"
+        },
+        "right": {
+          "$ref": "#/$defs/ServiceThresholdSummary"
+        },
+        "independent_runs": {
+          "title": "Independent Runs",
+          "type": "integer"
+        },
+        "tracking_rate_difference_mean": {
+          "title": "Tracking Rate Difference Mean",
+          "type": "number"
+        },
+        "tracking_rate_difference_ci95": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Tracking Rate Difference Ci95",
+          "type": "array"
+        },
+        "safe_delivery_rate_difference_mean": {
+          "title": "Safe Delivery Rate Difference Mean",
+          "type": "number"
+        },
+        "safe_delivery_rate_difference_ci95": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Safe Delivery Rate Difference Ci95",
+          "type": "array"
+        },
+        "resampling_unit": {
+          "const": "paired_complete_run",
+          "default": "paired_complete_run",
+          "title": "Resampling Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "threshold",
+        "left",
+        "right",
+        "independent_runs",
+        "tracking_rate_difference_mean",
+        "tracking_rate_difference_ci95",
+        "safe_delivery_rate_difference_mean",
+        "safe_delivery_rate_difference_ci95"
+      ],
+      "title": "PairedServiceThreshold",
+      "type": "object"
+    },
+    "ServiceThresholdSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "threshold": {
+          "title": "Threshold",
+          "type": "number"
+        },
+        "external_offers": {
+          "title": "External Offers",
+          "type": "integer"
+        },
+        "accepted": {
+          "title": "Accepted",
+          "type": "integer"
+        },
+        "rejected": {
+          "title": "Rejected",
+          "type": "integer"
+        },
+        "admission_unknown": {
+          "title": "Admission Unknown",
+          "type": "integer"
+        },
+        "tracking_passed": {
+          "title": "Tracking Passed",
+          "type": "integer"
+        },
+        "tracking_failed": {
+          "title": "Tracking Failed",
+          "type": "integer"
+        },
+        "tracking_unknown": {
+          "title": "Tracking Unknown",
+          "type": "integer"
+        },
+        "tracking_not_applicable": {
+          "title": "Tracking Not Applicable",
+          "type": "integer"
+        },
+        "safe_delivery_passed": {
+          "title": "Safe Delivery Passed",
+          "type": "integer"
+        },
+        "safe_delivery_failed": {
+          "title": "Safe Delivery Failed",
+          "type": "integer"
+        },
+        "safe_delivery_unknown": {
+          "title": "Safe Delivery Unknown",
+          "type": "integer"
+        },
+        "delivery_and_return_passed": {
+          "title": "Delivery And Return Passed",
+          "type": "integer"
+        },
+        "acceptance_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Acceptance Rate"
+        },
+        "accepted_tracking_success_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accepted Tracking Success Rate"
+        },
+        "external_tracking_success_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Tracking Success Rate"
+        },
+        "accepted_safe_delivery_success_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accepted Safe Delivery Success Rate"
+        },
+        "external_safe_delivery_success_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Safe Delivery Success Rate"
+        }
+      },
+      "required": [
+        "threshold",
+        "external_offers",
+        "accepted",
+        "rejected",
+        "admission_unknown",
+        "tracking_passed",
+        "tracking_failed",
+        "tracking_unknown",
+        "tracking_not_applicable",
+        "safe_delivery_passed",
+        "safe_delivery_failed",
+        "safe_delivery_unknown",
+        "delivery_and_return_passed",
+        "acceptance_rate",
+        "accepted_tracking_success_rate",
+        "external_tracking_success_rate",
+        "accepted_safe_delivery_success_rate",
+        "external_safe_delivery_success_rate"
+      ],
+      "title": "ServiceThresholdSummary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "default": "paper-paired-metrics-v1",
+      "enum": [
+        "paper-paired-metrics-v1",
+        "paper-paired-metrics-v2",
+        "paper-paired-metrics-v3"
+      ],
+      "title": "Version",
+      "type": "string"
+    },
+    "comparison_sources": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PairedComparisonSource"
+      },
+      "title": "Comparison Sources",
+      "type": "array"
+    },
+    "service_thresholds": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PairedServiceThreshold"
+      },
+      "title": "Service Thresholds",
+      "type": "array"
+    },
+    "left": {
+      "title": "Left",
+      "type": "string"
+    },
+    "right": {
+      "title": "Right",
+      "type": "string"
+    },
+    "paired_runs": {
+      "title": "Paired Runs",
+      "type": "integer"
+    },
+    "both_successful": {
+      "description": "Both satisfy historical strict composite; E5 relative success is reported separately in service_thresholds.",
+      "title": "Both Successful",
+      "type": "integer"
+    },
+    "left_unsuccessful": {
+      "title": "Left Unsuccessful",
+      "type": "integer"
+    },
+    "right_unsuccessful": {
+      "title": "Right Unsuccessful",
+      "type": "integer"
+    },
+    "both_complete_costs": {
+      "title": "Both Complete Costs",
+      "type": "integer"
+    },
+    "missing_cost_pairs": {
+      "title": "Missing Cost Pairs",
+      "type": "integer"
+    },
+    "cost_difference_mean_cny": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cost Difference Mean Cny"
+    },
+    "cost_difference_ci95_cny": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cost Difference Ci95 Cny"
+    },
+    "bootstrap_draws": {
+      "title": "Bootstrap Draws",
+      "type": "integer"
+    },
+    "bootstrap_seed": {
+      "title": "Bootstrap Seed",
+      "type": "integer"
+    },
+    "cost_scope": {
+      "const": "all_pairs_with_both_complete_costs_including_failures",
+      "default": "all_pairs_with_both_complete_costs_including_failures",
+      "title": "Cost Scope",
+      "type": "string"
+    },
+    "publication_ready": {
+      "const": false,
+      "default": false,
+      "title": "Publication Ready",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "left",
+    "right",
+    "paired_runs",
+    "both_successful",
+    "left_unsuccessful",
+    "right_unsuccessful",
+    "both_complete_costs",
+    "missing_cost_pairs",
+    "cost_difference_mean_cny",
+    "cost_difference_ci95_cny",
+    "bootstrap_draws",
+    "bootstrap_seed"
+  ],
+  "title": "PairedPaperMetrics",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.baseline_study.contracts_metrics.PairedPaperMetrics; do not edit."
+}

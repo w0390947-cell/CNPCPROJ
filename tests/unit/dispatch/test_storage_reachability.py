@@ -3,12 +3,14 @@
 from math import exp
 
 import pytest
+from pydantic import ValidationError
 
 from oilfield_energy.modules.dispatch.api import (
     assess_storage_reachability,
     storage_reachability_rows,
 )
 from oilfield_energy.modules.dispatch.contracts import (
+    StorageReachabilityEvidence,
     StorageReachabilityInput,
     StorageReachabilityPolicy,
 )
@@ -52,6 +54,25 @@ def test_audit_counterexample_is_not_reachable_despite_its_consistent_static_ene
     assert 2.0 - (2.5 - 0.65) / 0.95 / 60 < 2.03 - 0.05
 
 
+def test_historical_reachability_evidence_loads_without_recalculating_it():
+    evidence = assess_storage_reachability(
+        inputs(), p_mw=(2.5,), energy_mwh=(2.0, 2.0)
+    )
+    recorded = evidence.model_dump()
+    recorded["version"] = "storage-reachability-v1"
+    with pytest.raises(ValidationError, match="versions differ"):
+        StorageReachabilityEvidence.model_validate(recorded)
+    recorded["inputs"]["policy"]["version"] = "storage-reachability-v1"
+    archived = StorageReachabilityEvidence.model_validate(recorded)
+    assert archived.model_dump() == recorded
+    with pytest.raises(ValueError, match="historical storage reachability policy"):
+        storage_reachability_rows(archived.inputs)
+    with pytest.raises(ValueError, match="historical storage reachability policy"):
+        assess_storage_reachability(
+            archived.inputs, p_mw=archived.p_mw, energy_mwh=archived.energy_mwh
+        )
+
+
 @pytest.mark.parametrize("minutes", [1.0, 15.0])
 def test_coarse_interval_cannot_spend_future_substep_ramp_budget(minutes):
     spec = inputs(planning_minutes=minutes, initial_power_mw=0.0)
@@ -69,8 +90,22 @@ def test_slow_response_command_limit_can_bind_before_the_ramp_limit():
 def test_inverse_witness_replays_each_device_substep_and_signed_energy(minutes):
     powers = (-0.2, 0.2, 0.1)
     energy = [2.0]
+    previous = 0.0
+
+    def integral(a, b):
+        if a * b >= 0:
+            mean = (a + b) / 2
+            return (-mean * 0.95 if mean < 0 else -mean / 0.95) / 60
+        positive, negative = max(a, b), -min(a, b)
+        return (negative**2 * 0.95 - positive**2 / 0.95) / (120 * (positive + negative))
+
     for p in powers:
-        energy.append(energy[-1] + minutes / 60 * (-p * 0.95 if p < 0 else -p / 0.95))
+        energy.append(
+            energy[-1]
+            + integral(previous, p)
+            + (minutes - 1) / 60 * (-p * 0.95 if p < 0 else -p / 0.95)
+        )
+        previous = p
     spec = inputs(
         steps=3,
         planning_minutes=minutes,
@@ -85,8 +120,9 @@ def test_inverse_witness_replays_each_device_substep_and_signed_energy(minutes):
         for substep in range(int(minutes)):
             command = proof.first_command_mw[t] if substep == 0 else target
             delta = (1 - exp(-0.5)) * (command - actual)
+            before = actual
             actual += max(-0.65, min(0.65, delta))
-            actual_energy += (-actual * 0.95 if actual < 0 else -actual / 0.95) / 60
+            actual_energy += integral(before, actual)
             assert actual == pytest.approx(target, abs=1e-12)
         assert actual_energy == pytest.approx(energy[t + 1], abs=1e-12)
 

@@ -7,7 +7,7 @@ import pytest
 
 from oilfield_energy.modules.control.contracts import PlantInputs
 from oilfield_energy.modules.studies.api import generate_inputs
-from oilfield_energy.modules.studies.contracts import ScenarioCatalog, StudySpec
+from oilfield_energy.modules.studies.contracts import StudySpec
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -70,27 +70,12 @@ def test_plant_window_and_missing_nonfinite_values():
         PlantInputs.model_validate_json(json.dumps(raw))
 
 
-def test_scenario_contract_is_strict_and_generated_schemas_match():
+def test_generated_simulation_schemas_match():
     for name, model in (
         ("recipe", StudySpec),
         ("plant", PlantInputs),
-        ("scenarios", ScenarioCatalog),
     ):
         schema = json.loads(
             (ROOT / f"contracts/simulation/{name}.schema.json").read_text(encoding="utf-8")
         )
         assert schema == model.model_json_schema()
-    with pytest.raises(ValueError):
-        ScenarioCatalog.model_validate_json(
-            json.dumps(
-                dict(
-                    schema_version="SC-scenarios-v1",
-                    seed=1,
-                    cases=["normal"] * 7,
-                    fault_start_minute=10,
-                    fault_end_minute=15,
-                    rearm_minute=20,
-                    window_intervals=4,
-                )
-            )
-        )

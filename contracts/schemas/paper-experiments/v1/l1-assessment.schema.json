@@ -1,0 +1,392 @@
+{
+  "$defs": {
+    "ConstraintMarginSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "constraint": {
+          "title": "Constraint",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "tolerance": {
+          "minimum": 0,
+          "title": "Tolerance",
+          "type": "number"
+        },
+        "minimum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum"
+        },
+        "worst_minute": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Worst Minute"
+        },
+        "worst_entity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Worst Entity"
+        },
+        "maximum_violation": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Violation"
+        },
+        "sampled_violation_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sampled Violation Seconds"
+        },
+        "unknown_seconds": {
+          "minimum": 0,
+          "title": "Unknown Seconds",
+          "type": "number"
+        },
+        "observed_samples": {
+          "minimum": 0,
+          "title": "Observed Samples",
+          "type": "integer"
+        },
+        "unknown_samples": {
+          "minimum": 0,
+          "title": "Unknown Samples",
+          "type": "integer"
+        },
+        "scope": {
+          "enum": [
+            "sampled_actual; duration_trapezoidal_not_continuous_proof",
+            "minute_transition",
+            "declared_linear_energy_extrema; duration_not_computed"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "constraint",
+        "unit",
+        "tolerance",
+        "minimum",
+        "worst_minute",
+        "worst_entity",
+        "maximum_violation",
+        "sampled_violation_seconds",
+        "unknown_seconds",
+        "observed_samples",
+        "unknown_samples",
+        "scope"
+      ],
+      "title": "ConstraintMarginSummary",
+      "type": "object"
+    },
+    "L1RunAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "enum": [
+            "DLR-AC-directional-v1",
+            "P-L1-common-target-v1"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "endpoint_tracking": {
+          "title": "Endpoint Tracking",
+          "type": "boolean"
+        },
+        "sampled_tracking": {
+          "title": "Sampled Tracking",
+          "type": "boolean"
+        },
+        "physical_certified": {
+          "title": "Physical Certified",
+          "type": "boolean"
+        },
+        "returned_at_deadline": {
+          "title": "Returned At Deadline",
+          "type": "boolean"
+        },
+        "composite_success": {
+          "title": "Composite Success",
+          "type": "boolean"
+        },
+        "first_return_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "First Return Minute"
+        },
+        "recovery_minutes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Recovery Minutes"
+        },
+        "maximum_endpoint_error_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Endpoint Error Mw"
+        },
+        "maximum_sampled_error_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Sampled Error Mw"
+        },
+        "call_energy_error_mwh": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Call Energy Error Mwh"
+        },
+        "storage_correction_fraction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Storage Correction Fraction"
+        },
+        "pcc_minus_storage_energy_mwh": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pcc Minus Storage Energy Mwh"
+        },
+        "complete_bill_cny": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Complete Bill Cny"
+        },
+        "known_bill_cny": {
+          "title": "Known Bill Cny",
+          "type": "number"
+        },
+        "missing_bill_minutes": {
+          "title": "Missing Bill Minutes",
+          "type": "integer"
+        },
+        "raw_reference_rejections": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Raw Reference Rejections",
+          "type": "object"
+        },
+        "all_candidate_rejections": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "All Candidate Rejections",
+          "type": "object"
+        },
+        "exhausted_minutes": {
+          "title": "Exhausted Minutes",
+          "type": "integer"
+        },
+        "p_fallback_minutes": {
+          "title": "P Fallback Minutes",
+          "type": "integer"
+        },
+        "margins": {
+          "items": {
+            "$ref": "#/$defs/ConstraintMarginSummary"
+          },
+          "title": "Margins",
+          "type": "array"
+        }
+      },
+      "required": [
+        "method",
+        "endpoint_tracking",
+        "sampled_tracking",
+        "physical_certified",
+        "returned_at_deadline",
+        "composite_success",
+        "first_return_minute",
+        "recovery_minutes",
+        "maximum_endpoint_error_mw",
+        "maximum_sampled_error_mw",
+        "call_energy_error_mwh",
+        "storage_correction_fraction",
+        "pcc_minus_storage_energy_mwh",
+        "complete_bill_cny",
+        "known_bill_cny",
+        "missing_bill_minutes",
+        "raw_reference_rejections",
+        "all_candidate_rejections",
+        "exhausted_minutes",
+        "p_fallback_minutes",
+        "margins"
+      ],
+      "title": "L1RunAssessment",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "l1-assessment-v1",
+      "default": "l1-assessment-v1",
+      "title": "Version",
+      "type": "string"
+    },
+    "input_sha256": {
+      "title": "Input Sha256",
+      "type": "string"
+    },
+    "comparison_sha256": {
+      "title": "Comparison Sha256",
+      "type": "string"
+    },
+    "direction": {
+      "enum": [
+        "discharge",
+        "charge"
+      ],
+      "title": "Direction",
+      "type": "string"
+    },
+    "network_condition": {
+      "enum": [
+        "unconstrained",
+        "branch_limited",
+        "cluster_pf_limited"
+      ],
+      "title": "Network Condition",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "request_peak_mw": {
+      "title": "Request Peak Mw",
+      "type": "number"
+    },
+    "runs": {
+      "items": {
+        "$ref": "#/$defs/L1RunAssessment"
+      },
+      "title": "Runs",
+      "type": "array"
+    },
+    "complete_cost_difference_p_minus_dlr_cny": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Complete Cost Difference P Minus Dlr Cny"
+    },
+    "common_success_cost_difference_p_minus_dlr_cny": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Common Success Cost Difference P Minus Dlr Cny"
+    },
+    "scope": {
+      "const": "observed_finite_grid; no_continuous_capacity_or_original_DLR_guarantee",
+      "default": "observed_finite_grid; no_continuous_capacity_or_original_DLR_guarantee",
+      "title": "Scope",
+      "type": "string"
+    }
+  },
+  "required": [
+    "input_sha256",
+    "comparison_sha256",
+    "direction",
+    "network_condition",
+    "seed",
+    "request_peak_mw",
+    "runs",
+    "complete_cost_difference_p_minus_dlr_cny",
+    "common_success_cost_difference_p_minus_dlr_cny"
+  ],
+  "title": "L1Assessment",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.literature_service.contracts_comparison.L1Assessment; do not edit."
+}

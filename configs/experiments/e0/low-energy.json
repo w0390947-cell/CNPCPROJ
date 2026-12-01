@@ -1,0 +1,33 @@
+{
+  "version": "paper-preparation-v1",
+  "scenario": {
+    "case_id": "E2-low-original",
+    "experiment": "E2",
+    "execution_minutes": 30,
+    "source_minutes": 60,
+    "deadline_minute": 15,
+    "update_minutes": 15,
+    "low_energy": true,
+    "branch_limit_mva": null,
+    "cluster_limit_mw": null,
+    "releases": [],
+    "faults": [],
+    "added_task": false,
+    "enhanced_task": false
+  },
+  "seed": 1,
+  "profile": "full",
+  "coordination_ablation": "full",
+  "source_model": "packaged-day-v1",
+  "reserve_scale": 1.0,
+  "region_copies": 1,
+  "heterogeneity_seed": null,
+  "execution_mode": "quality",
+  "storage_prefix_strategy": "cartesian",
+  "initial_energy_fraction": null,
+  "random_family": 2,
+  "decision_budget_seconds": 3600.0,
+  "request_family": "positive",
+  "opposite_requests": false,
+  "second_request_minute": null
+}

@@ -1,0 +1,408 @@
+.panel {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  font-size: var(--ui-text-compact);
+  line-height: var(--ui-leading-body);
+}
+
+.title {
+  margin: 0;
+  color: var(--science-text);
+  font-size: var(--ui-text-heading);
+  font-weight: 600;
+  line-height: var(--ui-leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.subheading {
+  margin: 0;
+  color: var(--science-text);
+  font-size: var(--ui-text-control);
+  font-weight: 600;
+}
+
+.title small {
+  color: var(--science-muted);
+  font-size: var(--ui-text-caption);
+  font-weight: 400;
+}
+
+.referencePlot {
+  height: 270px;
+  min-width: 0;
+}
+
+.referenceHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.referenceChart:global(.chart-panel) {
+  grid-column: auto;
+  grid-row: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+
+.referenceUnit {
+  color: var(--science-muted);
+  font-size: var(--ui-text-caption);
+}
+
+.referenceLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 0;
+  margin: 12px 0 4px;
+  list-style: none;
+}
+
+.referenceLegend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.referenceLegend i {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.referenceLegend i[data-kind='area'] {
+  height: 9px;
+}
+
+@media (max-width: 640px) {
+  .referencePlot {
+    height: 250px;
+  }
+}
+
+.panel > p,
+.detailBody > p,
+.disclosureBody > p,
+.assumptions > p {
+  margin: 0;
+  color: var(--science-muted);
+}
+
+.disclosure {
+  display: block;
+}
+
+.disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure > summary::after {
+  content: '';
+  flex: 0 0 8px;
+  height: 8px;
+  margin-inline: 4px;
+  border-right: 1.5px solid var(--science-muted);
+  border-bottom: 1.5px solid var(--science-muted);
+  transform: rotate(45deg);
+}
+
+.disclosure[open] > summary::after {
+  transform: rotate(225deg);
+}
+
+.detailBody,
+.disclosureBody,
+.assumptions {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.disclosureBody {
+  margin-top: 14px;
+}
+
+.assumptions {
+  margin-top: 12px;
+}
+
+.facts {
+  display: grid;
+  gap: 12px 20px;
+  margin: 0;
+}
+
+.facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.planMetrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (min-width: 1001px) {
+  .planMetrics:where(:has(> :nth-child(3):last-child)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.reactive {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.planMetrics small {
+  display: block;
+  margin-top: 2px;
+  color: var(--science-muted);
+  font-size: var(--ui-text-caption);
+  font-weight: 400;
+}
+
+.facts > div {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--science-radius);
+  background: var(--science-subtle);
+}
+
+.facts dt {
+  color: var(--science-muted);
+  font-size: var(--ui-text-caption);
+}
+
+.facts dd {
+  margin: 0;
+  color: var(--science-text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.facts dd {
+  margin-top: 3px;
+  font-weight: 500;
+}
+
+.subsection {
+  padding-block: 8px;
+  border-top: 1px solid var(--science-border);
+}
+
+.subsection > h3 {
+  margin: 0 0 8px;
+  color: var(--science-text);
+  font-size: var(--ui-text-control);
+  font-weight: 600;
+}
+
+.subsection summary {
+  color: var(--science-accent);
+  font-size: var(--ui-text-compact);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.fields,
+.fields label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.fields label {
+  color: var(--science-muted);
+  font-size: var(--ui-text-caption);
+}
+
+.fields select {
+  max-width: 100%;
+}
+
+.planningHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+.windowNavigation {
+  display: flex;
+  flex: 1 1 19rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.windowCaption {
+  color: var(--science-muted);
+  font-size: var(--ui-text-caption);
+}
+
+.windowNavigation > strong {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.windowRange {
+  flex: 1 0 100%;
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  margin: 0;
+  accent-color: var(--science-accent);
+  cursor: pointer;
+}
+
+.windowRange:focus-visible {
+  outline: var(--ui-focus-outline);
+  outline-offset: var(--ui-focus-offset);
+}
+
+.planningHeader > p {
+  margin: 0;
+  color: var(--science-muted);
+  overflow-wrap: anywhere;
+}
+
+.tableScroll {
+  min-width: 0;
+  max-height: 36rem;
+  overflow: auto;
+}
+
+.tableScroll:focus-visible {
+  outline: var(--ui-focus-outline);
+  outline-offset: var(--ui-focus-offset);
+}
+
+.tableScroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ui-text-compact);
+  line-height: var(--ui-leading-control);
+  text-align: left;
+}
+
+.tableScroll :is(th, td) {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--science-border);
+  vertical-align: top;
+}
+
+.tableScroll thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.tableScroll thead th {
+  background: var(--science-subtle);
+  color: var(--science-text);
+  font-weight: 600;
+}
+
+.tableScroll tbody th {
+  font-weight: 500;
+}
+
+.tableScroll tbody tr:is(:hover, :focus-within) {
+  background: var(--science-subtle);
+}
+
+.tableScroll tr[data-selected='true'] {
+  background: var(--science-selected);
+}
+
+.tableScroll caption {
+  margin-bottom: 8px;
+  color: var(--science-muted);
+  font-weight: 500;
+  text-align: left;
+}
+
+.tableScroll td:is(:not(:first-child), .numeric) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tableScroll td.tableText {
+  min-width: 12rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tableScroll.wrapText table {
+  min-width: 28rem;
+}
+
+.tableScroll.wrapText :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tableScroll.wrapText :is(thead th:first-child, tbody th[scope='row']) {
+  min-width: 6.5rem;
+}
+
+.tableScroll.wrapText thead th:nth-child(2) {
+  min-width: 7rem;
+}
+
+.tableScroll button {
+  min-height: 32px;
+  padding: 3px 12px;
+  color: var(--science-accent);
+  background: var(--science-subtle);
+  border: 1px solid var(--science-border);
+  border-radius: 5px;
+}
+
+.tableScroll button:disabled {
+  opacity: 0.55;
+}
+
+@media (max-width: 1000px) {
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 370px) and (max-width: 650px) {
+  .compactFacts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.jsonSection {
+  min-width: 0;
+}
+
+.evidenceJson {
+  max-block-size: 28rem;
+  max-inline-size: 100%;
+  overflow: auto;
+}

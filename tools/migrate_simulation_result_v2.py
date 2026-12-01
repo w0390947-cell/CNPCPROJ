@@ -9,7 +9,9 @@ import hashlib
 import json
 from pathlib import Path
 
-from oilfield_energy.service import SCHEMA_VERSION, SimulationResult
+from oilfield_energy.service import SimulationResult
+
+TARGET_SCHEMA = "2.0.0"
 
 
 def migrate_result(payload: dict) -> dict:
@@ -25,7 +27,7 @@ def migrate_result(payload: dict) -> dict:
         )
     migrated = dict(payload)
     migrated.pop("group_control", None)
-    migrated["metadata"] = dict(payload["metadata"], schema_version=SCHEMA_VERSION)
+    migrated["metadata"] = dict(payload["metadata"], schema_version=TARGET_SCHEMA)
     SimulationResult.model_validate(migrated)
     return migrated
 
@@ -52,7 +54,7 @@ def main() -> None:
         json.dumps(
             {
                 "source_schema": "1.26.0",
-                "target_schema": SCHEMA_VERSION,
+                "target_schema": TARGET_SCHEMA,
                 "source_sha256": hashlib.sha256(original).hexdigest(),
                 "recomputed": False,
                 "changes": [

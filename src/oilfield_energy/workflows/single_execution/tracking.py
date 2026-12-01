@@ -8,19 +8,26 @@ from oilfield_energy.kernel.enclosures import lower, upper
 from oilfield_energy.modules.control.api import (
     approach_backup_command,
     certify_balance_policy,
-    validate_device_box,
 )
 from oilfield_energy.modules.control.contracts import (
     BalancePolicy,
-    TubeBox,
-    TubeCommand,
-    TubeState,
 )
 from oilfield_energy.modules.power_flow.api import (
-    certified_ac_loss_bounds,
     refine_ac_balance_certificate,
 )
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
+from oilfield_energy.modules.resources.api import (
+    validate_device_box,
+    midpoint_state,
+)
+from oilfield_energy.modules.resources.contracts import (
+    DeviceBox,
+    DeviceModel,
+    MultiDeviceBox,
+    MultiDeviceModel,
+    TubeBox,
+    TubeCommand,
+)
 
 from .allocation import (
     allocate_goal,
@@ -42,7 +49,9 @@ from .contracts_unified import (
     UnifiedPlanCertificate,
 )
 from .economics import admitted_policy_cost
+from .load_dynamics import path_forecast
 from .task_allocation import terminal_task_allocation
+from .tracking_endpoint import certify_balance_endpoint, reference_losses
 
 
 def total_load(domain: UnifiedDomain, step: int, reactive: bool) -> PowerInterval:
@@ -55,45 +64,30 @@ def total_load(domain: UnifiedDomain, step: int, reactive: bool) -> PowerInterva
     )
 
 
-def _point(box: TubeBox) -> TubeState:
-    return TubeState(
-        p_mw=tuple((x.low + x.high) / 2 for x in box.p_mw),
-        q_mvar=tuple((x.low + x.high) / 2 for x in box.q_mvar),
-        energy_mwh=(box.energy_mwh.low + box.energy_mwh.high) / 2,
-    )
-
-
 def tracking_goals(
     domain: UnifiedDomain,
     start: int,
     end: int,
     nominal: TubeCommand,
-    regulators: tuple[int, int] | None = None,
+    regulators: tuple[int | None, int | None] | None = None,
 ):
     resources = domain.devices.resources
-    storage = next(i for i, r in enumerate(resources) if r.kind == "storage")
-    p_reg = (
-        storage
-        if resources[storage].p.high > resources[storage].p.low
-        else next(
-            (
-                i
-                for i, r in enumerate(resources)
-                if r.kind in ("wind", "pv") and r.p.high > r.p.low
-            ),
-            None,
-        )
+    p_reg = next(
+        (
+            i
+            for i, r in enumerate(resources)
+            if r.kind == "storage" and r.p.high > r.p.low
+        ),
+        None,
     )
+    if p_reg is None:
+        p_reg = next((i for i, r in enumerate(resources) if r.p.high > r.p.low), None)
     q_reg = next(
         (i for i, r in enumerate(resources) if r.kind == "svg" and r.q.high > r.q.low),
         None,
     )
     if q_reg is None:
         q_reg = next((i for i, r in enumerate(resources) if r.q.high > r.q.low), None)
-    if p_reg is None or q_reg is None:
-        raise ValueError(
-            "this constructive tracking policy requires P and Q regulators"
-        )
     if regulators is not None:
         p_reg, q_reg = regulators
     # Economic solver tolerances are not physical command permissions.
@@ -130,9 +124,41 @@ def tracking_goals(
     return TubeCommand(p_mw=tuple(ps), q_mvar=tuple(qs)), p_reg, q_reg
 
 
+def _storage_limits(
+    model: DeviceModel,
+    box: DeviceBox,
+) -> tuple[tuple[int, PowerInterval, PowerInterval, float, float], ...]:
+    indices = {
+        r.resource_id: i for i, r in enumerate(model.resources) if r.kind == "storage"
+    }
+    if isinstance(model, MultiDeviceModel) and isinstance(box, MultiDeviceBox):
+        return tuple(
+            (
+                indices[s.resource_id],
+                box.storage_energy_mwh[s.resource_id],
+                s.energy_mwh,
+                s.eta_charge,
+                s.eta_discharge,
+            )
+            for s in model.storages
+        )
+    if isinstance(box, TubeBox) and not isinstance(model, MultiDeviceModel):
+        (i,) = indices.values()
+        return (
+            (
+                i,
+                box.energy_mwh,
+                model.energy_mwh,
+                model.eta_charge,
+                model.eta_discharge,
+            ),
+        )
+    raise ValueError("storage energy representation differs from the declared model")
+
+
 def _certify_strategy(
     domain: UnifiedDomain,
-    initial: TubeBox,
+    initial: DeviceBox,
     start: int,
     end: int,
     deadline: int,
@@ -161,26 +187,29 @@ def _certify_strategy(
     first_hold = max(start, deadline - 1)
     dp, dq = total_load(domain, first_hold, False), total_load(domain, first_hold, True)
     ps, qs = list(goal.p_mw), list(goal.q_mvar)
+    p_loss, q_loss = reference_losses(domain, initial, forecast_at(domain, start))
     p_goal = (
         (dp.low + dp.high) / 2
         - sum(p for i, p in enumerate(ps) if i != p_reg)
         - target[0]
-        + 0.025
+        + p_loss
     )
     q_goal = (
         (dq.low + dq.high) / 2
         - sum(q for i, q in enumerate(qs) if i != q_reg)
         - target[1]
-        + 0.04
+        + q_loss
     )
-    r = domain.devices.resources[p_reg]
-    p_high = min(
-        device_model_at(domain, k).resources[p_reg].p.high
-        for k in range(start, end + 1)
-    )
-    ps[p_reg] = min(p_high, max(r.p.low, p_goal))
-    r = domain.devices.resources[q_reg]
-    qs[q_reg] = min(r.q.high, max(r.q.low, q_goal))
+    if p_reg is not None:
+        r = domain.devices.resources[p_reg]
+        p_high = min(
+            device_model_at(domain, k).resources[p_reg].p.high
+            for k in range(start, end + 1)
+        )
+        ps[p_reg] = min(p_high, max(r.p.low, p_goal))
+    if q_reg is not None:
+        r = domain.devices.resources[q_reg]
+        qs[q_reg] = min(r.q.high, max(r.q.low, q_goal))
     goal = TubeCommand(p_mw=tuple(ps), q_mvar=tuple(qs))
     box = initial
     policies: list[BalancePolicy] = []
@@ -188,9 +217,6 @@ def _certify_strategy(
     p_bounds: list[PowerInterval | None] = []
     q_bounds: list[PowerInterval | None] = []
     digest = sha256()
-    storage = next(
-        i for i, r in enumerate(domain.devices.resources) if r.kind == "storage"
-    )
     for k in range(start, end):
         model = device_model_at(domain, k)
         total_p, total_q = total_load(domain, k, False), total_load(domain, k, True)
@@ -210,8 +236,8 @@ def _certify_strategy(
                 future_model(domain, k, end),
                 minute_goal,
                 (
-                    (rp.low + rp.high) / 2 - target[0] + 0.025,
-                    (rq.low + rq.high) / 2 - target[1] + 0.04,
+                    (rp.low + rp.high) / 2 - target[0] + p_loss,
+                    (rq.low + rq.high) / 2 - target[1] + q_loss,
                 ),
                 (p_reg, q_reg),
                 shared,
@@ -222,10 +248,9 @@ def _certify_strategy(
             else device_model_at(domain, k + 1)
         )
         if k + 1 < deadline:
-            state = _point(box)
+            state = midpoint_state(box)
             ps = list(goal.p_mw)
-            # Reserve enough energy for load-error compensation in the hold period.
-            reserve = (
+            reserve_mwh = (
                 sum(
                     (
                         total_load(domain, j, False).high
@@ -235,22 +260,17 @@ def _certify_strategy(
                     for j in range(max(k + 1, deadline - 1), end)
                 )
                 / 60
-                / model.eta_discharge
-                + domain.research.storage_tracking_reserve_mwh
             )
-            high = max(
-                0,
-                (box.energy_mwh.low - model.energy_mwh.low - reserve)
-                * 60
-                * model.eta_discharge,
-            )
-            low = -max(
-                0,
-                (model.energy_mwh.high - box.energy_mwh.high - reserve)
-                * 60
-                / model.eta_charge,
-            )
-            ps[storage] = min(high, max(low, ps[storage]))
+            for i, energy, bounds, eta_charge, eta_discharge in _storage_limits(
+                model, box
+            ):
+                reserve = (
+                    reserve_mwh / eta_discharge
+                    + domain.research.storage_tracking_reserve_mwh
+                )
+                high = max(0, (energy.low - bounds.low - reserve) * 60 * eta_discharge)
+                low = -max(0, (bounds.high - energy.high - reserve) * 60 / eta_charge)
+                ps[i] = min(high, max(low, ps[i]))
             base = approach_backup_command(
                 model,
                 state,
@@ -265,75 +285,23 @@ def _certify_strategy(
             # goal even when a retained PCC target already passed its deadline.
             # Freezing the previous allocation would force PCS energy drift
             # despite a feasible reallocation at the identical PCC target.
-            state = _point(box)
+            state = midpoint_state(box)
             base = approach_backup_command(model, state, goal, next_model=next_model)
             pw, qw = participation(model, base, (p_reg, q_reg), shared)
-            offsets = (0.025, 0.04)
-            for _ in range(5):
-                policy = BalancePolicy(
-                    base=base,
-                    p_participation=pw,
-                    q_participation=qw,
-                    net_p_mw=target[0] - offsets[0],
-                    net_q_mvar=target[1] - offsets[1],
-                )
-                assert policy.net_p_mw is not None and policy.net_q_mvar is not None
-                transition = certify_balance_policy(
-                    model, box, policy, total_p, total_q
-                )
-                ac = unified_network_box(
-                    domain, transition.endpoint, forecast_at(domain, k)
-                )
-                p_resolution = transition.balance_p_error_mw
-                net_p = PowerInterval(
-                    low=lower(F(policy.net_p_mw) - F(p_resolution)),
-                    high=upper(F(policy.net_p_mw) + F(p_resolution)),
-                )
-                net_q = PowerInterval(
-                    low=lower(
-                        F(policy.net_q_mvar) - F(transition.balance_q_error_mvar)
-                    ),
-                    high=upper(
-                        F(policy.net_q_mvar) + F(transition.balance_q_error_mvar)
-                    ),
-                )
-                ac = refine_ac_balance_certificate(domain.network, ac, net_p, net_q)
-                if not ac.certified:
-                    raise ValueError("tracking endpoint AC certificate: " + ac.reason)
-                lp, lq = certified_ac_loss_bounds(domain.network, ac)
-                ep = PowerInterval(
-                    low=lower(F(policy.net_p_mw) + F(lp.low) - F(p_resolution)),
-                    high=upper(F(policy.net_p_mw) + F(lp.high) + F(p_resolution)),
-                )
-                eq = PowerInterval(
-                    low=lower(
-                        F(policy.net_q_mvar)
-                        + F(lq.low)
-                        - F(transition.balance_q_error_mvar)
-                    ),
-                    high=upper(
-                        F(policy.net_q_mvar)
-                        + F(lq.high)
-                        + F(transition.balance_q_error_mvar)
-                    ),
-                )
-                if (
-                    max(abs(ep.low - target[0]), abs(ep.high - target[0]))
-                    <= domain.p_band_mw
-                    and max(abs(eq.low - target[1]), abs(eq.high - target[1]))
-                    <= domain.q_band_mvar
-                ):
-                    break
-                offsets = ((lp.low + lp.high) / 2, (lq.low + lq.high) / 2)
-            else:
-                raise ValueError(
-                    "loss enclosure cannot certify the requested tracking bands"
-                )
+            policy, transition, ep, eq = certify_balance_endpoint(
+                domain, k, model, box, base, pw, qw, total_p, total_q, target
+            )
         validate_device_box(device_model_at(domain, k + 1), transition.endpoint)
+        if domain.protected_energy_schedule is not None:
+            domain.protected_energy_schedule.check_energy(k + 1, transition.endpoint)
         network = unified_network_box(
-            domain, transition.path, forecast_at(domain, k), reusable=True
+            domain, transition.path, path_forecast(domain, k), reusable=True
         )
-        if policy.net_p_mw is not None:
+        if (
+            policy.net_p_mw is not None
+            and policy.net_q_mvar is not None
+            and domain.research.within_step_disturbance == "zero_order_hold"
+        ):
             assert policy.net_p_mw is not None and policy.net_q_mvar is not None
             p_resolution = transition.balance_p_error_mw
             # Monotone non-regulator P paths have drift bounded by the sum of
@@ -378,6 +346,10 @@ def _certify_strategy(
         tubes.append(box)
         p_bounds.append(ep)
         q_bounds.append(eq)
+    if domain.additional_energy_tasks and require_task and any(t.deadline_step == end and not (
+        t.energy_mwh.low <= t.interval(box).low and t.interval(box).high <= t.energy_mwh.high
+    ) for t in domain.energy_tasks):
+        raise ValueError("tracking endpoint does not meet the original energy deadline")
     tail = certify_unified_plan(domain, box, end, require_task=require_task)
     digest.update(tail.network_proof_digest.encode())
     tracking = TargetTrackingCertificate(
@@ -404,10 +376,37 @@ def _certify_strategy(
     )
 
 
-@lru_cache(maxsize=128)
 def certify_tracking_target(
     domain: UnifiedDomain,
-    initial: TubeBox,
+    initial: DeviceBox,
+    start: int,
+    end: int,
+    deadline: int,
+    target: tuple[float, float],
+    nominal: TubeCommand,
+    *,
+    require_task: bool = True,
+) -> UnifiedPlanCertificate:
+    build = (
+        _cached_tracking_target
+        if isinstance(initial, TubeBox)
+        else _certify_tracking_target
+    )
+    return build(
+        domain,
+        initial,
+        start,
+        end,
+        deadline,
+        target,
+        nominal,
+        require_task=require_task,
+    )
+
+
+def _certify_tracking_target(
+    domain: UnifiedDomain,
+    initial: DeviceBox,
     start: int,
     end: int,
     deadline: int,
@@ -439,9 +438,13 @@ def certify_tracking_target(
                 construction=index,
             )
             intervention = intervention_score(domain, plan, nominal)
+            energy = (
+                (initial.energy_mwh,)
+                if isinstance(initial, TubeBox)
+                else tuple(initial.storage_energy_mwh.values())
+            )
             point_initial = all(
-                x.low == x.high
-                for x in (*initial.p_mw, *initial.q_mvar, initial.energy_mwh)
+                x.low == x.high for x in (*initial.p_mw, *initial.q_mvar, *energy)
             )
             cost = admitted_policy_cost(domain, plan) if point_initial else None
         except ValueError as exc:
@@ -476,3 +479,10 @@ def certify_tracking_target(
             )
         }
     )
+
+
+_cached_tracking_target = lru_cache(maxsize=128)(_certify_tracking_target)
+
+
+def clear_tracking_cache() -> None:
+    _cached_tracking_target.cache_clear()

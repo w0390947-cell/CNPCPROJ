@@ -5,7 +5,6 @@ from math import sqrt
 
 import pytest
 
-from oilfield_energy.bootstrap.adapters.demo_case import build_bundle, case_from_bundle
 from oilfield_energy.bootstrap.adapters.project_dataset import build_synthetic_case, study_recipe
 from oilfield_energy.network_model import (
     NetworkBranchKind,
@@ -18,25 +17,23 @@ from oilfield_energy.network_model import (
 @pytest.mark.parametrize("region,index", [("YA_B", 1), ("YA_C", 2)])
 def test_five_mw_wind_and_declared_synthetic_extensions_survive_capture(region, index):
     # XJTU pp1-3: 化140-265 and 山8增 are each ONE 5 MW turbine.
-    bundle = build_bundle()
     spec = study_recipe(region)
-    for case in (build_synthetic_case(8), case_from_bundle(bundle, 8)):
-        mg = case.microgrids[index]
-        assert mg.wind_capacity_mw == {f"{region}_WIND": 5.0}
-        assert mg.wind_capacity_mva == {f"{region}_WIND": 5.25}
-        assert mg.wind_q_abs_max_mvar == {f"{region}_WIND": 1.64}
-        assert mg.wind_q_over_p_limit(f"{region}_WIND") == 0.333
-        assert not mg.storage_reactive_enabled
-        assert not mg.pv_can_control_reactive(f"{region}_PV")
-        network = mg.network_model_v2
-        assert assess_network_model(network).ready_for_current_solver
-        assert not assess_network_model(network).ready_for_field_case
-        buses = {b.bus_id: b for b in network.buses}
-        assert buses[f"{region}_MAIN"].nominal_voltage_kv == 35.0
-        assert buses[f"{region}_WIND"].nominal_voltage_kv == 35.0
-        assert buses[f"{region}_LV"].nominal_voltage_kv == 10.0
-        assert all(b.provenance for b in network.buses)
-        assert all(b.provenance for b in network.branches)
+    mg = build_synthetic_case(8).microgrids[index]
+    assert mg.wind_capacity_mw == {f"{region}_WIND": 5.0}
+    assert mg.wind_capacity_mva == {f"{region}_WIND": 5.25}
+    assert mg.wind_q_abs_max_mvar == {f"{region}_WIND": 1.64}
+    assert mg.wind_q_over_p_limit(f"{region}_WIND") == 0.333
+    assert not mg.storage_reactive_enabled
+    assert not mg.pv_can_control_reactive(f"{region}_PV")
+    network = mg.network_model_v2
+    assert assess_network_model(network).ready_for_current_solver
+    assert not assess_network_model(network).ready_for_field_case
+    buses = {b.bus_id: b for b in network.buses}
+    assert buses[f"{region}_MAIN"].nominal_voltage_kv == 35.0
+    assert buses[f"{region}_WIND"].nominal_voltage_kv == 35.0
+    assert buses[f"{region}_LV"].nominal_voltage_kv == 10.0
+    assert all(b.provenance for b in network.buses)
+    assert all(b.provenance for b in network.branches)
     for resource in spec.resources:
         assert resource.capacity_provenance
         if resource.kind != "wind":

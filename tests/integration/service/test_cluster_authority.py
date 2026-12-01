@@ -46,7 +46,7 @@ def test_cli_and_batch_preserve_request_and_unmodified_rejection(
             scenario_type="cluster_coordination", steps=4, storage_enabled=False
         ),
         service.SimulationRequest(
-            scenario_type="communication_fault", steps=8, admm_max_iterations=81
+            scenario_type="cluster_coordination", steps=8, admm_max_iterations=81
         ),
     ]
     captured = []

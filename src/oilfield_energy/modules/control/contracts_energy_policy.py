@@ -2,7 +2,10 @@
 
 from pydantic import Field
 
-from .contracts_tube import TubeCommand, TubeValue
+from oilfield_energy.modules.resources.contracts import (
+    TubeCommand,
+    TubeValue,
+)
 
 
 class EnergyReturnPolicy(TubeValue, frozen=True):
@@ -10,3 +13,5 @@ class EnergyReturnPolicy(TubeValue, frozen=True):
     target_mwh: float
     charge_limit_mw: float = Field(ge=0)
     discharge_limit_mw: float = Field(ge=0)
+
+    brake: bool = False

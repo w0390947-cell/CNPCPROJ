@@ -1,156 +1,85 @@
-"""Managed single-region quality, independent physical checks and compatibility."""
+"""Quality evidence from the certified single-grid interval planner."""
 
-import numpy as np
+from dataclasses import replace
+
 import pytest
 
-from oilfield_energy.service import SimulationRequest, SimulationResult, run_simulation
+from oilfield_energy.bootstrap.adapters import single_interval
+from oilfield_energy.modules.dispatch.contracts import IntervalNoSolution
+from oilfield_energy.service import ResearchSimulationRequest, SimulationRequest, SimulationResult, run_simulation
+from tests.integration.service.test_fleet_submission import startup_profile
 
 
-def test_single_result_assesses_economic_baseline(monkeypatch):
-    import oilfield_energy.service as service
-    from oilfield_energy.workflows.single_execution.contracts import SingleExecution
-
-    original_solve = service._solve
-    solves = []
-
-    def record_solve(*args, **kwargs):
-        solves.append(kwargs["storage_enabled"])
-        return original_solve(*args, **kwargs)
-
-    def planning_only(case, reference, region, **kwargs):
-        return SingleExecution(
-            version="single-execution-v9", region=region, status="not_computed",
-            storage_enabled=kwargs["storage_enabled"], policy=kwargs["policy"],
-            input_basis="short service test", total_minutes=30,
-        )
-
-    monkeypatch.setattr(service, "_solve", record_solve)
-    monkeypatch.setattr(service, "run_single_execution", planning_only)
-    progress = []
-    result = run_simulation(SimulationRequest(steps=2), progress.append)
-
-    assert solves == [False, True]
-    base = result.executive_summary.baseline_economic_cost_cny
-    selected = result.executive_summary.optimized_economic_cost_cny
-    expected = 100 * (base - selected) / base
-    assert result.executive_summary.economic_improvement_percent == pytest.approx(expected)
-    assert result.comparison["economic_improvement_percent"] == pytest.approx(expected)
-    check = next(item for item in result.validation_items if item.code == "SINGLE_ECONOMIC_REQUIREMENT")
-    assert check.actual == pytest.approx(expected)
-    assert check.passed == (expected >= 10)
-    assert result.executive_summary.overall_passed == all(item.passed for item in result.validation_items)
-    assert all(p.p_grid_baseline_mw is not None for p in result.timeseries)
-    assert "baseline" in result.solver
-    assert [p.sequence for p in progress] == [1, 2, 3, 4, 5, 6]
-    assert all(p.total_stages == 6 for p in progress)
-    SimulationResult.model_validate_json(result.model_dump_json())
-
-
-@pytest.mark.parametrize(
-    "region,steps,storage",
-    [("SC", 8, True), ("SC", 96, True), ("YA_B", 24, False), ("YA_C", 24, True)],
-)
-def test_single_quality_uses_backend_budgets_and_preserves_sufficient_budget_results(
-    monkeypatch, region, steps, storage
-):
-    # This test compares full-resolution reference solve budgets. Continuous
-    # execution is exercised by the real single-entry tests and full-day replay
-    # tool; running eight additional full days adds no budget-policy coverage.
-    import oilfield_energy.service as service
-    from oilfield_energy.workflows.single_execution.contracts import SingleExecution
-
-    def planning_only(case, reference, region, **kwargs):
-        return SingleExecution(
-            version="single-execution-v9",
-            region=region,
-            status="not_computed",
-            reason="quality-policy test: execution assessed separately",
-            storage_enabled=kwargs["storage_enabled"],
-            policy=kwargs["policy"],
-            input_basis="reference quality test",
-            total_minutes=1440,
-        )
-
-    monkeypatch.setattr(service, "run_single_execution", planning_only)
-    request = SimulationRequest(
-        region=region,
-        steps=steps,
-        storage_enabled=storage,
-        solver={"time_limit_seconds": 180},
+def run(*, seconds=0.001):
+    case = startup_profile("A", 2, 0.1)
+    study = case.study.model_copy(update={"rolling_horizon_intervals": 1})
+    return run_simulation(
+        ResearchSimulationRequest(
+            region="A", steps=4, sample_step_seconds=10,
+            solver={"time_limit_seconds": seconds},
+            disturbance={"load_fraction": 0, "renewable_fraction": 0},
+        ),
+        input_case=replace(case, study=study),
     )
-    manual = run_simulation(request)
-    managed = run_simulation(
-        SimulationRequest.model_validate(
-            {
-                **request.model_dump(),
-                "solver": {
-                    "quality_policy": "quality-first-v1",
-                    "time_limit_seconds": 0.001,
-                },
-            }
-        )
-    )
-    assert managed.single_execution is not None
-    assert managed.executive_summary.overall_passed == all(
-        c.passed for c in managed.validation_items
-    )
-    assert all(c.passed for c in managed.validation_items if not c.code.startswith("SINGLE_"))
-    assert managed.single_execution.policy.computation_quality is not None
-    assert managed.single_execution.status == "not_computed"
-    assert managed.cluster_execution is None
-    quality = managed.computation_quality
-    assert quality is not None and not quality.reference_coordination
-    assert set(quality.reference_optimizations) == {"baseline", "optimized"}
-    for records in quality.reference_optimizations.values():
-        assert records[-1].status == "satisfied"
-        assert records[0].attempts[0].budget_seconds == 180
-    assert managed.metadata.steps == steps and managed.metadata.region == region
-    np.testing.assert_allclose(
-        [p.p_grid_optimized_mw for p in managed.timeseries],
-        [p.p_grid_optimized_mw for p in manual.timeseries],
-        atol=1e-6,
-    )
-    old = manual.model_dump(mode="json")
-    old.pop("computation_quality")
-    old.pop("single_execution")
-    old["request"]["solver"].pop("quality_policy")
-    with pytest.raises(ValueError, match="current unified execution evidence"):
-        SimulationResult.model_validate(old)
 
 
-def test_feasible_single_result_with_insufficient_quality_is_preserved_but_not_passed(
-    monkeypatch,
-):
-    import oilfield_energy.service as service
+def test_fleet_reference_and_rolling_quality_ignore_fixed_request_budget():
+    result = run()
+    quality = result.computation_quality
+    assert result.executive_summary.overall_passed
+    assert result.single_execution.completed_minutes == 60
+    assert result.single_execution.policy.computation_quality == quality.policy
+    assert not quality.reference_coordination
+    assert set(quality.reference_optimizations) == {"optimized"}
+    assert set(quality.rolling_optimizations) == {0, 15, 30, 45}
+    rows = [row[-1] for row in quality.reference_optimizations.values()]
+    rows.extend(quality.rolling_optimizations.values())
+    for row in rows:
+        assert row.status == "satisfied"
+        assert row.selected_attempt == 1
+        assert row.attempts[0].budget_seconds == 180
+        assert row.attempts[0].model_lower_bound_cny <= row.attempts[0].objective_cny + 1e-6
+    assert result.executive_summary.optimized_economic_cost_cny == result.comparison["optimized_economic_cost_cny"]
+    assert "baseline_economic_cost_cny" not in result.comparison
+    assert all("p_grid_baseline_mw" not in point.model_dump() for point in result.timeseries)
+    recorded = SimulationResult.model_validate_json(result.model_dump_json())
+    assert recorded.computation_quality == quality
+    assert recorded.single_execution.completed_minutes == 60
 
-    original = service._solve
+
+def test_quality_exhaustion_keeps_certified_plan_and_marks_precision_unknown(monkeypatch):
+    original = single_interval.solve_intervals
 
     def limited(*args, **kwargs):
-        result, details = original(*args, **kwargs)
-        if kwargs["storage_enabled"]:
-            quality = details["optimization_quality"][-1]
-            quality["status"] = "budget_exhausted"
-            quality["attempts"][-1]["relative_gap"] = 0.2
-        return result, details
+        return replace(original(*args, **kwargs), status="timelimit", relative_gap=0.2)
 
-    monkeypatch.setattr(service, "_solve", limited)
-    result = run_simulation(
-        SimulationRequest(steps=4, solver={"quality_policy": "quality-first-v1"})
-    )
+    monkeypatch.setattr(single_interval, "solve_intervals", limited)
+    result = run()
+    quality = result.computation_quality
+    row = quality.reference_optimizations["optimized"][-1]
+    assert row.status == "budget_exhausted"
+    assert [attempt.budget_seconds for attempt in row.attempts] == [180, 600, 1800]
     assert result.timeseries and not result.executive_summary.overall_passed
-    check = next(
-        c
-        for c in result.validation_items
-        if c.code == "REFERENCE_OPTIMIZATION_QUALITY" and c.scope == "optimized"
-    )
-    assert check.assessment_status == "unknown" and not check.passed
-    assert (
-        result.computation_quality.reference_optimizations["optimized"][-1].status
-        == "budget_exhausted"
-    )
+    checks = {check.code: check for check in result.validation_items}
+    assert checks["AC_NETWORK"].passed
+    assert checks["REFERENCE_OPTIMIZATION_QUALITY"].assessment_status == "unknown"
+    assert checks["SINGLE_ROLLING_OPTIMIZATION_QUALITY"].assessment_status == "unknown"
 
 
-@pytest.mark.parametrize("scenario", ["communication_fault"])
-def test_other_research_scenarios_cannot_silently_enable_this_policy(scenario):
-    with pytest.raises(ValueError, match="quality-first"):
-        SimulationRequest(scenario_type=scenario, solver={"quality_policy": "quality-first-v1"})
+def test_quality_report_survives_budget_exhaustion_without_an_ac_candidate(monkeypatch):
+    def no_candidate(*_args, **_kwargs):
+        raise IntervalNoSolution("timelimit")
+
+    monkeypatch.setattr(single_interval, "solve_intervals", no_candidate)
+    result = run()
+    row = result.computation_quality.reference_optimizations["optimized"][0]
+    assert row.status == "budget_exhausted"
+    assert all(not attempt.feasible for attempt in row.attempts)
+    assert [attempt.budget_seconds for attempt in row.attempts] == [180, 600, 1800]
+    assert not result.timeseries
+    assert next(check for check in result.validation_items if check.code == "AC_NETWORK").assessment_status == "not_computed"
+
+
+def test_removed_scenario_is_rejected_even_with_quality_policy():
+    with pytest.raises(ValueError, match="scenario_type"):
+        SimulationRequest(scenario_type="communication_fault", solver={"quality_policy": "quality-first-v1"})

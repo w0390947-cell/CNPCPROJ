@@ -2,8 +2,10 @@
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from oilfield_energy.modules.control.contracts import TubeState
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
+from oilfield_energy.modules.resources.contracts import (
+    TubeState,
+)
 
 
 class SingleValue(BaseModel, frozen=True):

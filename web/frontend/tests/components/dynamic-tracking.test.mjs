@@ -1,31 +1,11 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { createRequire } from 'node:module';
-import vm from 'node:vm';
 import { test } from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { JSDOM } from 'jsdom';
-import ts from 'typescript';
+import { loadComponent } from './load-component.mjs';
 
-const require = createRequire(import.meta.url);
-const source = fs.readFileSync(
-  new URL(
-    '../../features/cluster-coordination/dynamic-tracking.tsx',
-    import.meta.url,
-  ),
-  'utf8',
-);
-const compiled = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-}).outputText;
-const compiledModule = { exports: {} };
-vm.runInNewContext(compiled, {
-  exports: compiledModule.exports,
-  require: (name) =>
-    name.endsWith('.css') ? { default: {}, __esModule: true } : require(name),
-});
-const { DynamicTrackingDetails } = compiledModule.exports;
+const { DynamicTrackingDetails } = await loadComponent('/features/cluster-coordination/dynamic-tracking.tsx');
 const assessment = {
   unit: 'Mvar',
   limit: 0.05,
@@ -61,7 +41,7 @@ function render(regions) {
   ).window.document;
 }
 
-test('large transient peak is retained alongside the backend response verdict', () => {
+await test('large transient peak is retained alongside the backend response verdict', () => {
   const document = render([
     { region: 'YA_B', dynamic_tracking: { q: assessment } },
   ]);
@@ -72,7 +52,7 @@ test('large transient peak is retained alongside the backend response verdict', 
   assert.match(document.body.textContent, /最长 10 分钟/);
 });
 
-test('insufficient observations and real failures retain separate backend states', () => {
+await test('insufficient observations and real failures retain separate backend states', () => {
   const document = render([
     {
       region: 'SC',
@@ -95,6 +75,6 @@ test('insufficient observations and real failures retain separate backend states
   assert.match(document.querySelector('tbody tr').textContent, /无足够证据/);
 });
 
-test('historical records without dynamic evidence do not acquire new certificates', () => {
+await test('historical records without dynamic evidence do not acquire new certificates', () => {
   assert.equal(render([{ region: 'SC' }]).body.textContent, '');
 });

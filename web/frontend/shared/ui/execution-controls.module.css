@@ -1,0 +1,73 @@
+.controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 8px 0;
+  font-size: var(--ui-text-compact);
+}
+
+.controls label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.playbackControls {
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+}
+
+.controls :is(button, select) {
+  min-block-size: var(--ui-control-height);
+  padding: 7px 12px;
+  border: 1px solid var(--science-control-border);
+  border-radius: 6px;
+  color: var(--science-text);
+  background: var(--science-surface);
+  cursor: pointer;
+  line-height: var(--ui-leading-control);
+  max-width: 100%;
+}
+
+.controls .primary {
+  background: var(--science-accent);
+  border-color: var(--science-accent);
+  color: white;
+}
+
+.controls button[aria-pressed='true'],
+.controls button:hover:not(:disabled):not(.primary) {
+  border-color: var(--science-accent);
+  color: var(--science-accent);
+  background: var(--science-selected);
+}
+
+.controls :is(button, select):disabled,
+.player input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.tabs.tabs {
+  margin: 0;
+}
+
+@media (max-width: 700px) {
+  .tabs {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 520px) {
+  .tabs.tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tabs button {
+    padding: 8px 4px;
+  }
+}

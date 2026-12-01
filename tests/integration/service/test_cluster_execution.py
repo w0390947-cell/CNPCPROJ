@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from oilfield_energy.bootstrap.adapters import cluster_execution as engines
+from oilfield_energy.bootstrap.adapters.cluster_live import ClusterLiveEvent
 from oilfield_energy.bootstrap.adapters.project_dataset import build_synthetic_case
 from oilfield_energy.service import SimulationRequest, SimulationResult, run_simulation
 from tests.support.reserve_case import stationary_reserve_case
@@ -88,6 +89,7 @@ def test_network_frontend_completes_stationary_feedback_service(storage_enabled)
         ],
     )
     case = stationary_reserve_case()
+    live = []
     result = run_simulation(
         SimulationRequest(
             scenario_type="cluster_coordination",
@@ -95,6 +97,7 @@ def test_network_frontend_completes_stationary_feedback_service(storage_enabled)
             storage_enabled=storage_enabled,
         ),
         input_case=case,
+        live_callback=live.append,
     )
     execution = result.cluster_execution
     assert execution.algorithm_version == "cluster-rolling-v6"
@@ -105,6 +108,20 @@ def test_network_frontend_completes_stationary_feedback_service(storage_enabled)
     )
     assert all(len(r.p_mw) == 60 for r in execution.stages[2].regions)
     assert execution.safety is not None and len(execution.safety.steps) == 60
+    first = ClusterLiveEvent.model_validate(live[0] | {"sequence": 1}).root
+    assert first.kind == "cluster_run_inputs"
+    assert first.inputs == result.cluster_inputs
+    kinds = [event["kind"] for event in live]
+    assert kinds.index("cluster_reference") < kinds.index("cluster_cycle")
+    reference = live[kinds.index("cluster_reference")]
+    assert reference["interval_minutes"] == result.metadata.dt_hours * 60
+    assert reference["points"] == [point.model_dump(mode="json") for point in result.cluster_timeseries]
+    committed = [event for event in live if event["kind"] == "cluster_cycle"]
+    assert [event["minute"] for event in committed] == list(range(1, 61))
+    last = ClusterLiveEvent.model_validate(
+        committed[-1] | {"sequence": len(live)}
+    ).root
+    assert last.step == execution.safety.steps[-1]
     for window in execution.rolling_updates:
         if not window.adopted:
             continue
@@ -370,8 +387,11 @@ def test_future_minute_plant_changes_cannot_change_earlier_coordination():
                     "load_p": tuple(
                         series.model_copy(
                             update={
-                                "values": series.values[:30]
-                                + tuple(v * factor for v in series.values[30:])
+                                # Native seconds interpolate adjacent minute knots.
+                                # Keep the 30:00 endpoint so the first 30 complete
+                                # cycles, including their closing samples, are identical.
+                                "values": series.values[:31]
+                                + tuple(v * factor for v in series.values[31:])
                             }
                         )
                         for series in plant.load_p
@@ -393,7 +413,7 @@ def test_future_minute_plant_changes_cannot_change_earlier_coordination():
             patch.object(
                 engines,
                 "_execution_inputs",
-                return_value=(case, plants, "causal fixture"),
+                return_value=(case, plants),
             ),
             patch.object(
                 cluster_rolling, "run_admm_coordination", side_effect=coordinate

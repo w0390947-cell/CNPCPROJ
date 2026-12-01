@@ -31,6 +31,18 @@
       "title": "Schema Version",
       "type": "string"
     },
+    "native_recipe_json": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Native Recipe Json"
+    },
     "start": {
       "format": "date-time",
       "title": "Start",

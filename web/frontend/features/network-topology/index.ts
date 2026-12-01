@@ -1,1 +1,1 @@
-export { SingleMicrogridCanvas } from './ui';
+export { SingleMicrogridTopology } from './ui';

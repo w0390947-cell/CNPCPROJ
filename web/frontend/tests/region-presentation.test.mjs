@@ -10,14 +10,14 @@ test('region presentation names preserve internal codes', () => {
   assert.deepEqual(
     REGION_DEFINITIONS.map(({ id, displayName }) => [id, displayName]),
     [
-      ['SC', '山城参数化微网（SC）'],
-      ['YA_B', '延安微网 B（YA_B）'],
-      ['YA_C', '延安微网 C（YA_C）'],
+      ['SC', 'SC'],
+      ['YA_B', 'YA_B'],
+      ['YA_C', 'YA_C'],
     ],
   );
 });
 
 test('unknown region codes remain visible instead of being mislabeled', () => {
-  assert.equal(regionDisplayName('SC'), '山城参数化微网（SC）');
+  assert.equal(regionDisplayName('SC'), 'SC');
   assert.equal(regionDisplayName('UNREGISTERED'), 'UNREGISTERED');
 });

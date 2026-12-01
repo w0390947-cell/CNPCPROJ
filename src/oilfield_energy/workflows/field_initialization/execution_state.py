@@ -5,7 +5,9 @@ from fractions import Fraction as F
 from typing import Literal
 from uuid import uuid4
 
-from oilfield_energy.modules.control.api import point_box
+from oilfield_energy.modules.resources.api import (
+    point_box,
+)
 
 from .confirmed import confirmed_box, confirmed_snapshot, confirmed_state
 from .contracts import InitializationFailure

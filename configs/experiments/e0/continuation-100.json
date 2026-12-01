@@ -1,0 +1,40 @@
+{
+  "version": "paper-preparation-v1",
+  "scenario": {
+    "case_id": "E0-continuation-100",
+    "experiment": "E4",
+    "execution_minutes": 100,
+    "source_minutes": 105,
+    "deadline_minute": 15,
+    "update_minutes": 5,
+    "low_energy": true,
+    "branch_limit_mva": null,
+    "cluster_limit_mw": null,
+    "releases": [],
+    "faults": [
+      {
+        "kind": "candidate_unavailable",
+        "start_minute": 5,
+        "end_minute": 100,
+        "commands": null
+      }
+    ],
+    "added_task": false,
+    "enhanced_task": false
+  },
+  "seed": 1,
+  "profile": "full",
+  "coordination_ablation": "full",
+  "source_model": "packaged-day-v1",
+  "reserve_scale": 1.0,
+  "region_copies": 1,
+  "heterogeneity_seed": null,
+  "execution_mode": "quality",
+  "storage_prefix_strategy": "cartesian",
+  "initial_energy_fraction": null,
+  "random_family": 4,
+  "decision_budget_seconds": 3600.0,
+  "request_family": "positive",
+  "opposite_requests": false,
+  "second_request_minute": null
+}

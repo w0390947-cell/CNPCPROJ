@@ -1,0 +1,18 @@
+{
+  "version": "dlr-full-packet-cycle-v1",
+  "devices": [
+    {
+      "device_id": "a",
+      "discharge_mw": 2.0,
+      "charge_mw": 1.0,
+      "extractable_mwh": 4.0,
+      "round_trip_efficiency": 0.8
+    }
+  ],
+  "reserved_mwh": 1.0,
+  "discharge_requests_mw": [
+    2.0
+  ],
+  "discharge_step_hours": 0.5,
+  "recharge_step_hours": 0.25
+}

@@ -57,10 +57,8 @@ class Device(Value):
             self.eta_discharge,
         )
         if self.kind == "storage":
-            if any(x is None for x in energy) or self.alpha_p != 1:
-                raise ValueError(
-                    "storage requires energy/efficiency fields and alpha_p=1"
-                )
+            if any(x is None for x in energy):
+                raise ValueError("storage requires energy and efficiency fields")
             assert self.energy_min_mwh is not None and self.energy_max_mwh is not None
             if self.energy_min_mwh >= self.energy_max_mwh:
                 raise ValueError("storage energy bounds reversed")

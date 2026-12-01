@@ -195,8 +195,8 @@ def test_invalid_nominal_proposal_does_not_contaminate_retained_safe_evidence(
 
     original = adapter.SingleNumericalPorts.propose
 
-    def propose(self, step, state):
-        p = original(self, step, state)
+    def propose(self, step, state, stop):
+        p = original(self, step, state, stop)
         if step == 15:
             w = p.pq_witness
             assert w is not None

@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 from math import acos, cos, pi, sin, tan
 from typing import Dict, Hashable, Iterable, List, Mapping, Sequence
@@ -21,6 +22,7 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import coo_matrix
 
 from .data import MicrogridData, ProjectCase, renewable_active_power_limits
+from .kernel.observability import ExecutionObserver
 from .modules.dispatch.api import (
     account_renewable,
     evaluate_economics,
@@ -78,7 +80,10 @@ class _LinearModel:
         self.row_ub.append(float(ub))
         self.row_names.append(name)
 
-    def solve(self, time_limit_seconds: float = 180.0, mip_gap: float = 1e-4):
+    def solve(
+        self, time_limit_seconds: float = 180.0, mip_gap: float = 1e-4, *,
+        trace: ExecutionObserver | None = None,
+    ):
         row_idx: List[int] = []
         col_idx: List[int] = []
         values: List[float] = []
@@ -92,18 +97,24 @@ class _LinearModel:
             shape=(len(self.rows), len(self.names)),
             dtype=float,
         ).tocsr()
-        return milp(
-            c=np.asarray(self.c),
-            integrality=np.asarray(self.integrality),
-            bounds=Bounds(np.asarray(self.lb), np.asarray(self.ub)),
-            constraints=LinearConstraint(matrix, np.asarray(self.row_lb), np.asarray(self.row_ub)),
-            options={
-                "disp": False,
-                "time_limit": time_limit_seconds,
-                "mip_rel_gap": mip_gap,
-                "presolve": True,
-            },
-        )
+        if trace is not None:
+            trace.handoff("milp", "highs", "optimization_model")
+        with trace.span("highs") if trace is not None else nullcontext():
+            result = milp(
+                c=np.asarray(self.c),
+                integrality=np.asarray(self.integrality),
+                bounds=Bounds(np.asarray(self.lb), np.asarray(self.ub)),
+                constraints=LinearConstraint(matrix, np.asarray(self.row_lb), np.asarray(self.row_ub)),
+                options={
+                    "disp": False,
+                    "time_limit": time_limit_seconds,
+                    "mip_rel_gap": mip_gap,
+                    "presolve": True,
+                },
+            )
+        if trace is not None:
+            trace.handoff("highs", "milp", "solver_status")
+        return result
 
 
 @dataclass
@@ -164,6 +175,7 @@ def solve_case(
     p_tracking_penalty_cny_per_mw: float = 20_000.0,
     q_tracking_penalty_cny_per_mvar: float = 8_000.0,
     time_limit_seconds: float = 180.0,
+    trace: ExecutionObserver | None = None,
 ) -> OptimizationResult:
     """建立并求解单微网或多微网协同模型。"""
     if case.joint_pq_plans:
@@ -472,15 +484,47 @@ def solve_case(
                 if lo > hi:
                     raise ValueError(f"{mg.name} reserve and terminal energy conflict at {t}")
             r["energy"][t] = model.var(f"{mg.name}.energy[{t}]", lo, hi)
+        reachability = (
+            case.storage_reachability.get(mg.name) if storage_enabled else None
+        )
         for t in range(T):
+            first_half = (
+                reachability.execution_minutes / 120
+                if reachability is not None
+                else 0.0
+            )
+            if (
+                reachability is not None
+                and t == 0
+                and reachability.initial_power_mw is None
+            ):
+                first_half = 0.0
+            terms = {
+                r["energy"][t + 1]: 1.0,
+                r["energy"][t]: -1.0,
+                r["p_ch"][t]: -st.eta_charge * (a.dt_hours - first_half),
+                r["p_dis"][t]: (a.dt_hours - first_half) / st.eta_discharge,
+            }
+            rhs = 0.0
+            if first_half:
+                if t:
+                    terms[r["p_ch"][t - 1]] = -st.eta_charge * first_half
+                    terms[r["p_dis"][t - 1]] = first_half / st.eta_discharge
+                else:
+                    assert (
+                        reachability is not None
+                        and reachability.initial_power_mw is not None
+                    )
+                    previous = reachability.initial_power_mw
+                    rhs = first_half * (
+                        -previous / st.eta_discharge
+                        if previous >= 0
+                        else -previous * st.eta_charge
+                    )
+            # Linear reference relaxation: sign-split trapezoids are exact on
+            # same-sign ramps; reversals require the physical SCIP replay.
             model.constraint(
-                {
-                    r["energy"][t + 1]: 1.0,
-                    r["energy"][t]: -1.0,
-                    r["p_ch"][t]: -st.eta_charge * a.dt_hours,
-                    r["p_dis"][t]: a.dt_hours / st.eta_discharge,
-                },
-                lb=0.0, ub=0.0, name=f"{mg.name}.energy_balance[{t}]",
+                terms, lb=rhs, ub=rhs, name=f"{mg.name}.energy_balance[{t}]"
             )
 
         reachability = case.storage_reachability.get(mg.name) if storage_enabled else None
@@ -584,7 +628,7 @@ def solve_case(
                 model.constraint(up, ub=0.0, name=f"cluster.ramp_up[{t}]")
                 model.constraint(down, ub=0.0, name=f"cluster.ramp_down[{t}]")
 
-    raw = model.solve(time_limit_seconds=time_limit_seconds)
+    raw = model.solve(time_limit_seconds=time_limit_seconds, trace=trace)
     if raw.x is None:
         return OptimizationResult(
             success=False, status=int(raw.status), message=str(raw.message),

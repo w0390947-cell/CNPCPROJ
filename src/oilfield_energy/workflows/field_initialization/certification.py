@@ -8,12 +8,15 @@ from hashlib import sha256
 
 from pydantic import TypeAdapter
 
-from oilfield_energy.modules.control.api import point_box, validate_device_box
 from oilfield_energy.modules.power_flow.contracts import (
     PowerInterval as I,
 )
 from oilfield_energy.modules.power_flow.contracts import (
     RadialEnvelope,
+)
+from oilfield_energy.modules.resources.api import (
+    point_box,
+    validate_device_box,
 )
 from oilfield_energy.workflows.single_execution.api import (
     certify_unified_plan,

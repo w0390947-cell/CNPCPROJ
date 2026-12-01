@@ -12,9 +12,9 @@
   gap: 16px;
   flex-wrap: wrap;
 }
-.heading h2 {
+.heading .title {
   margin: 0;
-  font-size: 19px;
+  font-size: var(--ui-text-heading);
 }
 .heading select {
   margin-left: 8px;
@@ -24,18 +24,39 @@
   background: #fff;
   color: inherit;
 }
+.timing,
+.timing > div {
+  display: flex;
+  flex-wrap: wrap;
+}
+.timing {
+  gap: 6px 24px;
+  margin: 0;
+  font-size: var(--ui-text-compact);
+}
+.timing > div {
+  gap: 2px 8px;
+}
+.timing dt {
+  color: var(--science-muted, #5b6b7d);
+}
+.timing dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
 .panel p {
   line-height: 1.7;
 }
 .note {
-  font-size: 13px;
+  font-size: var(--ui-text-caption);
   color: var(--science-muted, #5b6b7d);
 }
 .legend {
   display: flex;
   flex-wrap: wrap;
   gap: 12px 22px;
-  font-size: 13px;
+  font-size: var(--ui-text-caption);
 }
 .legend span {
   display: flex;
@@ -61,13 +82,17 @@
 .observedKey {
   border-top: 2px solid #16766a;
 }
-.charts {
+.inputGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin-top: 18px;
 }
-.chart {
+.embedded .inputGrid {
+  margin-top: 0;
+}
+.chart,
+.summary {
   margin: 0;
   padding: 14px;
   min-width: 0;
@@ -75,15 +100,15 @@
   border-radius: 6px;
 }
 .chart figcaption {
-  font-size: 15px;
+  font-size: var(--ui-text-control);
   font-weight: 600;
 }
 .chart figcaption span {
   color: var(--science-muted, #5b6b7d);
-  font-size: 13px;
+  font-size: var(--ui-text-caption);
   font-weight: 400;
 }
-.panel .plot {
+.plot {
   display: block;
   width: 100%;
   border: 0;
@@ -92,21 +117,21 @@
   border-radius: 4px;
   cursor: crosshair;
 }
-.panel .plot:disabled {
+.plot:disabled {
   opacity: 1;
   cursor: default;
 }
 .plot:focus-visible {
-  outline: 2px solid #2563a6;
-  outline-offset: 2px;
+  outline: var(--ui-focus-outline);
+  outline-offset: var(--ui-focus-offset);
 }
 .plot svg {
   display: block;
   width: 100%;
 }
 .plot text {
-  font-size: 11px;
-  fill: #536475;
+  font-size: var(--ui-text-caption);
+  fill: var(--science-muted);
 }
 .grid {
   stroke: #e1e7ed;
@@ -160,7 +185,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
   gap: 10px;
-  font-size: 12px;
+  font-size: var(--ui-text-caption);
 }
 .values dt {
   color: #5b6b7d;
@@ -170,41 +195,53 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.chain {
-  list-style: none;
+.inputGrid :is(h3, p) {
+  margin: 0;
+}
+.priceChart {
+  grid-column: 1 / -1;
+}
+.recordedPrice {
+  fill: none;
+  stroke: #245d97;
+  stroke-width: 2;
+}
+.priceValue {
+  font-size: var(--ui-text-caption);
+  color: var(--science-muted, #5b6b7d);
+}
+.priceValue strong {
+  color: var(--science-text, #23364a);
+}
+.inputGrid h3 {
+  font-size: var(--ui-text-control);
+  font-weight: 600;
+}
+.summary dl {
+  margin: 6px 0;
+  font-size: var(--ui-text-caption);
+}
+.summary dl > div {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  padding: 16px 0 0;
-  margin: 16px 0 0;
-  border-top: 1px solid #d6dee8;
+  grid-template-columns: minmax(6em, 0.9fr) minmax(0, 1.2fr);
+  gap: 4px 12px;
+  padding-block: 4px;
 }
-.chain li {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 13px;
-  line-height: 1.7;
+.summary dt {
+  color: var(--science-muted, #5b6b7d);
 }
-.chain button {
-  align-self: flex-start;
-  border: 1px solid #c6d6e6;
-  background: #f5f8fc;
-  color: #245d97;
-  padding: 5px 10px;
-  border-radius: 4px;
-  cursor: pointer;
+.summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 1000px) {
-  .charts {
+  .inputGrid {
     grid-template-columns: 1fr;
   }
 }
 @media (max-width: 650px) {
   .panel {
     padding: 16px;
-  }
-  .chain {
-    grid-template-columns: 1fr;
   }
 }

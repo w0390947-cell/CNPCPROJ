@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from math import acos, cos, pi, sin, tan
 from time import monotonic
 from typing import Dict, Hashable, Iterable, Literal, Mapping, Sequence, cast
@@ -23,19 +24,23 @@ import numpy as np
 from pyscipopt import Model, Variable, quicksum
 
 from .data import MicrogridData, ProjectCase, renewable_active_power_limits
+from .kernel.observability import ExecutionObserver
 from .model import OptimizationResult
+from .modules.dispatch.scip import (
+    StorageEndpoints,
+    bind_joint_pq,
+    linear_power_areas,
+)
 from .modules.dispatch.api import (
     account_renewable,
     evaluate_economics,
     storage_reachability_rows,
-    pq_planning_rows,
 )
 from .modules.dispatch.contracts import (
     ACCOUNTING_VERSION,
     CostRates,
     JointNetworkTarget,
     PCCTrackingLimits,
-    PQPlanningWitness,
 )
 from .network_model import validate_legacy_network_alignment
 from .planning_security import resolve_security_floors
@@ -62,12 +67,19 @@ def _value(model: Model, solution, variable) -> float:
     return float(model.getSolVal(solution, variable))
 
 
-def _optimize_model(model: Model) -> None:
+def _optimize_model(
+    model: Model, trace: ExecutionObserver | None, source: str
+) -> None:
     """Normalize only SDK solve failures; cancellation still propagates."""
-    try:
-        model.optimizeNogil()
-    except Exception as exc:
-        raise RuntimeError(f"SCIP numerical solve failed: {exc}") from exc
+    if trace is not None:
+        trace.handoff(source, "scip", "optimization_model")
+    with trace.span("scip") if trace is not None else nullcontext():
+        try:
+            model.optimizeNogil()
+        except Exception as exc:
+            raise RuntimeError(f"SCIP numerical solve failed: {exc}") from exc
+    if trace is not None:
+        trace.handoff("scip", source, "solver_status")
 
 
 def _add_polygon_constraints(
@@ -108,8 +120,10 @@ def solve_case_misocp(
     joint_network_target: JointNetworkTarget | None = None,
     exact_ac_physics: bool = False,
     objective_mode: Literal["original", "feasibility"] = "original",
+    trace: ExecutionObserver | None = None,
 ) -> OptimizationResult:
     """建立并求解集中式或单区域MISOCP Branch Flow模型。"""
+    source = "ac_recovery" if exact_ac_physics else "misocp"
     selected = _selected_microgrids(case, microgrid_names)
     if not selected:
         raise ValueError("at least one microgrid is required")
@@ -440,7 +454,9 @@ def solve_case_misocp(
             qess = model.addVar(name=f"{mg.name}.q_ess[{t}]", lb=-qmax, ub=qmax)
             mode = model.addVar(
                 name=f"{mg.name}.charge_mode[{t}]",
-                vtype="B" if storage_enabled and not relax_storage_binaries else "C",
+                vtype="B" if storage_enabled and (
+                    not relax_storage_binaries or mg.name in case.joint_pq_plans
+                ) else "C",
                 lb=0.0,
                 ub=1.0 if storage_enabled else 0.0,
             )
@@ -485,9 +501,6 @@ def solve_case_misocp(
                 )
             else:
                 model.addCons(qess == 0.0, name=f"{mg.name}.ess_q_off[{t}]")
-            objective_terms.append(
-                a.storage_degradation_cny_per_mwh * a.dt_hours * (pch + pdis)
-            )
 
             qsvg = model.addVar(
                 name=f"{mg.name}.q_svg[{t}]",
@@ -496,6 +509,10 @@ def solve_case_misocp(
             )
             r["q_svg"][t] = qsvg
 
+        r["trajectory_charge_mwh"] = {t: a.dt_hours * r["p_ch"][t] for t in range(T)}
+        r["trajectory_discharge_mwh"] = {
+            t: a.dt_hours * r["p_dis"][t] for t in range(T)
+        }
         reachability = (
             case.storage_reachability.get(mg.name) if storage_enabled else None
         )
@@ -565,7 +582,11 @@ def solve_case_misocp(
             model.addCons(deviation >= r["energy"][T] - target.reference_mwh)
             model.addCons(deviation >= target.reference_mwh - r["energy"][T])
             objective_terms.append(target.reference_cost_cny_per_mwh * deviation)
-        for t in range(T):
+        for t in (
+            range(T)
+            if mg.name not in case.joint_pq_plans and reachability is None
+            else ()
+        ):
             model.addCons(
                 r["energy"][t + 1]
                 == r["energy"][t]
@@ -612,70 +633,77 @@ def solve_case_misocp(
 
         joint_pq = case.joint_pq_plans.get(mg.name)
         if joint_pq is not None:
-            h = joint_pq.transition_minutes
-            ids = tuple(x.resource_id for x in joint_pq.devices.resources)
+            active, reactive = {}, {}
+            for kind in ("wind", "pv"):
+                for bus in getattr(mg, f"{kind}_capacity_mw"):
+                    key = mg.resource_id(kind, bus)
+                    active[key] = [r[f"p_{kind}"][bus, t] for t in range(T)]
+                    reactive[key] = [r[f"q_{kind}"][bus, t] for t in range(T)]
+            pcs_id = mg.resource_id("storage", st.bus)
+            svg_id = mg.resource_id("svg", mg.svg_bus)
+            charge = [r["p_ch"][t] for t in range(T)]
+            discharge = [r["p_dis"][t] for t in range(T)]
+            active[pcs_id] = [d - c for c, d in zip(charge, discharge, strict=True)]
+            active[svg_id] = [0.0] * T
+            reactive[pcs_id] = [r["q_ess"][t] for t in range(T)]
+            reactive[svg_id] = [r["q_svg"][t] for t in range(T)]
+            r["pq_plan"] = bind_joint_pq(
+                model,
+                joint_pq,
+                active,
+                reactive,
+                {
+                    pcs_id: StorageEndpoints(
+                        [r["energy"][t] for t in range(T + 1)], charge, discharge
+                    )
+                },
+                name=f"{mg.name}.joint_pq",
+            )
+            throughput = r["pq_plan"].throughput[pcs_id]
+            r["trajectory_charge_mwh"] = dict(enumerate(throughput.charge_mwh))
+            r["trajectory_discharge_mwh"] = dict(enumerate(throughput.discharge_mwh))
 
-            def endpoint_axis(t, reactive):
-                return {
-                    **{
-                        mg.resource_id("wind", b): r[
-                            "q_wind" if reactive else "p_wind"
-                        ][(b, t)]
-                        for b in mg.wind_capacity_mw
-                    },
-                    **{
-                        mg.resource_id("pv", b): r["q_pv" if reactive else "p_pv"][
-                            (b, t)
-                        ]
-                        for b in mg.pv_capacity_mw
-                    },
-                    mg.resource_id("storage", st.bus): r["q_ess"][t]
-                    if reactive
-                    else r["p_dis"][t] - r["p_ch"][t],
-                    mg.resource_id("svg", mg.svg_bus): r["q_svg"][t]
-                    if reactive
-                    else 0.0,
-                }
-
-            if set(ids) != set(endpoint_axis(0, False)):
-                raise ValueError("joint P/Q solver resource identities differ")
-            variables = {}
+        if reachability is not None and joint_pq is None:
+            # Coarse reference points are reached at the end of the first
+            # execution substep, then held. Integrate that first ramp as well.
+            previous = (
+                None
+                if reachability.initial_power_mw is None
+                else (
+                    max(0.0, reachability.initial_power_mw),
+                    max(0.0, -reachability.initial_power_mw),
+                )
+            )
             for t in range(T):
-                endpoints = (endpoint_axis(t, False), endpoint_axis(t, True))
-                for i, rid in enumerate(ids):
-                    for k in range(1, h + 1):
-                        for axis in ("p", "q", "up", "uq", "dq"):
-                            variables[i, t, k, axis] = (
-                                endpoints[axis == "q"][rid]
-                                if k == h and axis in ("p", "q")
-                                else model.addVar(
-                                    name=f"{mg.name}.joint_pq[{i},{t},{k},{axis}]",
-                                    lb=0 if axis == "dq" else -model.infinity(),
-                                )
-                            )
-            r["pq_variables"] = variables
-            r["pq_endpoints_p"] = {
-                (i, t): endpoint_axis(t, False)[rid]
-                for t in range(T)
-                for i, rid in enumerate(ids)
-            }
-            r["pq_endpoints_q"] = {
-                (i, t): endpoint_axis(t, True)[rid]
-                for t in range(T)
-                for i, rid in enumerate(ids)
-            }
-            for j, pq_row in enumerate(pq_planning_rows(joint_pq)):
-                expression = quicksum(
-                    term.coefficient
-                    * variables[term.resource, term.window, term.step, term.axis]
-                    for term in pq_row.terms
+                bp, bn = r["p_dis"][t], r["p_ch"][t]
+                ap, an = (bp, bn) if previous is None else previous
+                area, negative = linear_power_areas(
+                    model,
+                    ap,
+                    an,
+                    bp,
+                    bn,
+                    st.p_max_mw,
+                    f"{mg.name}.reference_positive_area[{t}]",
                 )
+                first = reachability.execution_minutes / 60
+                hold = a.dt_hours - first
                 model.addCons(
-                    expression == pq_row.upper
-                    if pq_row.equality
-                    else expression <= pq_row.upper,
-                    name=f"{mg.name}.joint_pq_row[{j}]",
+                    r["energy"][t + 1]
+                    == r["energy"][t]
+                    + first * (st.eta_charge * negative - area / st.eta_discharge)
+                    + hold * (st.eta_charge * bn - bp / st.eta_discharge),
+                    name=f"{mg.name}.reference_trajectory_energy[{t}]",
                 )
+                r["trajectory_charge_mwh"][t] = first * negative + hold * bn
+                r["trajectory_discharge_mwh"][t] = first * area + hold * bp
+                previous = bp, bn
+
+        for t in range(T):
+            objective_terms.append(
+                a.storage_degradation_cny_per_mwh
+                * (r["trajectory_charge_mwh"][t] + r["trajectory_discharge_mwh"][t])
+            )
 
         incoming = {bus: [] for bus in mg.buses}
         outgoing = {bus: [] for bus in mg.buses}
@@ -765,7 +793,7 @@ def solve_case_misocp(
         # No artificial distance cap or weighted tracking tradeoff. All original
         # hard constraints above remain active; this gap is NOT an economic gap.
         model.setObjective(0.0, "minimize")
-        _optimize_model(model)
+        _optimize_model(model, trace, source)
     elif joint_network_target is not None:
         solved_objective = "reference_distance"
         # Lexicographic solve: distance first, then existing economic/network
@@ -780,7 +808,7 @@ def solve_case_misocp(
         started = monotonic()
         model.setRealParam("limits/time", time_limit_seconds / 2)
         model.setObjective(distance, "minimize")
-        _optimize_model(model)
+        _optimize_model(model, trace, source)
         if model.getNSols() > 0:
             incumbent = float(model.getSolVal(model.getBestSol(), distance))
             joint_record = {
@@ -798,10 +826,10 @@ def solve_case_misocp(
             )
             model.setObjective(economic_objective, "minimize")
             solved_objective = "joint_lexicographic"
-            _optimize_model(model)
+            _optimize_model(model, trace, source)
     else:
         model.setObjective(economic_objective, "minimize")
-        _optimize_model(model)
+        _optimize_model(model, trace, source)
     # Same SCIP solve, with the GIL released so the owner-death guard can run.
     status_text = str(model.getStatus())
     solution = model.getBestSol()
@@ -912,6 +940,10 @@ def solve_case_misocp(
             else np.zeros(T)
         )
         p_ch = np.maximum(0.0, arr("p_ch", range(T)))
+        trajectory_charge = np.maximum(0.0, arr("trajectory_charge_mwh", range(T)))
+        trajectory_discharge = np.maximum(
+            0.0, arr("trajectory_discharge_mwh", range(T))
+        )
         p_dis = np.maximum(0.0, arr("p_dis", range(T)))
         q_ess = arr("q_ess", range(T))
         relaxed_charge_mode = arr("charge_mode", range(T))
@@ -1033,8 +1065,8 @@ def solve_case_misocp(
             import_mw=p_grid,
             curtailed_mw=np.asarray(wind_accounting.curtailed_mw)
             + pv_accounting.curtailed_mw,
-            charge_mw=p_ch,
-            discharge_mw=p_dis,
+            charge_mw=trajectory_charge / a.dt_hours,
+            discharge_mw=trajectory_discharge / a.dt_hours,
             loss_mw=losses,
             dt_hours=a.dt_hours,
             rates=CostRates(
@@ -1069,6 +1101,8 @@ def solve_case_misocp(
             "pv_active_by_bus_mw": pv_active_by_bus,
             "pv_reactive_by_bus_mvar": pv_reactive_by_bus,
             "storage_charge_mw": p_ch,
+            "storage_trajectory_charge_mwh": trajectory_charge,
+            "storage_trajectory_discharge_mwh": trajectory_discharge,
             "storage_discharge_mw": p_dis,
             "storage_active_mw": storage_active,
             "storage_energy_mwh": energy,
@@ -1129,24 +1163,8 @@ def solve_case_misocp(
             "economic_cost_cny": costs.economic_cost_cny,
         }
 
-        joint_pq = case.joint_pq_plans.get(mg.name)
-        if joint_pq is not None:
-            def number(value):
-                return float(value) if isinstance(value, (float, int)) else _value(model, solution, value)
-
-            n = len(joint_pq.devices.resources)
-            variables = r["pq_variables"]
-            witness = PQPlanningWitness.model_validate({
-                "inputs": joint_pq,
-                "commands": tuple(tuple({
-                    "p_mw": tuple(number(variables[i,t,k,"up"]) for i in range(n)),
-                    "q_mvar": tuple(number(variables[i,t,k,"uq"]) for i in range(n)),
-                } for k in range(1,joint_pq.transition_minutes+1)) for t in range(T)),
-                "endpoints": tuple({
-                    "p_mw": tuple(number(r["pq_endpoints_p"][i,t]) for i in range(n)),
-                    "q_mvar": tuple(number(r["pq_endpoints_q"][i,t]) for i in range(n)),
-                } for t in range(T)),
-            })
+        if "pq_plan" in r:
+            witness = r["pq_plan"].witness(model, solution)
             result_mg[mg.name]["joint_pq_witness"] = witness.model_dump(mode="json")
 
     cluster_p = np.sum(

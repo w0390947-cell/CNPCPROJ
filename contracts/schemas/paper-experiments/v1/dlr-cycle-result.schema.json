@@ -1,0 +1,238 @@
+{
+  "$defs": {
+    "DLRCycleStep": {
+      "additionalProperties": false,
+      "properties": {
+        "stage": {
+          "enum": [
+            "discharge",
+            "recharge"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "start_hours": {
+          "minimum": 0,
+          "title": "Start Hours",
+          "type": "number"
+        },
+        "duration_hours": {
+          "exclusiveMinimum": 0,
+          "title": "Duration Hours",
+          "type": "number"
+        },
+        "requested_mw": {
+          "title": "Requested Mw",
+          "type": "number"
+        },
+        "delivered_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Delivered Mw",
+          "type": "array"
+        },
+        "remaining_extractable_mwh": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Remaining Extractable Mwh",
+          "type": "array"
+        },
+        "accepted": {
+          "title": "Accepted",
+          "type": "boolean"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "start_hours",
+        "duration_hours",
+        "requested_mw",
+        "delivered_mw",
+        "remaining_extractable_mwh",
+        "accepted"
+      ],
+      "title": "DLRCycleStep",
+      "type": "object"
+    },
+    "DLRDevice": {
+      "additionalProperties": false,
+      "properties": {
+        "device_id": {
+          "minLength": 1,
+          "title": "Device Id",
+          "type": "string"
+        },
+        "discharge_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Discharge Mw",
+          "type": "number"
+        },
+        "charge_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Charge Mw",
+          "type": "number"
+        },
+        "extractable_mwh": {
+          "minimum": 0,
+          "title": "Extractable Mwh",
+          "type": "number"
+        },
+        "round_trip_efficiency": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Round Trip Efficiency",
+          "type": "number"
+        }
+      },
+      "required": [
+        "device_id",
+        "discharge_mw",
+        "charge_mw",
+        "extractable_mwh",
+        "round_trip_efficiency"
+      ],
+      "title": "DLRDevice",
+      "type": "object"
+    },
+    "DLRPacket": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "const": "evans-dlr-integrator-v1",
+          "default": "evans-dlr-integrator-v1",
+          "title": "Model",
+          "type": "string"
+        },
+        "devices": {
+          "items": {
+            "$ref": "#/$defs/DLRDevice"
+          },
+          "title": "Devices",
+          "type": "array"
+        },
+        "reserved_mwh": {
+          "minimum": 0,
+          "title": "Reserved Mwh",
+          "type": "number"
+        },
+        "truncation_hours": {
+          "minimum": 0,
+          "title": "Truncation Hours",
+          "type": "number"
+        },
+        "virtual_energy_mwh": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Virtual Energy Mwh",
+          "type": "array"
+        },
+        "recharge_energy_mwh": {
+          "minimum": 0,
+          "title": "Recharge Energy Mwh",
+          "type": "number"
+        },
+        "minimum_recharge_hours": {
+          "minimum": 0,
+          "title": "Minimum Recharge Hours",
+          "type": "number"
+        },
+        "recharge_power_mw": {
+          "minimum": 0,
+          "title": "Recharge Power Mw",
+          "type": "number"
+        }
+      },
+      "required": [
+        "devices",
+        "reserved_mwh",
+        "truncation_hours",
+        "virtual_energy_mwh",
+        "recharge_energy_mwh",
+        "minimum_recharge_hours",
+        "recharge_power_mw"
+      ],
+      "title": "DLRPacket",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "model": {
+      "const": "evans-dlr-integrator-v1",
+      "default": "evans-dlr-integrator-v1",
+      "title": "Model",
+      "type": "string"
+    },
+    "packet": {
+      "$ref": "#/$defs/DLRPacket"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/DLRCycleStep"
+      },
+      "title": "Steps",
+      "type": "array"
+    },
+    "complete_discharge": {
+      "title": "Complete Discharge",
+      "type": "boolean"
+    },
+    "returned": {
+      "title": "Returned",
+      "type": "boolean"
+    },
+    "maximum_power_error_mw": {
+      "minimum": 0,
+      "title": "Maximum Power Error Mw",
+      "type": "number"
+    },
+    "maximum_return_energy_error_mwh": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Maximum Return Energy Error Mwh"
+    },
+    "recharge_hours": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recharge Hours"
+    },
+    "network_certified": {
+      "const": false,
+      "default": false,
+      "title": "Network Certified",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "packet",
+    "steps",
+    "complete_discharge",
+    "returned",
+    "maximum_power_error_mw"
+  ],
+  "title": "DLRCycleResult",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.modules.dispatch.contracts_dlr.DLRCycleResult; do not edit."
+}

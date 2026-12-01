@@ -11,13 +11,63 @@ from tests.support.cluster_safety import safety_domain
 from tests.support.reserve_case import stationary_reserve_case
 
 
-@pytest.mark.parametrize('stop', [False, True])
+def test_regular_cluster_records_reference_inputs_after_applying_load_events(monkeypatch):
+    from oilfield_energy import service
+    from oilfield_energy.bootstrap.adapters.patent2_example import build_example
+
+    case = build_example("normal")
+    request = service.ResearchSimulationRequest.model_validate({
+        "scenario_type": "cluster_coordination",
+        "steps": 4,
+        "events": [{
+            "event_id": "extra-load", "event_type": "load_surge",
+            "target": "SC", "time_axis": "clock_minute",
+            "start": 0, "end": 15, "magnitude": 1.1,
+        }],
+    })
+    events = []
+
+    class ReachedSolver(Exception):
+        pass
+
+    def stop_at_reference(prepared, *_args, **kwargs):
+        assert kwargs["storage_enabled"] is True
+        assert len(events) == 1
+        captured = ClusterLiveEvent.model_validate({"sequence": 1, **events[0]}).root
+        assert captured.kind == "cluster_run_inputs"
+        assert captured.inputs.interval_minutes == 15
+        assert captured.inputs.duration_minutes == 60
+        assert [region.name for region in captured.inputs.regions] == [
+            region.name for region in prepared.microgrids
+        ]
+        grid = prepared.microgrids[0]
+        assert captured.inputs.regions[0].load_p_mw == {
+            bus: tuple(values) for bus, values in grid.load_p_mw.items()
+        }
+        assert any(
+            series[0] > case.microgrids[0].load_p_mw[bus][0]
+            for bus, series in grid.load_p_mw.items()
+        )
+        raise ReachedSolver
+
+    monkeypatch.setattr(service, "_solve", stop_at_reference)
+    with pytest.raises(ReachedSolver):
+        service.run_simulation(request, input_case=case, live_callback=events.append)
+
+
+@pytest.mark.parametrize('stop', [None, 'before_commit', 'external_failure'])
 def test_cluster_live_is_emitted_after_real_joint_commits(tmp_path, stop):
     case = stationary_reserve_case()
     domain = safety_domain()
-    _, plants, _ = execution_inputs(case, packaged=False, events=[])
+    _, plants = execution_inputs(case, packaged=False, events=[])
     policy = ExecutionPolicy(update_minutes=1, horizon_minutes=2)
     port = ClusterSafetyPort(case, policy, True, plants, domain=domain)
+    if stop == 'external_failure':
+        from tests.support.cluster_safety import observed
+        from tests.support.external_inputs import cluster_external
+
+        port.observed = lambda minute: observed(domain, minute)
+        port.external = lambda minute: cluster_external(domain, port.observed(minute), minute, load_factor=20)
     engine = RollingClusterEngine.__new__(RollingClusterEngine)
     engine.safety = port
     engine.safety_domain = domain
@@ -28,6 +78,7 @@ def test_cluster_live_is_emitted_after_real_joint_commits(tmp_path, stop):
     engine.progress = lambda _: None
     engine.rolling_progress = None
     engine.live = LiveJournal(tmp_path).publish
+    engine.trace = None
     engine._sync_safety()
     engine.prepare = lambda start, end, horizon: RollingUpdate(
         start_minute=start, end_minute=end, horizon_end_minute=horizon,
@@ -35,7 +86,7 @@ def test_cluster_live_is_emitted_after_real_joint_commits(tmp_path, stop):
     )
     advance = port.advance
     def commit(reason):
-        if stop and port.controller.minute == 1:
+        if stop == 'before_commit' and port.controller.minute == 1:
             raise ValueError('test stop before next commit')
         advance(reason)
     port.advance = commit
@@ -49,6 +100,11 @@ def test_cluster_live_is_emitted_after_real_joint_commits(tmp_path, stop):
     assert len(cycles) == (1 if stop else 2)
     assert [e['minute'] for e in cycles] == list(range(1, len(cycles) + 1))
     assert [e['step'] for e in cycles] == [s.model_dump(mode='json') for s in engine.safety_evidence().steps]
+    if stop == 'external_failure':
+        assert cycles[0]['step']['external_continuation'] == 'unproven'
+        assert not cycles[0]['pcc']
+        assert len(cycles[0]['step']['simulation'][0]['device']['samples']) == 61
+        return
     for i, event in enumerate(cycles):
         for region in engine.names:
             assert event['pcc'][region] == list(port.outputs[region][i])
@@ -93,3 +149,7 @@ def test_single_preview_uses_the_same_domain_as_formal_execution(monkeypatch):
     assert captured['total'] == preview.total == 1440
     assert captured['event']['input_forecast'] == preview.input_forecast.model_dump(mode='json')
     assert preview.input_forecast.step_minutes == preview.update_steps
+    payload = preview.model_dump(mode='json')
+    assert {'input_basis', 'dataset_id', 'dataset_revision'}.isdisjoint(payload)
+    assert 'bound_source' not in payload['domain']
+    assert payload['dataset_sha256']

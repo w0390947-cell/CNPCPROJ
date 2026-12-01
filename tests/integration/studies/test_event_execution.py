@@ -1,245 +1,112 @@
-"""Real service/ADMM and channel evidence for multi-event execution and rejection."""
+"""Retired simulations remain readable as files but are unavailable through Web."""
 
 import json
-from dataclasses import asdict
-from unittest.mock import patch
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
+from websockets.exceptions import InvalidStatus
+from websockets.sync.client import connect
 
-from oilfield_energy.communication import SimulatedCommunicationChannel
-from oilfield_energy.bootstrap.adapters.project_dataset import build_synthetic_case
-from oilfield_energy.hierarchy_types import CommunicationConfig
-from oilfield_energy.modules.studies.api import compile_communication_events
-from oilfield_energy.modules.studies.contracts import ScenarioEvent
+from tests.support.http_client import running_client
+
+from oilfield_energy.job_manager import JobStatus, utc_now, write_job_status
 from oilfield_energy.service import SimulationRequest, SimulationResult, run_simulation
+from oilfield_energy.web_api import create_app
 
 
-def event(
-    identity, target="SC", start=3, end=8, kind="communication_outage", magnitude=1.0
-):
-    return ScenarioEvent.model_validate(
-        dict(
-            event_id=identity,
-            target=target,
-            start=start,
-            end=end,
-            event_type=kind,
-            magnitude=magnitude,
-            time_axis="coordination_iteration"
-            if kind.startswith("communication")
-            else "clock_minute",
-        )
-    )
-
-
-def request(events, **changes):
-    return SimulationRequest.model_validate(
-        dict(
-            scenario_type="communication_fault",
-            steps=4,
-            events=events,
-            communication_loss_probability=0,
-            communication_max_delay_iterations=0,
-            communication_outage_start_iteration=1000,
-            communication_outage_end_iteration=1000,
-        )
-        | changes
-    )
-
-
-@pytest.fixture(scope="module")
-def actual_runs():
-    a, b = event("a"), event("b", target="YA_B", start=12, end=16)
+def event(kind):
+    communication = kind.startswith("communication_")
     return {
-        "ab": run_simulation(request([a, b])),
-        "ba": run_simulation(request([b, a])),
-        "late": run_simulation(request([event("later", start=100, end=110)])),
+        "event_id": "old-event",
+        "event_type": kind,
+        "target": "SC",
+        "time_axis": "coordination_iteration" if communication else "clock_minute",
+        "start": 3,
+        "end": 8,
+        "magnitude": 1.0,
     }
 
 
-def test_real_service_executes_both_faults_and_is_permutation_invariant(actual_runs):
-    ab, ba = actual_runs["ab"], actual_runs["ba"]
-    for result in (ab, ba):
-        assert result.executive_summary.overall_passed == all(i.passed for i in result.validation_items)
-        assert result.coordination_snapshot.converged
-    assert ab.cluster_execution == ba.cluster_execution
-    rows = ab.communication.event_executions
-    assert [row.window.event_id for row in rows] == ["a", "b"]
-    assert [row.status for row in rows] == ["executed", "executed"]
-    assert [row.dropped_while_active for row in rows] == [12, 10]
-    assert rows[0].observed_ticks == tuple(range(3, 9))
-    assert rows[1].observed_ticks == tuple(range(12, 17))
-    assert ab.communication.outage_dropped == 22
-    assert ab.communication == ba.communication
-    assert ab.admm_history == ba.admm_history
-    assert ab.cluster_timeseries == ba.cluster_timeseries
-    assert ab.communication.outage_region is None  # No misleading singleton projection.
-    json.dumps(ab.model_dump(mode="json"), allow_nan=False)
+@pytest.mark.parametrize("kind", [
+    "communication_outage", "communication_packet_loss", "pv_surge", "wind_surge",
+])
+def test_retired_event_evidence_round_trips_but_cannot_be_submitted(kind):
+    fixture = Path(__file__).resolve().parents[3] / "web/frontend/tests/fixtures/synthetic-single-result.json"
+    payload = json.loads(fixture.read_bytes())
+    payload["request"]["events"] = [event(kind)]
+    result = SimulationResult.model_validate(payload)
+    restored = SimulationResult.model_validate_json(result.model_dump_json())
+    assert restored.request.events == result.request.events
+    assert restored.request.events[0].event_type == kind
+    with pytest.raises(ValidationError):
+        run_simulation(restored.request)
+    copied = SimulationRequest().model_copy(update={"events": result.request.events})
+    with pytest.raises(ValidationError):
+        run_simulation(copied)
 
 
-def test_convergence_cannot_certify_unreached_fault_window(actual_runs):
-    result = actual_runs["late"]
-    record = result.communication.event_executions[0]
-    assert record.status == "not_reached" and record.observed_ticks == ()
-    assert record.dropped_while_active == 0
-    assert not result.executive_summary.overall_passed
-    item = next(
-        item
-        for item in result.validation_items
-        if item.code == "COMMUNICATION_EVENTS_COVERED"
-    )
-    assert not item.passed
-    assert next(
-        item for item in result.validation_items if item.code == "ADMM_CONVERGENCE"
-    ).passed
+@pytest.mark.parametrize("archived_options", [
+    {"communication_loss_probability": 0.05, "communication_max_delay_iterations": 2},
+    {"communication_loss_probability": 0.0, "communication_max_delay_iterations": 0},
+])
+def test_ordinary_requests_can_read_inert_archived_default_values(archived_options):
+    from oilfield_energy.service import SimulationRequestRecord
+
+    record = SimulationRequestRecord().model_dump(mode="json") | {
+        **archived_options,
+        "communication_outage_region": "YA_B",
+        "communication_outage_start_iteration": 12,
+        "communication_outage_end_iteration": 22,
+    }
+    assert SimulationRequest.model_validate(record) == SimulationRequest()
 
 
-def test_historical_result_does_not_invent_event_execution_records(actual_runs):
-    payload = actual_runs["ab"].model_dump(mode="json")
-    payload["metadata"]["schema_version"] = "1.2.0"
-    payload["communication"].pop("event_executions")
-    payload["validation_items"] = [
-        item
-        for item in payload["validation_items"]
-        if item["code"] != "COMMUNICATION_EVENTS_COVERED"
-    ]
-    restored = SimulationResult.model_validate(payload)
-    assert restored.communication.event_executions == ()
-    assert restored.metadata.schema_version == "1.2.0"
+def test_web_rejects_fault_requests_and_hides_retired_history(tmp_path):
+    root = tmp_path / "sessions"
+    with running_client(create_app(root)) as client:
+        options = {"scenario_type": "cluster_coordination", "steps": 4}
+        now = utc_now()
 
+        def save(number, request, *, frozen=False):
+            job_id = f"{number:032x}"
+            directory = root / job_id
+            directory.mkdir()
+            write_job_status(directory, JobStatus(
+                simulation_id=job_id, name=f"Archived {number}", state="succeeded",
+                created_at=now, updated_at=now, result_available=True,
+            ))
+            record = {"research_version": 1, "request": request} if frozen else request
+            (directory / "request.json").write_text(json.dumps(record), encoding="utf-8")
+            return job_id, directory
 
-def test_real_service_applies_wind_surge_to_single_microgrid():
-    wind_surge = event(
-        "wind-surge",
-        start=0,
-        end=180,
-        kind="wind_surge",
-        magnitude=1.35,
-    )
-    result = run_simulation(request([wind_surge], scenario_type="single_microgrid"))
-    source = build_synthetic_case(steps=4).microgrids[0]
-
-    expected_during_event = sum(
-        min(values[0] * wind_surge.magnitude, source.wind_capacity_mw[bus])
-        for bus, values in source.wind_available_mw.items()
-    )
-    expected_after_event = sum(
-        values[1] for values in source.wind_available_mw.values()
-    )
-
-    assert result.request.events == [wind_surge]
-    assert result.timeseries[0].wind_available_mw == pytest.approx(
-        expected_during_event
-    )
-    assert result.timeseries[1].wind_available_mw == pytest.approx(expected_after_event)
-
-
-@pytest.mark.parametrize("kind", ["inapplicable", "fractional"])
-def test_old_request_evidence_remains_readable_but_cannot_be_reexecuted(
-    actual_runs, kind
-):
-    payload = actual_runs["ab"].model_dump(mode="json")
-    payload["metadata"]["schema_version"] = "1.2.0"
-    payload["communication"].pop("event_executions")
-    if kind == "inapplicable":
-        payload["request"]["scenario_type"] = "cluster_coordination"
-    else:
-        payload["request"]["events"][0]["start"] = 0.5
-    restored = SimulationResult.model_validate(payload)
-    assert restored.request.model_dump(mode="json") == payload["request"]
-    assert restored.communication.event_executions == ()
-    with patch(
-        "oilfield_energy.service._solve",
-        side_effect=AssertionError("must reject before solve"),
-    ):
-        with pytest.raises(ValidationError):
-            run_simulation(restored.request)
-
-
-@pytest.mark.parametrize(
-    "scenario,entry",
-    [
-        ("cluster_coordination", event("fault")),
-        ("single_microgrid", event("fault")),
-        (
-            "single_microgrid",
-            event("other", target="YA_B", kind="pv_surge", start=0, end=60),
-        ),
-    ],
-)
-def test_unsupported_request_fails_before_solver_including_unvalidated_copy(
-    scenario, entry
-):
-    with patch(
-        "oilfield_energy.service._solve",
-        side_effect=AssertionError("solver must not run"),
-    ):
-        with pytest.raises(ValidationError):
-            request([entry], scenario_type=scenario)
-        unvalidated = request([]).model_copy(
-            update={
-                "events": [entry],
-                "scenario_type": type(request([]).scenario_type)(scenario),
-            }
-        )
-        with pytest.raises(ValueError):
-            run_simulation(unvalidated)
-
-
-def test_channel_preserves_all_windows_and_counts_overlaps_without_double_dropping():
-    windows = compile_communication_events(
-        [
-            event("loss1", start=2, end=4, kind="communication_packet_loss"),
-            event("loss2", start=4, end=6, kind="communication_packet_loss"),
-            event("outage", start=3, end=5),
-            event("partial", start=6, end=9),
-            event("future", start=10, end=11),
+        legacy_scenario = {**options, "scenario_type": "communication_fault"}
+        legacy_event = {**options, "events": [event("communication_outage")]}
+        legacy = [
+            save(1, legacy_scenario),
+            save(2, legacy_event, frozen=True),
         ]
-    )
-    channel = SimulatedCommunicationChannel(CommunicationConfig(events=windows))
-    results = []
-    for tick in range(1, 8):
-        for region in ("SC", "YA_B", "YA_C"):
-            results.append(channel.send("coordinator", region, tick, tick))
-    rows = {item.window.event_id: item for item in channel.event_executions()}
-    assert (
-        rows["loss1"].matched_messages == 9 and rows["loss1"].dropped_while_active == 9
-    )
-    assert (
-        rows["loss2"].matched_messages == 9 and rows["loss2"].dropped_while_active == 9
-    )
-    assert rows["outage"].matched_messages == 3
-    assert rows["partial"].status == "partially_executed"
-    assert rows["future"].status == "not_reached"
-    assert channel.metrics.dropped == 16  # global ticks 2..6 (15) plus SC tick 7.
-    assert sum(not accepted for accepted in results) == channel.metrics.dropped
-    # Legacy dataclass JSON exporters continue to work with nonempty evidence.
-    channel.metrics.event_executions = channel.event_executions()
-    json.dumps(asdict(channel.metrics), allow_nan=False)
+        normal, _ = save(3, options, frozen=True)
+        for request in (legacy_scenario, legacy_event, options | {"communication_loss_probability": 0.5}):
+            assert client.post("/api/simulations", json=request).status_code == 422
 
+        assert [row["simulation_id"] for row in client.get(
+            "/api/simulations/history?scenario=cluster_coordination"
+        ).json()] == [normal]
+        assert [row["simulation_id"] for row in client.get("/api/research/runs").json()] == [normal]
+        assert client.get(f"/api/simulations/{normal}").status_code == 200
 
-def test_legacy_single_window_and_new_explicit_window_preserve_seeded_message_behavior():
-    old = SimulatedCommunicationChannel(
-        CommunicationConfig(
-            loss_probability=0.35,
-            loss_start_iteration=3,
-            loss_end_iteration=8,
-            max_delay_iterations=3,
-        )
-    )
-    new = SimulatedCommunicationChannel(
-        CommunicationConfig(
-            events=compile_communication_events(
-                [event("loss", kind="communication_packet_loss", magnitude=0.35)]
-            ),
-            max_delay_iterations=3,
-        )
-    )
-    for tick in range(1, 20):
-        for region in ("SC", "YA_B", "YA_C"):
-            assert old.send("coordinator", region, tick, tick) == new.send(
-                "coordinator", region, tick, tick
-            )
-            assert old.receive(region, tick) == new.receive(region, tick)
-    assert asdict(old.metrics) == asdict(new.metrics)
+        for job_id, directory in legacy:
+            base = f"/api/simulations/{job_id}"
+            original = (directory / "request.json").read_bytes()
+            (directory / "result.json").write_bytes(b"archived result")
+            for suffix in ("", "/result", "/live", "/algorithm-trace"):
+                assert client.get(base + suffix).status_code == 404
+            assert client.post(base + "/cancel", json={}).status_code == 404
+            assert client.get(f"/api/research/runs/{job_id}/input").status_code == 404
+            with pytest.raises(InvalidStatus) as closed:
+                with connect(client.base.replace("http:", "ws:") + base + "/stream"):
+                    pytest.fail("The retired task opened a WebSocket")
+            assert closed.value.response.status_code == 403
+            assert (directory / "request.json").read_bytes() == original
+            assert (directory / "result.json").read_bytes() == b"archived result"

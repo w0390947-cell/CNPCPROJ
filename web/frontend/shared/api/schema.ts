@@ -3,6 +3,7 @@ export type Schema = {
   $ref?: string;
   $defs?: Record<string, Schema>;
   anyOf?: Schema[];
+  oneOf?: Schema[];
   const?: unknown;
   enum?: unknown[];
   type?: string;
@@ -36,16 +37,20 @@ export function validate(
     if (!target) fail();
     return validate(value, target!, root, path);
   }
-  if (schema.anyOf) {
-    for (const variant of schema.anyOf) {
+  const variants = schema.anyOf ?? schema.oneOf;
+  if (variants) {
+    let matches = 0;
+    for (const variant of variants) {
       try {
         validate(value, variant, root, path);
-        return;
+        if (schema.anyOf) return;
+        matches++;
       } catch {
         /* try next union branch */
       }
     }
-    return fail();
+    if (matches !== 1) fail();
+    return;
   }
   if ('const' in schema && value !== schema.const) fail();
   if (schema.enum && !schema.enum.includes(value)) fail();

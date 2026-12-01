@@ -7,6 +7,7 @@ import pytest
 from pydantic import TypeAdapter
 
 from oilfield_energy.admm import run_admm_coordination
+from oilfield_energy.communication import SimulatedCommunicationChannel
 from tests.legacy_case_fixture import build_synthetic_case
 from oilfield_energy.hierarchy_types import (
     ADMMConfig,
@@ -66,23 +67,26 @@ def test_trace_matches_final_reference_residual_and_survives_mutation():
     )
 
 
-def test_outage_records_held_reference_stale_proposal_and_recovery():
+def test_missing_observations_hold_reference_and_recover(monkeypatch):
+    receive = SimulatedCommunicationChannel.receive
+
+    def missing(channel, receiver, iteration):
+        messages = receive(channel, receiver, iteration)
+        if 3 <= iteration <= 8:
+            return [message for message in messages if "YA_B" not in (message.sender, receiver)]
+        return messages
+
+    monkeypatch.setattr(SimulatedCommunicationChannel, "receive", missing)
     result = run_admm_coordination(
         build_synthetic_case(4),
         admm_config=ADMMConfig(max_iterations=20, min_iterations=20),
-        communication_config=CommunicationConfig(
-            outage_region="YA_B",
-            outage_start_iteration=3,
-            outage_end_iteration=8,
-            stale_limit_iterations=2,
-        ),
+        communication_config=CommunicationConfig(stale_limit_iterations=2),
     )
     for index, item in enumerate(result.history):
         trace = item.coordination
         region = next(region for region in trace.regions if region.region == "YA_B")
-        assert region.outage == (3 <= item.iteration <= 8)
         assert sum(region.fresh for region in trace.regions) == item.fresh_region_count
-        if region.outage:
+        if 3 <= item.iteration <= 8:
             assert not trace.global_updated and not region.fresh
             assert region.response_sent_tick == 2
             previous = result.history[index - 1].coordination
@@ -92,16 +96,15 @@ def test_outage_records_held_reference_stale_proposal_and_recovery():
         if 5 <= item.iteration <= 8:
             assert region.fallback
         if item.iteration == 9:
-            assert region.fresh and not region.outage and not region.fallback
+            assert region.fresh and not region.fallback
 
 
-def test_no_received_proposal_is_unknown_not_autonomous_initial_power():
+def test_no_received_proposal_is_unknown_not_autonomous_initial_power(monkeypatch):
+    monkeypatch.setattr(SimulatedCommunicationChannel, "receive", lambda *_: [])
     result = run_admm_coordination(
         build_synthetic_case(4),
         admm_config=ADMMConfig(max_iterations=5),
-        communication_config=CommunicationConfig(
-            loss_probability=1, stale_limit_iterations=2
-        ),
+        communication_config=CommunicationConfig(stale_limit_iterations=2),
     )
     assert not result.converged
     for item in result.history:

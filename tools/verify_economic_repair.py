@@ -88,13 +88,6 @@ def excess_forecast(output: Path) -> dict[str, Any]:
         rows[str(factor)] = compare_results(*results)
     for key in ("baseline_economic_cost_cny", "optimized_economic_cost_cny"):
         assert abs(rows["1.0"][key] - rows["2.0"][key]) < 0.02
-    assert (
-        abs(
-            rows["1.0"]["economic_improvement_percent"]
-            - rows["2.0"]["economic_improvement_percent"]
-        )
-        < 1e-4
-    )
     print("excess_forecast", rows, flush=True)
     return rows
 

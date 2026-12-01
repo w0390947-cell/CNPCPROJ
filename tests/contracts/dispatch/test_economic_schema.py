@@ -3,7 +3,9 @@
 import json
 from pathlib import Path
 
-from oilfield_energy.service import SimulationResult
+import pytest
+
+from oilfield_energy.service import SCHEMA_VERSION, SimulationResult
 
 
 def test_generated_result_schema_matches_python_authority():
@@ -26,6 +28,31 @@ def test_missing_accounting_metadata_remains_unknown_without_changing_costs():
     restored = SimulationResult.model_validate(old)
     assert restored.economic_accounting_version is None
     assert restored.reference_economics is None
-    assert restored.metadata.schema_version == current["metadata"]["schema_version"]
-    assert restored.executive_summary.model_dump(mode="json") == old["executive_summary"]
+    assert restored.metadata.schema_version == SCHEMA_VERSION
+    assert restored.executive_summary.model_dump(mode="json") == {
+        key: value for key, value in old["executive_summary"].items() if key != "baseline_economic_cost_cny"
+    }
     json.dumps(restored.model_dump(mode="json"), allow_nan=False)
+
+
+@pytest.mark.parametrize("other_status", ["passed", "violated", "unknown", "not_computed"])
+def test_archived_cost_check_is_removed_without_altering_other_verdicts(other_status):
+    path = Path(__file__).resolve().parents[2] / "fixtures/jobs/historical-single-result.json"
+    old = json.loads(path.read_bytes())
+    other = old["validation_items"][0]
+    other.update(assessment_status=other_status, passed=other_status == "passed")
+    original = json.dumps(old, ensure_ascii=False)
+
+    restored = SimulationResult.model_validate(old)
+    assert json.dumps(old, ensure_ascii=False) == original
+    assert restored.metadata.schema_version == SCHEMA_VERSION
+    assert restored.executive_summary.overall_passed is (other_status == "passed")
+    assert ("校核通过" in restored.executive_summary.headline) is (other_status == "passed")
+    assert restored.validation_items[0].assessment_status == other_status
+    assert [item.code for item in restored.validation_items] == [
+        item["code"] for item in old["validation_items"] if item["code"] != "SINGLE_ECONOMIC_REQUIREMENT"
+    ]
+    assert "economic_improvement_percent" not in restored.model_dump_json()
+    exported = restored.model_dump_json()
+    assert not any(field in exported for field in ("baseline_economic_cost_cny", "p_grid_baseline_mw", '"baseline":'))
+    assert SimulationResult.model_validate_json(exported).model_dump_json() == exported

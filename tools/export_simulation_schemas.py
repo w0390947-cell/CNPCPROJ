@@ -6,7 +6,7 @@ from pathlib import Path
 
 from oilfield_energy.modules.control.contracts import PlantInputs
 from oilfield_energy.modules.dispatch.contracts import AdoptedSchedule
-from oilfield_energy.modules.studies.contracts import ScenarioCatalog, StudySpec, UnifiedDataset
+from oilfield_energy.modules.studies.contracts import StudySpec, UnifiedDataset
 
 
 def main() -> None:
@@ -18,7 +18,6 @@ def main() -> None:
         ("recipe", StudySpec),
         ("unified_dataset", UnifiedDataset),
         ("plant", PlantInputs),
-        ("scenarios", ScenarioCatalog),
         ("adopted_schedule", AdoptedSchedule),
     ):
         (args.output / (name + ".schema.json")).write_text(

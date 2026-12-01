@@ -5,10 +5,85 @@ import pytest
 from oilfield_energy.modules.control.api import tube_contains
 from oilfield_energy.modules.control.contracts import TubeCommand
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
+from oilfield_energy.modules.resources.contracts import (
+    MultiDeviceModel,
+    MultiDeviceState,
+    TubeDeviceModel,
+    TubeStorage,
+)
 from oilfield_energy.workflows.cluster_execution.api import ClusterSafetyController
 from oilfield_energy.workflows.cluster_execution.api import replay_cluster_safety
 from oilfield_energy.workflows.cluster_execution.contracts import ClusterSafetyEvidence
 from tests.support.cluster_safety import safety_domain, observed
+
+
+def test_joint_execution_replays_independent_energy_and_a_region_without_storage():
+    original = safety_domain(reserve=False)
+    regions = []
+    for index, region in enumerate(original.regions):
+        old = region.devices
+        assert isinstance(old, TubeDeviceModel)
+        pcs = next(r for r in old.resources if r.kind == "storage")
+        devices = tuple(r for r in old.resources if r.kind != "storage")
+        batteries = tuple(
+            pcs.model_copy(update={"resource_id": key})
+            for key in (("first", "second") if index == 0 else ())
+        )
+        storage = tuple(
+            TubeStorage(
+                resource_id=device.resource_id,
+                energy_mwh=old.energy_mwh,
+                eta_charge=eta,
+                eta_discharge=eta,
+            )
+            for device, eta in zip(batteries, (0.8, 0.9)[:len(batteries)], strict=True)
+        )
+        resources = (*devices, *batteries)
+        forecasts = tuple(
+            forecast.model_copy(update={
+                "available_mw": tuple(
+                    value
+                    for device, value in zip(old.resources, forecast.available_mw, strict=True)
+                    if device.kind != "storage"
+                ) + (0.0,) * len(batteries),
+            })
+            for forecast in region.forecasts
+        )
+        regions.append(region.model_copy(update={
+            "devices": MultiDeviceModel(
+                resources=resources, alpha_q=old.alpha_q,
+                aggregate_q_ramp_mvar=old.aggregate_q_ramp_mvar,
+                step_minutes=1, storages=storage, context_id=old.context_id,
+            ),
+            "initial": MultiDeviceState(
+                p_mw=(0.0,) * len(resources), q_mvar=(0.0,) * len(resources),
+                storage_energy_mwh={item.resource_id: 2.0 for item in storage},
+            ),
+            "forecasts": forecasts,
+        }))
+    domain = type(original).model_validate(
+        original.model_copy(update={"regions": tuple(regions)}).model_dump()
+    )
+    controller = ClusterSafetyController(domain)
+    target = controller.terminal[0]
+    proposal = target.model_copy(update={"p_mw": (*target.p_mw[:-2], -0.25, 0.25)})
+    step = controller.advance(observed(domain), (proposal, *controller.terminal[1:]))
+
+    assert step.source == "economic"
+    first, *other_regions = step.after
+    assert isinstance(first, MultiDeviceState)
+    p_charge, p_discharge = first.p_mw[-2:]
+    assert first.storage_energy_mwh == pytest.approx({
+        "first": 2 - p_charge * 0.8 / 120,
+        "second": 2 - p_discharge / (0.9 * 120),
+    })
+    assert all(
+        isinstance(state, MultiDeviceState) and state.storage_energy_mwh == {}
+        for state in other_regions
+    )
+    assert step.path.pcc_p_mw.high <= domain.import_limit_mw
+    recorded = ClusterSafetyEvidence.model_validate_json(controller.evidence().model_dump_json())
+    assert replay_cluster_safety(recorded) == 1
 
 
 def test_failed_candidates_keep_the_same_certified_tail_and_original_deadline():

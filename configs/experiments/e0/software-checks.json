@@ -1,0 +1,54 @@
+{
+  "E0-01": [
+    "tests/workflows/test_baseline_study.py::test_three_region_ac_trace_and_full_contract_smoke",
+    "tests/workflows/test_phase_one.py::test_e5_actual_causal_call_delivery_return_and_busy_rejection"
+  ],
+  "E0-02": [
+    "tests/unit/resources/test_device_model.py",
+    "tests/unit/studies/test_execution_sampling.py",
+    "tests/workflows/test_paper_observation.py::test_analytic_energy_keeps_interior_zero_crossing",
+    "tests/workflows/test_baseline_study.py::test_raw_object_and_checked_executor_share_physics_but_not_permission",
+    "tests/numerical/test_correlated_response_ramp.py"
+  ],
+  "E0-03": [
+    "tests/workflows/test_baseline_candidate.py::test_all_methods_receive_candidate_enrichment_with_same_information_and_budget",
+    "tests/workflows/test_baseline_candidate.py::test_candidate_failure_and_wrong_state_never_destroy_saved_continuation",
+    "tests/workflows/test_continuation_evidence.py"
+  ],
+  "E0-04": [
+    "tests/workflows/test_baseline_study.py::test_early_recovery_does_not_cancel_deadline_and_enhancement_keeps_old_task",
+    "tests/workflows/test_baseline_study.py::test_off_update_deadline_is_audited_and_missing_path_proof_rejected",
+    "tests/workflows/test_phase_one.py::test_phase_e3_assembly_forecast_causality_and_original_deadline",
+    "tests/workflows/test_paper_observation.py::test_unknown_and_late_certificate_do_not_pass_original_deadline"
+  ],
+  "E0-05": [
+    "tests/workflows/test_paper_capabilities.py::test_r1_central_solution_satisfies_shared_constraints_and_reports_infeasibility",
+    "tests/workflows/test_paper_capabilities.py::test_fixed_input_reference_parameter_folding_preserves_optimum",
+    "tests/workflows/test_paper_capabilities.py::test_reference_numerical_overrides_are_recorded_without_changing_input"
+  ],
+  "E0-06": [
+    "tests/workflows/test_phase_one.py::test_exhaustive_strength_reference_agrees_with_all_four_selectors",
+    "tests/workflows/test_phase_one.py::test_strength_oracle_rejects_a_bad_selector_and_missing_obligation",
+    "tests/workflows/test_phase_one.py::test_decision_outage_retains_own_path_without_freezing_object",
+    "tests/workflows/test_phase_one.py::test_candidate_only_outage_keeps_the_methods_distinct",
+    "tests/workflows/test_baseline_library.py",
+    "tests/workflows/test_terminal_proof_reuse.py",
+    "tests/workflows/test_baseline_study.py::test_emergency_advances_unsafe_energy_and_keeps_failure"
+  ],
+  "E0-07": [
+    "tests/unit/dispatch/test_dlr.py",
+    "tests/unit/dispatch/test_dlr_directional.py",
+    "tests/unit/dispatch/test_safcf.py",
+    "tests/unit/dispatch/test_safcf_recovery.py",
+    "tests/numerical/test_safcf_e0_mechanism.py",
+    "tests/numerical/test_safcf_printed_equations.py",
+    "tests/workflows/test_safcf_cli.py"
+  ],
+  "E0-08": [
+    "tests/workflows/test_paper_batch.py::test_freeze_requires_matching_wheel_and_rejects_file_or_manifest_drift",
+    "tests/workflows/test_paper_batch.py::test_frozen_paths_cannot_escape_bundle",
+    "tests/workflows/test_paper_observation.py::test_all_nodes_survive_task_completion_and_endpoint_is_not_extra_minute",
+    "tests/workflows/test_paper_observation.py::test_common_success_subset_retains_failed_run_costs_and_missingness",
+    "tests/workflows/test_paper_observation.py::test_identity_counts_and_legacy_shapes"
+  ]
+}

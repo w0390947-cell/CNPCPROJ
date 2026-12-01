@@ -32,6 +32,11 @@ def _detach_windows_stdin() -> int:
             ):
                 raise ctypes.WinError(ctypes.get_last_error())
             original.close()
+            # Native runtimes can inspect/duplicate CRT descriptor 0 directly,
+            # independently of sys.stdin and GetStdHandle. Keep it on NUL too;
+            # leaving it free lets a later import reuse it for the owner pipe.
+            # See numpy/numpy#24290 and ADR-0071 for the Windows import probe.
+            os.dup2(quiet_stdin.fileno(), 0, inheritable=False)
             sys.stdin = quiet_stdin
         except BaseException:
             quiet_stdin.close()

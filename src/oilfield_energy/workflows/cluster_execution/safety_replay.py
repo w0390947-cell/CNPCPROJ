@@ -1,8 +1,11 @@
 """Deterministic replay checks that saved evidence belongs to this control chain."""
 
 # pyright: strict
+from hashlib import sha256
+
 from .contracts_safety import ClusterSafetyEvidence
 from .safety_controller import ClusterSafetyController
+from .safety_verification import verify_cluster_continuation
 
 
 def replay_cluster_safety(evidence: ClusterSafetyEvidence) -> int:
@@ -13,6 +16,17 @@ def replay_cluster_safety(evidence: ClusterSafetyEvidence) -> int:
     """
     if evidence.initial_continuation is None:
         raise ValueError("no initial continuation to replay")
+    # Recheck even unexecuted suffixes directly from the saved commands/boxes.
+    verified: set[bytes] = set()
+    for continuation in (
+        evidence.initial_continuation,
+        *evidence.continuations,
+        *(event.successor for event in evidence.reserve_events),
+    ):
+        identity = sha256(continuation.model_dump_json().encode("utf-8")).digest()
+        if identity not in verified:
+            verify_cluster_continuation(evidence.domain, continuation)
+            verified.add(identity)
     controller = ClusterSafetyController(evidence.domain)
     if controller.plan != evidence.initial_continuation:
         raise ValueError("initial continuation replay differs")
@@ -25,12 +39,18 @@ def replay_cluster_safety(evidence: ClusterSafetyEvidence) -> int:
                 raise ValueError("reserve acceptance replay differs")
         actual = controller.advance(
             recorded.observed,
+            recorded.command_base_proposal if recorded.device_command_receipts else
             recorded.commands if recorded.source == "economic" else None,
             recorded.reason,
+            external=tuple(t.external for t in recorded.simulation if t.external is not None)
+            if any(t.external is not None for t in recorded.simulation) else None,
             reserve_requests=tuple(a.requested_pcc_up_mw for a in recorded.activation)
             if recorded.activation
             else None,
+            command_energy_bounds=recorded.command_energy_bounds,
         )
+        if not recorded.simulation:
+            actual = actual.model_copy(update={"simulation": ()})
         if actual != recorded:
             raise ValueError(
                 f"executed safety replay differs at minute {recorded.minute}"
@@ -43,4 +63,10 @@ def replay_cluster_safety(evidence: ClusterSafetyEvidence) -> int:
         or tuple(controller.events) != evidence.reserve_events
     ):
         raise ValueError("continuation/event journal replay differs")
+    if controller.failure and controller.failure != evidence.failure:
+        raise ValueError("external stop reason differs")
+    if evidence.task_history is not None and (
+        tuple(controller.task_history) != evidence.task_history
+    ):
+        raise ValueError("reserve task history replay differs")
     return len(controller.steps)

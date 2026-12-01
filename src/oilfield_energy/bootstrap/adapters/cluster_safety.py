@@ -1,37 +1,41 @@
 """Project legacy studies into the sole certified cluster execution authority."""
 
-from math import exp
 from collections.abc import Mapping
 from dataclasses import replace
-import numpy as np
 from typing import Literal
-from oilfield_energy.modules.control.api import assess_dynamic_tracking
+
+import numpy as np
+
+from oilfield_energy.modules.studies.api import generate_external_cycle
+from oilfield_energy.modules.studies.contracts import ExternalCycle
 from oilfield_energy.data import ProjectCase
+from oilfield_energy.modules.control.api import assess_dynamic_tracking
 from oilfield_energy.modules.control.contracts import (
-    TubeState,
-    TubeCommand,
     DeviceCheckpoint,
-    PlantInputs,
     DynamicTrackingAssessment,
+    PlantInputs,
 )
 from oilfield_energy.modules.power_flow.api import radial_point_response
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
-from oilfield_energy.workflows.cluster_execution.contracts import (
-    ExecutionPolicy,
-    RegionalExecution,
-    ExecutionCheck,
-)
-from oilfield_energy.workflows.cluster_execution.contracts import (
-    ClusterSafetyDomain,
-    ClusterRegionDomain,
-    ClusterForecast,
-    ClusterSafetyEvidence,
+from oilfield_energy.modules.resources.contracts import (
+    TubeCommand,
+    TubeState,
 )
 from oilfield_energy.workflows.cluster_execution.api import (
     ClusterSafetyController,
-    combined_status,
     bind_cluster_domain,
+    combined_status,
 )
+from oilfield_energy.workflows.cluster_execution.contracts import (
+    ClusterForecast,
+    ClusterRegionDomain,
+    ClusterSafetyDomain,
+    ClusterSafetyEvidence,
+    ExecutionCheck,
+    ExecutionPolicy,
+    RegionalExecution,
+)
+
 from .single_model import assemble_single_physical_model
 
 
@@ -56,19 +60,6 @@ def build_cluster_safety_domain(
     for mg in case.microgrids:
         network, devices = assemble_single_physical_model(
             mg, case, policy, storage_enabled=storage_enabled
-        )
-        devices = devices.model_copy(
-            update={
-                "version": "cluster-device-v1",
-                "resources": tuple(
-                    r.model_copy(
-                        update={"alpha_p": 1 - exp(-1 / dynamics.time_constant_minutes)}
-                    )
-                    if r.kind == "storage"
-                    else r
-                    for r in devices.resources
-                ),
-            }
         )
         forecasts = []
         scales = []
@@ -159,6 +150,41 @@ def build_cluster_safety_domain(
     return bind_cluster_domain(domain)
 
 
+def firm_planning_case(domain: ClusterSafetyDomain, case: ProjectCase) -> ProjectCase:
+    """Project declared firm availability without needing a safety controller."""
+    regions = {r.region: r for r in domain.regions}
+    grids = []
+    for mg in case.microgrids:
+        r = regions[mg.name]
+        available = {}
+        for field, kind in (
+            ("wind_available_mw", "wind"),
+            ("pv_available_mw", "pv"),
+        ):
+            values = {}
+            for bus, series in getattr(mg, field).items():
+                i = next(
+                    i
+                    for i, x in enumerate(r.devices.resources)
+                    if x.kind == kind and x.bus == bus
+                )
+                values[bus] = np.array(
+                    [
+                        min(
+                            float(v),
+                            r.forecasts[
+                                min(round(t * 60), len(r.forecasts) - 1)
+                            ].available_mw[i],
+                        )
+                        for t, v in zip(case.time_hours, series, strict=True)
+                    ]
+                )
+            available[field] = values
+        grids.append(replace(mg, **available))
+    return replace(case, microgrids=grids)
+
+
+
 class ClusterSafetyPort:
     def __init__(
         self,
@@ -182,81 +208,39 @@ class ClusterSafetyPort:
             str, list[tuple[float, float, float | None, float | None]]
         ] = {r.region: [] for r in self.domain.regions}
 
-    def observed(self, minute: int) -> tuple[ClusterForecast, ...]:
-        rows = []
-        for r in self.domain.regions:
-            plant = self.plants.get(r.region)
-            if plant is None or not plant.load_p:
-                raise ValueError("missing regional minute inputs")
-            k = min(minute, len(plant.load_p[0].values) - 1)
-            p = {x.bus_id: x.values[k] for x in plant.load_p}
-            q = {x.bus_id: x.values[k] for x in plant.load_q}
-            wind = {x.bus_id: x.values[k] for x in plant.wind_available}
-            pv = {x.bus_id: x.values[k] for x in plant.pv_available}
-            if (
-                not set(r.network.buses) <= p.keys()
-                or not set(r.network.buses) <= q.keys()
-                or any(
-                    x.bus not in (wind if x.kind == "wind" else pv)
-                    for x in r.devices.resources
-                    if x.kind in ("wind", "pv")
-                )
-            ):
-                raise ValueError("minute input axes omit a modeled load or renewable")
-            rows.append(
-                ClusterForecast(
-                    load_p_mw=tuple(
-                        PowerInterval(low=p[b], high=p[b]) for b in r.network.buses
-                    ),
-                    load_q_mvar=tuple(
-                        PowerInterval(low=q[b], high=q[b]) for b in r.network.buses
-                    ),
-                    available_mw=tuple(
-                        (wind if x.kind == "wind" else pv)[x.bus]
-                        if x.kind in ("wind", "pv")
-                        else 0.0
-                        for x in r.devices.resources
-                    ),
-                )
+    def external(self, minute: int) -> tuple[ExternalCycle, ...]:
+        return tuple(
+            generate_external_cycle(
+                self.plants[r.region],
+                r.devices,
+                r.network.buses,
+                minute,
+                policy=self.policy.second_inputs,
+                region=r.region,
             )
-        return tuple(rows)
+            for r in self.domain.regions
+        )
+
+    def observed(self, minute: int) -> tuple[ClusterForecast, ...]:
+        return tuple(
+            ClusterForecast(
+                load_p_mw=tuple(
+                    PowerInterval(low=x, high=x) for x in cycle.samples[0].load_p_mw
+                ),
+                load_q_mvar=tuple(
+                    PowerInterval(low=x, high=x) for x in cycle.samples[0].load_q_mvar
+                ),
+                available_mw=cycle.samples[0].available_mw,
+            )
+            for cycle in self.external(minute)
+        )
 
     def planning_case(self, case: ProjectCase) -> ProjectCase:
-        """Project the announced firm availability onto this planning window."""
-        regions = {r.region: r for r in self.domain.regions}
-        grids = []
-        for mg in case.microgrids:
-            r = regions[mg.name]
-            available = {}
-            for field, kind in (
-                ("wind_available_mw", "wind"),
-                ("pv_available_mw", "pv"),
-            ):
-                values = {}
-                for bus, series in getattr(mg, field).items():
-                    i = next(
-                        i
-                        for i, x in enumerate(r.devices.resources)
-                        if x.kind == kind and x.bus == bus
-                    )
-                    values[bus] = np.array(
-                        [
-                            min(
-                                float(v),
-                                r.forecasts[
-                                    min(round(t * 60), len(r.forecasts) - 1)
-                                ].available_mw[i],
-                            )
-                            for t, v in zip(case.time_hours, series, strict=True)
-                        ]
-                    )
-                available[field] = values
-            grids.append(replace(mg, **available))
-        return replace(case, microgrids=grids)
+        return firm_planning_case(self.domain, case)
 
     def checkpoints(self) -> dict[str, DeviceCheckpoint]:
         minute = self.controller.minute
-        observed = self.observed(max(0, minute - 1))
+        observed = self.observed(minute)
         return {
             r.region: DeviceCheckpoint(
                 minute=minute,
@@ -309,8 +293,8 @@ class ClusterSafetyPort:
         try:
             self.controller.certify_candidate(proposal)
             return proposal
-        except ValueError:
-            pass
+        except ValueError as exc:
+            original_failure = exc
         # A large economic movement can fail an intersample network box even
         # when a smaller movement preserves the original certified successor.
         # Keep the original plan/targets for tracking evidence; only the proposed
@@ -335,7 +319,7 @@ class ClusterSafetyPort:
                 return candidate
             except ValueError:
                 continue
-        return proposal
+        raise original_failure
 
     def advance(
         self, reason: str = "", *, reserve_requests: tuple[float, ...] | None = None
@@ -350,11 +334,27 @@ class ClusterSafetyPort:
         if self.plans:
             self.target_plans = self.plans
         step = self.controller.advance(
-            observed, proposal, reason, reserve_requests=reserve_requests
+            observed,
+            proposal,
+            reason,
+            reserve_requests=reserve_requests,
+            external=self.external(minute),
         )
-        for r, s, f in zip(self.domain.regions, step.after, observed, strict=True):
-            p = [x.low for x in f.load_p_mw]
-            q = [x.low for x in f.load_q_mvar]
+        if self.controller.failure:
+            raise ValueError(self.controller.failure)
+        for r, s, f, trace in zip(
+            self.domain.regions, step.after, observed, step.simulation, strict=True
+        ):
+            p = (
+                list(trace.external.samples[-1].load_p_mw)
+                if trace.external
+                else [x.low for x in f.load_p_mw]
+            )
+            q = (
+                list(trace.external.samples[-1].load_q_mvar)
+                if trace.external
+                else [x.low for x in f.load_q_mvar]
+            )
             for resource, sp, sq in zip(
                 r.devices.resources, s.p_mw, s.q_mvar, strict=True
             ):
@@ -382,8 +382,11 @@ class ClusterSafetyPort:
         i = next(i for i, r in enumerate(self.domain.regions) if r.region == name)
         r = self.domain.regions[i]
         rows = self.outputs[name]
-        steps = self.controller.steps
-        complete = len(rows) == total
+        # Legacy point-valued charts contain only the evaluated prefix. The
+        # safety journal always retains the final failed cycle and its seconds,
+        # including unavailable PCC metrics; never invent a point to fill a gap.
+        steps = self.controller.steps[: len(rows)]
+        complete = len(rows) == total and not self.controller.failure
         fallback = any(s.source != "economic" for s in steps)
         dynamic: dict[Literal["p", "q"], DynamicTrackingAssessment] = {}
         if (

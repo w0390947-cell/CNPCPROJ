@@ -1,1 +1,6 @@
-export { jobProgressPresentation } from './model';
+export {
+  compactRunStatus,
+  jobProgressPresentation,
+  type RunState,
+} from './model';
+export { RunStatus } from './status';

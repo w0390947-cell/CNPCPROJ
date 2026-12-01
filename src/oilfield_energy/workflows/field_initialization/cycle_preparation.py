@@ -2,7 +2,9 @@
 
 from datetime import datetime, timedelta
 
-from oilfield_energy.modules.control.contracts import TubeTransition
+from oilfield_energy.modules.resources.contracts import (
+    TubeTransition,
+)
 from oilfield_energy.workflows.single_execution.api import (
     prepare_certified_cycle,
     unified_network_box,

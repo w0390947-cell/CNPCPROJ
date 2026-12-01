@@ -2,7 +2,9 @@
 
 from fractions import Fraction as F
 
-from oilfield_energy.modules.control.api import validate_device_box
+from oilfield_energy.modules.resources.api import (
+    validate_device_box,
+)
 from oilfield_energy.workflows.single_execution.api import (
     device_model_at,
     unified_network_box,

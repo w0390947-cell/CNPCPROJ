@@ -1,0 +1,1341 @@
+{
+  "$defs": {
+    "ACRecoveryPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "ac-feasibility-recovery-v1",
+          "default": "ac-feasibility-recovery-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "maximum_seconds": {
+          "default": 60.0,
+          "exclusiveMinimum": 0,
+          "maximum": 1800,
+          "title": "Maximum Seconds",
+          "type": "number"
+        },
+        "feasibility_fraction": {
+          "default": 0.4,
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Feasibility Fraction",
+          "type": "number"
+        },
+        "allow_feasible_adoption": {
+          "default": true,
+          "title": "Allow Feasible Adoption",
+          "type": "boolean"
+        }
+      },
+      "title": "ACRecoveryPolicy",
+      "type": "object"
+    },
+    "ClusterPowerFactorPolicy": {
+      "description": "Per-slot positive-import plan target, not a contractual time average.",
+      "properties": {
+        "target": {
+          "title": "Target",
+          "type": "number"
+        },
+        "numerical_tolerance": {
+          "default": 1e-09,
+          "title": "Numerical Tolerance",
+          "type": "number"
+        },
+        "version": {
+          "const": "cluster-plan-power-factor-v1",
+          "default": "cluster-plan-power-factor-v1",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "ClusterPowerFactorPolicy",
+      "type": "object"
+    },
+    "ClusterSafetyPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "cluster-continuation-v1",
+          "default": "cluster-continuation-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "load_relative_error": {
+          "default": 0.025,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Load Relative Error",
+          "type": "number"
+        },
+        "wind_nameplate_error": {
+          "default": 0.05,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Wind Nameplate Error",
+          "type": "number"
+        },
+        "pv_nameplate_error": {
+          "default": 0.15,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Pv Nameplate Error",
+          "type": "number"
+        },
+        "maximum_return_minutes": {
+          "default": 90,
+          "maximum": 240,
+          "minimum": 1,
+          "title": "Maximum Return Minutes",
+          "type": "integer"
+        },
+        "within_minute": {
+          "const": "zero_order_hold",
+          "default": "zero_order_hold",
+          "title": "Within Minute",
+          "type": "string"
+        },
+        "device_intersample": {
+          "const": "linear_all_channels",
+          "default": "linear_all_channels",
+          "title": "Device Intersample",
+          "type": "string"
+        },
+        "initial_condition": {
+          "default": "case_energy_idle_resources",
+          "enum": [
+            "case_energy_idle_resources",
+            "case_energy_declared_resources"
+          ],
+          "title": "Initial Condition",
+          "type": "string"
+        },
+        "terminal_boundary": {
+          "const": "last_declared_envelope_persists",
+          "default": "last_declared_envelope_persists",
+          "title": "Terminal Boundary",
+          "type": "string"
+        },
+        "source": {
+          "default": "可配置软件研究边界：负荷±2.5%，风电/光伏可用下界扣除额定5%/15%；非现场定值",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "title": "ClusterSafetyPolicy",
+      "type": "object"
+    },
+    "ComputationQualityPolicy": {
+      "additionalProperties": false,
+      "description": "Bounded offline solve budgets, not physical tolerances or a global optimum claim.",
+      "properties": {
+        "version": {
+          "const": "quality-first-v1",
+          "default": "quality-first-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "solve_seconds": {
+          "default": [
+            180.0,
+            600.0,
+            1800.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Solve Seconds",
+          "type": "array"
+        },
+        "admm_iterations": {
+          "default": [
+            360,
+            720,
+            1000
+          ],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Admm Iterations",
+          "type": "array"
+        },
+        "relative_gap": {
+          "default": 0.0001,
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Relative Gap",
+          "type": "number"
+        }
+      },
+      "title": "ComputationQualityPolicy",
+      "type": "object"
+    },
+    "CoordinationRecoveryPolicy": {
+      "additionalProperties": false,
+      "description": "Bounded regional calibration feedback, not a recursive feasibility proof.",
+      "properties": {
+        "version": {
+          "const": "coordination-recovery-v1",
+          "default": "coordination-recovery-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "max_recoordinations": {
+          "default": 3,
+          "maximum": 8,
+          "minimum": 0,
+          "title": "Max Recoordinations",
+          "type": "integer"
+        },
+        "calibration_tolerance_mw": {
+          "default": 1e-06,
+          "exclusiveMinimum": 0,
+          "title": "Calibration Tolerance Mw",
+          "type": "number"
+        },
+        "calibration_tolerance_mvar": {
+          "default": 1e-06,
+          "exclusiveMinimum": 0,
+          "title": "Calibration Tolerance Mvar",
+          "type": "number"
+        }
+      },
+      "title": "CoordinationRecoveryPolicy",
+      "type": "object"
+    },
+    "DynamicTrackingPolicy": {
+      "additionalProperties": false,
+      "description": "Offline response assessment parameters, shared with the synthetic plant.",
+      "properties": {
+        "time_constant_minutes": {
+          "default": 2.0,
+          "exclusiveMinimum": 0,
+          "title": "Time Constant Minutes",
+          "type": "number"
+        },
+        "pv_time_constant_minutes": {
+          "default": 0.25,
+          "exclusiveMinimum": 0,
+          "title": "Pv Time Constant Minutes",
+          "type": "number"
+        },
+        "p_ramp_mw_per_minute": {
+          "default": 0.65,
+          "minimum": 0,
+          "title": "P Ramp Mw Per Minute",
+          "type": "number"
+        },
+        "q_ramp_mvar_per_minute": {
+          "default": 0.9,
+          "minimum": 0,
+          "title": "Q Ramp Mvar Per Minute",
+          "type": "number"
+        },
+        "maximum_response_minutes": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Maximum Response Minutes",
+          "type": "integer"
+        },
+        "confirmation_samples": {
+          "default": 3,
+          "minimum": 2,
+          "title": "Confirmation Samples",
+          "type": "integer"
+        },
+        "p_change_threshold_mw": {
+          "default": 0.0001,
+          "exclusiveMinimum": 0,
+          "title": "P Change Threshold Mw",
+          "type": "number"
+        },
+        "q_change_threshold_mvar": {
+          "default": 0.0001,
+          "exclusiveMinimum": 0,
+          "title": "Q Change Threshold Mvar",
+          "type": "number"
+        },
+        "source": {
+          "default": "软件仿真动态判据：依据已记录的响应、爬坡、最长等待和连续确认参数；非现场验收定值",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "title": "DynamicTrackingPolicy",
+      "type": "object"
+    },
+    "ExecutionPolicy": {
+      "additionalProperties": false,
+      "description": "Offline study tolerances, NOT customer-approved operating setpoints.",
+      "properties": {
+        "second_inputs": {
+          "$ref": "#/$defs/SecondInputPolicy"
+        },
+        "p_tracking_tolerance_mw": {
+          "default": 0.05,
+          "exclusiveMinimum": 0,
+          "title": "P Tracking Tolerance Mw",
+          "type": "number"
+        },
+        "q_tracking_tolerance_mvar": {
+          "default": 0.05,
+          "exclusiveMinimum": 0,
+          "title": "Q Tracking Tolerance Mvar",
+          "type": "number"
+        },
+        "numerical_tolerance": {
+          "default": 1e-06,
+          "exclusiveMinimum": 0,
+          "title": "Numerical Tolerance",
+          "type": "number"
+        },
+        "source": {
+          "default": "软件仿真策略：工程限值、数值容差与分钟动态规则随结果记录；非现场验收定值",
+          "title": "Source",
+          "type": "string"
+        },
+        "device_step_minutes": {
+          "const": 1,
+          "default": 1,
+          "title": "Device Step Minutes",
+          "type": "integer"
+        },
+        "random_seed": {
+          "default": 20260901,
+          "title": "Random Seed",
+          "type": "integer"
+        },
+        "update_minutes": {
+          "default": 15,
+          "minimum": 1,
+          "title": "Update Minutes",
+          "type": "integer"
+        },
+        "horizon_minutes": {
+          "default": 240,
+          "minimum": 1,
+          "title": "Horizon Minutes",
+          "type": "integer"
+        },
+        "regional_plan_workers": {
+          "default": 1,
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Regional Plan Workers",
+          "type": "integer"
+        },
+        "numerical_threads_per_worker": {
+          "anyOf": [
+            {
+              "const": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Numerical Threads Per Worker"
+        },
+        "coordination_model_reuse": {
+          "default": false,
+          "title": "Coordination Model Reuse",
+          "type": "boolean"
+        },
+        "dynamic_tracking": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DynamicTrackingPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "active_tracking_version": {
+          "anyOf": [
+            {
+              "enum": [
+                "active-tracking-allocation-v1",
+                "cluster-command-projection-v1"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Active Tracking Version"
+        },
+        "device_capability_version": {
+          "anyOf": [
+            {
+              "enum": [
+                "device-capability-v2",
+                "cluster-device-v1"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Capability Version"
+        },
+        "storage_reserve": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StorageReservePolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cluster_safety": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterSafetyPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reserve_delivery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReserveDeliveryPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "storage_reachability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StorageReachabilityPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reactive_planning": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReactivePlanningPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reactive_tracking_version": {
+          "anyOf": [
+            {
+              "enum": [
+                "reactive-tracking-v1",
+                "cluster-command-projection-v1"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reactive Tracking Version"
+        },
+        "reactive_dynamics_version": {
+          "anyOf": [
+            {
+              "enum": [
+                "reactive-dynamics-v1",
+                "cluster-device-v1"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reactive Dynamics Version"
+        },
+        "single_execution_version": {
+          "anyOf": [
+            {
+              "enum": [
+                "unified-single-v7",
+                "unified-single-v8"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Single Execution Version"
+        },
+        "computation_quality": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ComputationQualityPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ac_recovery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ACRecoveryPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "coordination_recovery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoordinationRecoveryPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "network_candidates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NetworkCandidatePolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "network_coordination": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NetworkCoordinationPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cluster_transition_version": {
+          "anyOf": [
+            {
+              "enum": [
+                "cluster-transition-box-v1",
+                "cluster-continuation-v1"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cluster Transition Version"
+        },
+        "cluster_power_factor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterPowerFactorPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ExecutionPolicy",
+      "type": "object"
+    },
+    "HierarchicalPlannerSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "policy": {
+          "$ref": "#/$defs/ExecutionPolicy"
+        },
+        "planning_minutes": {
+          "default": 5,
+          "maximum": 60,
+          "minimum": 1,
+          "title": "Planning Minutes",
+          "type": "integer"
+        },
+        "admm_iterations": {
+          "default": 200,
+          "maximum": 1000,
+          "minimum": 4,
+          "title": "Admm Iterations",
+          "type": "integer"
+        },
+        "admm_absolute_tolerance": {
+          "default": 0.002,
+          "exclusiveMinimum": 0,
+          "title": "Admm Absolute Tolerance",
+          "type": "number"
+        },
+        "admm_relative_tolerance": {
+          "default": 0.002,
+          "exclusiveMinimum": 0,
+          "title": "Admm Relative Tolerance",
+          "type": "number"
+        },
+        "candidate_budget_fraction": {
+          "default": 0.5,
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Candidate Budget Fraction",
+          "type": "number"
+        },
+        "profile": {
+          "default": "full",
+          "enum": [
+            "full",
+            "A1",
+            "A2-E",
+            "A2-N",
+            "A2-EN"
+          ],
+          "title": "Profile",
+          "type": "string"
+        },
+        "required_reserves_mw": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "Required Reserves Mw",
+          "type": "array"
+        },
+        "original_deadline_minute": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Original Deadline Minute"
+        },
+        "coordination_ablation": {
+          "default": "full",
+          "enum": [
+            "full",
+            "A3",
+            "A4"
+          ],
+          "title": "Coordination Ablation",
+          "type": "string"
+        },
+        "minute_reference_tracking": {
+          "default": false,
+          "title": "Minute Reference Tracking",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "policy"
+      ],
+      "title": "HierarchicalPlannerSettings",
+      "type": "object"
+    },
+    "NetworkCandidatePolicy": {
+      "additionalProperties": false,
+      "description": "Finite whole-trajectory search; no convex-hull or completeness claim.",
+      "properties": {
+        "version": {
+          "const": "network-candidates-v1",
+          "default": "network-candidates-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "max_combination_checks": {
+          "default": 4096,
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Max Combination Checks",
+          "type": "integer"
+        }
+      },
+      "title": "NetworkCandidatePolicy",
+      "type": "object"
+    },
+    "NetworkCoordinationPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "network-physical-coordination-v1",
+          "default": "network-physical-coordination-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "max_joint_attempts": {
+          "default": 2,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Max Joint Attempts",
+          "type": "integer"
+        },
+        "joint_time_limit_seconds": {
+          "default": 60.0,
+          "exclusiveMinimum": 0,
+          "maximum": 1800,
+          "title": "Joint Time Limit Seconds",
+          "type": "number"
+        },
+        "deviation_tolerance": {
+          "default": 1e-05,
+          "exclusiveMinimum": 0,
+          "maximum": 0.01,
+          "title": "Deviation Tolerance",
+          "type": "number"
+        },
+        "relative_gap": {
+          "default": 1e-07,
+          "exclusiveMinimum": 0,
+          "maximum": 0.0001,
+          "title": "Relative Gap",
+          "type": "number"
+        }
+      },
+      "title": "NetworkCoordinationPolicy",
+      "type": "object"
+    },
+    "ReactivePlanningPolicy": {
+      "additionalProperties": false,
+      "description": "Study Q envelope; v1 is retained for historical endpoint-only replay.\n\nv2 certifies a constant-command transition on the declared execution grid,\nat fixed P and capability. It does not certify feedback tracking or AC paths.",
+      "properties": {
+        "version": {
+          "default": "reactive-planning-v2",
+          "enum": [
+            "reactive-planning-v1",
+            "reactive-planning-v2"
+          ],
+          "title": "Version",
+          "type": "string"
+        },
+        "reserve_fraction": {
+          "default": 0.1,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Reserve Fraction",
+          "type": "number"
+        },
+        "transition_minutes": {
+          "default": 5.0,
+          "exclusiveMinimum": 0,
+          "title": "Transition Minutes",
+          "type": "number"
+        },
+        "source": {
+          "default": "软件无功规划假设（参数随结果记录）；待现场动态与预测误差校准",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "title": "ReactivePlanningPolicy",
+      "type": "object"
+    },
+    "ReserveDeliveryPolicy": {
+      "additionalProperties": false,
+      "description": "One-minute causal sampled service; see Reserve_Recovery_Delivery.md.",
+      "properties": {
+        "version": {
+          "const": "reserve-delivery-box-v1",
+          "default": "reserve-delivery-box-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "response_minutes": {
+          "const": 1,
+          "default": 1,
+          "title": "Response Minutes",
+          "type": "integer"
+        },
+        "activation_slew_fraction_per_minute": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Activation Slew Fraction Per Minute",
+          "type": "number"
+        },
+        "pcc_tolerance_mw": {
+          "default": 1e-05,
+          "exclusiveMinimum": 0,
+          "maximum": 0.001,
+          "title": "Pcc Tolerance Mw",
+          "type": "number"
+        },
+        "response_roundoff_mw": {
+          "default": 1e-09,
+          "exclusiveMinimum": 0,
+          "maximum": 1e-06,
+          "title": "Response Roundoff Mw",
+          "type": "number"
+        },
+        "correction_rounds": {
+          "default": 2,
+          "maximum": 4,
+          "minimum": 0,
+          "title": "Correction Rounds",
+          "type": "integer"
+        },
+        "source": {
+          "default": "研究要求：一分钟内响应；并非现场核定值",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "title": "ReserveDeliveryPolicy",
+      "type": "object"
+    },
+    "SecondInputPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "native-second-input-v1",
+          "default": "native-second-input-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "seed": {
+          "default": 20261110,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "correlation_seconds": {
+          "default": 30,
+          "minimum": 1,
+          "title": "Correlation Seconds",
+          "type": "integer"
+        },
+        "common_fraction": {
+          "default": 0.4,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Common Fraction",
+          "type": "number"
+        },
+        "load_fraction": {
+          "default": 0.002,
+          "maximum": 0.2,
+          "minimum": 0,
+          "title": "Load Fraction",
+          "type": "number"
+        },
+        "renewable_fraction": {
+          "default": 0.01,
+          "maximum": 0.5,
+          "minimum": 0,
+          "title": "Renewable Fraction",
+          "type": "number"
+        },
+        "source": {
+          "default": "Synthetic research sensitivity parameters; not field calibrated",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "title": "SecondInputPolicy",
+      "type": "object"
+    },
+    "StoragePrefixGrid": {
+      "additionalProperties": false,
+      "description": "Finite command grid, not a physical feasibility or coverage certificate.",
+      "properties": {
+        "version": {
+          "const": "storage-prefix-grid-v1",
+          "default": "storage-prefix-grid-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "fractions": {
+          "default": [
+            -0.1,
+            0.0,
+            0.1
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Fractions",
+          "type": "array"
+        },
+        "durations_minutes": {
+          "default": [
+            1
+          ],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Durations Minutes",
+          "type": "array"
+        },
+        "max_prefixes": {
+          "default": 4096,
+          "maximum": 65536,
+          "minimum": 1,
+          "title": "Max Prefixes",
+          "type": "integer"
+        }
+      },
+      "title": "StoragePrefixGrid",
+      "type": "object"
+    },
+    "StorageReachabilityPolicy": {
+      "additionalProperties": false,
+      "description": "Current ramp-then-hold policy and its archived predecessor.",
+      "properties": {
+        "version": {
+          "default": "storage-reachability-v2",
+          "enum": [
+            "storage-reachability-v1",
+            "storage-reachability-v2"
+          ],
+          "title": "Version",
+          "type": "string"
+        },
+        "power_tolerance_mw": {
+          "default": 1e-06,
+          "exclusiveMinimum": 0,
+          "title": "Power Tolerance Mw",
+          "type": "number"
+        },
+        "energy_tolerance_mwh": {
+          "default": 1e-06,
+          "exclusiveMinimum": 0,
+          "title": "Energy Tolerance Mwh",
+          "type": "number"
+        }
+      },
+      "title": "StorageReachabilityPolicy",
+      "type": "object"
+    },
+    "StorageReservePolicy": {
+      "additionalProperties": false,
+      "description": "Explicit study assumptions, not measured forecast-error statistics.",
+      "properties": {
+        "version": {
+          "const": "storage-reserve-v1",
+          "default": "storage-reserve-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "forecast_error_fraction": {
+          "default": 0.02,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Forecast Error Fraction",
+          "type": "number"
+        },
+        "minimum_error_mw": {
+          "default": 0.05,
+          "minimum": 0,
+          "title": "Minimum Error Mw",
+          "type": "number"
+        },
+        "support_minutes": {
+          "default": 15,
+          "minimum": 1,
+          "title": "Support Minutes",
+          "type": "integer"
+        },
+        "recovery_minutes": {
+          "default": 15,
+          "minimum": 1,
+          "title": "Recovery Minutes",
+          "type": "integer"
+        },
+        "trigger_fraction": {
+          "default": 0.5,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Trigger Fraction",
+          "type": "number"
+        },
+        "observation_tolerance_mw": {
+          "default": 1e-09,
+          "minimum": 0,
+          "title": "Observation Tolerance Mw",
+          "type": "number"
+        },
+        "replan_cooldown_minutes": {
+          "default": 5,
+          "minimum": 1,
+          "title": "Replan Cooldown Minutes",
+          "type": "integer"
+        },
+        "source": {
+          "default": "软件仿真备用假设（参数随结果记录）；待现场预测误差统计校准，非现场运行定值",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "title": "StorageReservePolicy",
+      "type": "object"
+    },
+    "TemporalPrefixFamily": {
+      "additionalProperties": false,
+      "description": "Nested finite family; all nonzero channel directions held or reversed.",
+      "properties": {
+        "version": {
+          "const": "temporal-prefix-family-v1",
+          "default": "temporal-prefix-family-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "storage_fractions": {
+          "default": [
+            -0.1,
+            0.0,
+            0.1
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Storage Fractions",
+          "type": "array"
+        },
+        "renewable_fractions": {
+          "default": [
+            0.0,
+            0.5,
+            1.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Renewable Fractions",
+          "type": "array"
+        },
+        "reactive_fractions": {
+          "default": [
+            -0.1,
+            0.0,
+            0.1
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Reactive Fractions",
+          "type": "array"
+        },
+        "block_minutes": {
+          "default": [
+            1,
+            5
+          ],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Block Minutes",
+          "type": "array"
+        },
+        "max_prefixes": {
+          "default": 4096,
+          "maximum": 65536,
+          "minimum": 1,
+          "title": "Max Prefixes",
+          "type": "integer"
+        }
+      },
+      "title": "TemporalPrefixFamily",
+      "type": "object"
+    },
+    "TubeCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar"
+      ],
+      "title": "TubeCommand",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "default": "packaged-baseline-input-v1",
+      "enum": [
+        "packaged-baseline-input-v1",
+        "packaged-baseline-input-v2"
+      ],
+      "title": "Version",
+      "type": "string"
+    },
+    "run_id": {
+      "minLength": 1,
+      "title": "Run Id",
+      "type": "string"
+    },
+    "seed": {
+      "default": 10001,
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "source_start_minute": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Source Start Minute",
+      "type": "integer"
+    },
+    "source_duration_minutes": {
+      "default": 60,
+      "maximum": 2880,
+      "minimum": 15,
+      "title": "Source Duration Minutes",
+      "type": "integer"
+    },
+    "execution_minutes": {
+      "default": 60,
+      "maximum": 1440,
+      "minimum": 1,
+      "title": "Execution Minutes",
+      "type": "integer"
+    },
+    "deadline_minute": {
+      "default": 15,
+      "minimum": 1,
+      "title": "Deadline Minute",
+      "type": "integer"
+    },
+    "low_energy": {
+      "default": false,
+      "title": "Low Energy",
+      "type": "boolean"
+    },
+    "initial_wind_fraction": {
+      "default": 0.5,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Initial Wind Fraction",
+      "type": "number"
+    },
+    "activation_slew_fraction_per_minute": {
+      "default": 0.5,
+      "exclusiveMinimum": 0,
+      "maximum": 1,
+      "title": "Activation Slew Fraction Per Minute",
+      "type": "number"
+    },
+    "decision_budget_seconds": {
+      "default": 45,
+      "exclusiveMinimum": 0,
+      "title": "Decision Budget Seconds",
+      "type": "number"
+    },
+    "evaluation_budget_seconds": {
+      "default": 45,
+      "exclusiveMinimum": 0,
+      "title": "Evaluation Budget Seconds",
+      "type": "number"
+    },
+    "initialization_budget_seconds": {
+      "default": 3600,
+      "exclusiveMinimum": 0,
+      "title": "Initialization Budget Seconds",
+      "type": "number"
+    },
+    "planner": {
+      "$ref": "#/$defs/HierarchicalPlannerSettings"
+    },
+    "library_grid": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoragePrefixGrid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "branch_ratings_mva": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "type": "number"
+        },
+        "type": "object"
+      },
+      "title": "Branch Ratings Mva",
+      "type": "object"
+    },
+    "cluster_import_limit_mw": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cluster Import Limit Mw"
+    },
+    "temporal_family": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TemporalPrefixFamily"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "permit_unproven_initialization": {
+      "default": false,
+      "title": "Permit Unproven Initialization",
+      "type": "boolean"
+    },
+    "hold_source_inputs": {
+      "default": false,
+      "title": "Hold Source Inputs",
+      "type": "boolean"
+    },
+    "initial_commands": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TubeCommand"
+      },
+      "title": "Initial Commands",
+      "type": "array"
+    },
+    "source_model": {
+      "default": "packaged-day-v1",
+      "enum": [
+        "packaged-day-v1",
+        "paper-daily-v1"
+      ],
+      "title": "Source Model",
+      "type": "string"
+    },
+    "disturbance_model": {
+      "default": "firm-interpolation-v1",
+      "enum": [
+        "firm-interpolation-v1",
+        "nominal-ar1-v1"
+      ],
+      "title": "Disturbance Model",
+      "type": "string"
+    },
+    "random_family": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Random Family",
+      "type": "integer"
+    },
+    "region_copies": {
+      "default": 1,
+      "maximum": 8,
+      "minimum": 1,
+      "title": "Region Copies",
+      "type": "integer"
+    },
+    "heterogeneity_seed": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Heterogeneity Seed"
+    },
+    "execution_mode": {
+      "default": "quality",
+      "enum": [
+        "quality",
+        "deadline_discard"
+      ],
+      "title": "Execution Mode",
+      "type": "string"
+    },
+    "storage_prefix_strategy": {
+      "default": "cartesian",
+      "enum": [
+        "cartesian",
+        "axis-star"
+      ],
+      "title": "Storage Prefix Strategy",
+      "type": "string"
+    },
+    "initial_energy_fraction": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Initial Energy Fraction"
+    }
+  },
+  "required": [
+    "run_id",
+    "planner"
+  ],
+  "title": "PackagedStudyRecipe",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.bootstrap.adapters.baseline_planner_contracts.PackagedStudyRecipe; do not edit."
+}

@@ -1,6 +1,7 @@
 """Project sealed study inputs into the shared numerical case contract."""
 
-from datetime import timedelta
+from collections.abc import Iterable
+from datetime import datetime, timedelta
 
 import numpy as np
 
@@ -13,12 +14,26 @@ from oilfield_energy.data import (
 )
 from oilfield_energy.modules.control.contracts import PlantInputs
 from oilfield_energy.modules.resources.contracts import ResourceIdentity
-from oilfield_energy.modules.studies.contracts import StudySpec
-from oilfield_energy.network_model import NetworkModelV2
+from oilfield_energy.modules.studies.contracts import (
+    ClusterInputBranch,
+    ClusterInputRegion,
+    ClusterRunInputs,
+    RegionalStudySpec,
+)
+from oilfield_energy.network_model import NetworkModelV2, validate_legacy_network_alignment
+
+
+def profile_clock_hours(start: datetime, first: int, stop: int) -> tuple[float, ...]:
+    stamps = (start + timedelta(minutes=i * 15) for i in range(first, stop))
+    return tuple(stamp.hour + stamp.minute / 60 for stamp in stamps)
+
+
+def default_purchase_prices(hours: Iterable[float]) -> tuple[float, ...]:
+    return tuple(280.0 if h < 7 else 1180.0 if 17 <= h < 22 else 720.0 for h in hours)
 
 
 def make_case(
-    spec: StudySpec,
+    spec: RegionalStudySpec,
     network: NetworkModelV2,
     profiles: PlantInputs,
     *,
@@ -105,18 +120,59 @@ def make_case(
         network_model_v2=network,
         network_operating_mode_id="normal",
     )
-    hours = np.array(
-        [
-            (profiles.start + timedelta(minutes=i * 15)).hour
-            + (profiles.start + timedelta(minutes=i * 15)).minute / 60
-            for i in range(start, stop)
-        ]
-    )
-    price = np.array([280.0 if h < 7 else 1180.0 if 17 <= h < 22 else 720.0 for h in hours])
+    hours = np.array(profile_clock_hours(profiles.start, start, stop))
+    price = np.array(default_purchase_prices(hours))
     return ProjectCase(
         hours,
         price,
         [mg],
         ModelAssumptions(dt_hours=0.25, pf_min=spec.pf_min, no_reverse_margin_mw=spec.pcc_min_mw),
         spec.pcc_max_mw,
+    )
+
+
+def capture_cluster_input_region(grid: MicrogridData) -> ClusterInputRegion:
+    network = validate_legacy_network_alignment(grid)
+    storage = grid.storage
+    return ClusterInputRegion(
+        name=grid.name,
+        buses=tuple(grid.buses),
+        branches=tuple(
+            ClusterInputBranch(
+                name=branch.name,
+                parent=branch.parent,
+                child=branch.child,
+                r_pu=branch.r_pu,
+                x_pu=branch.x_pu,
+                s_max_mva=branch.s_max_mva,
+                tap_ratio=branch.tap_ratio,
+            )
+            for branch in network.branches
+        ),
+        initial_energy_mwh=storage.e_initial_mwh,
+        minimum_energy_mwh=storage.e_min_mwh,
+        maximum_energy_mwh=storage.e_max_mwh,
+        storage_power_mw=storage.p_max_mw,
+        eta_charge=storage.eta_charge,
+        eta_discharge=storage.eta_discharge,
+        **{
+            key: {bus: tuple(map(float, series)) for bus, series in getattr(grid, key).items()}
+            for key in ("load_p_mw", "load_q_mvar", "wind_available_mw", "pv_available_mw")
+        },
+        initial_p_mw=grid.initial_resource_p_mw,
+        initial_q_mvar=grid.initial_resource_q_mvar,
+    )
+
+
+def capture_cluster_inputs(case: ProjectCase) -> ClusterRunInputs:
+    interval = case.assumptions.dt_hours * 60
+    return ClusterRunInputs(
+        start=case.profile_start,
+        dataset_sha256=case.dataset_sha256,
+        duration_minutes=len(case.time_hours) * interval,
+        interval_minutes=interval,
+        price_cny_per_mwh=tuple(map(float, case.price_cny_per_mwh)),
+        cluster_limit_mw=case.cluster_import_limit_mw,
+        planning_pf_min=case.assumptions.pf_min,
+        regions=tuple(capture_cluster_input_region(grid) for grid in case.microgrids),
     )

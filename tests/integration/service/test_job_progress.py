@@ -1,13 +1,23 @@
 """Progress survives persistence; computation completion cannot publish success."""
 
+import json
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 
 from oilfield_energy import job_worker
-from oilfield_energy.job_manager import JobStatus, progress_status, write_job_status
+from oilfield_energy.bootstrap.adapters.inventory_fleet import InventoryBaseline, prepare_inventory_baseline
+from oilfield_energy.bootstrap.adapters.single_fleet_input import FleetProfile
+from oilfield_energy.job_manager import JobStatus, SimulationJobManager, progress_status, write_job_status
+from oilfield_energy.live_journal import read_live
+from oilfield_energy.runtime.algorithm_trace import AlgorithmTraceBatch
 from oilfield_energy.service import ProgressUpdate, SimulationRequest, SimulationResult
 from oilfield_energy.workflows.cluster_execution.contracts import RollingProgress
+from oilfield_energy.workflows.research_case.api import RegionalOperation
+from oilfield_energy.workflows.research_case.contracts import LocalOperatingRules
+from oilfield_energy.workflows.research_case.contracts_inventory import NetworkInventory
+from tests.support.network_inventory import catalog
 
 
 def initial():
@@ -91,7 +101,7 @@ def test_worker_stays_in_saving_state_until_result_is_readable(
         SimulationRequest().model_dump_json(), encoding="utf-8"
     )
 
-    def compute(_request, callback, *, live_callback=None):
+    def compute(_request, callback, *, live_callback=None, trace=None):
         callback(
             ProgressUpdate(
                 stage="validating", label="executing", sequence=4, rolling=observation()
@@ -128,3 +138,51 @@ def test_worker_stays_in_saving_state_until_result_is_readable(
     assert terminal.state.value == ("failed" if save_fails else "succeeded")
     assert terminal.result_available is not save_fails
     assert terminal.rolling == observation()
+    trace = AlgorithmTraceBatch.model_validate(read_live(tmp_path, channel="algorithm"))
+    final_event = trace.events[-1]
+    assert final_event.kind == "finish"
+    assert final_event.node == "publish"
+    assert final_event.outcome == ("error" if save_fails else "returned")
+
+
+def test_local_operation_interruption_preserves_readable_result_and_history(tmp_path, monkeypatch):
+    region = NetworkInventory.model_validate(catalog()).regions[0]
+    region, study = prepare_inventory_baseline(
+        region, InventoryBaseline(datetime.fromisoformat("2026-10-01T13:00:00+08:00"), periods=1)
+    )
+    profile = FleetProfile(study.model_copy(update={"local_rules": LocalOperatingRules()}), region, "b" * 64)
+    original_minute = RegionalOperation.minute
+
+    def fail_at_minute_three(self, minute):
+        if minute == 3:
+            raise ArithmeticError("injected AC failure")
+        return original_minute(self, minute)
+
+    monkeypatch.setattr(RegionalOperation, "minute", fail_at_minute_three)
+    job = initial()
+    session = tmp_path / job.simulation_id
+    write_job_status(session, job)
+    (session / "request.json").write_text(json.dumps({
+        "research_version": 3, "case_id": "c" * 32, "revision": "b" * 64,
+        "request": {"region": "A", "steps": 1, "sample_step_seconds": 10},
+    }), encoding="utf-8")
+    job_worker.run_session(session, load_research_case=lambda _: profile)
+
+    saved = SimulationResult.model_validate_json((session / "result.json").read_bytes())
+    evidence = saved.local_operation
+    assert evidence.requested_minutes == 15
+    assert len(evidence.regions["A"]) == 3
+    assert evidence.failure == "A 第 3 分钟无法取得运行点：injected AC failure"
+    assert saved.executive_summary.headline == "现行运行未完成"
+    assert saved.executive_summary.assessment_status == "not_applicable"
+    assert saved.validation_items == []
+    manager = SimulationJobManager(tmp_path)
+    try:
+        status = manager.get(job.simulation_id)
+        assert status.result_available and status.local_operation_incomplete
+        assert "未完成" in status.stage_label
+        entry, = manager.run_history("single_microgrid")
+        assert entry.local_operation_incomplete
+        assert SimulationResult.model_validate_json(manager.read_result(job.simulation_id)) == saved
+    finally:
+        manager.close()

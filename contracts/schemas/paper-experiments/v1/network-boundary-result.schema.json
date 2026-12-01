@@ -1,0 +1,388 @@
+{
+  "$defs": {
+    "BoundaryMargins": {
+      "additionalProperties": false,
+      "properties": {
+        "second": {
+          "title": "Second",
+          "type": "integer"
+        },
+        "voltage_pu": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Voltage Pu"
+        },
+        "branch_mva": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Branch Mva"
+        },
+        "regional_pcc_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Regional Pcc Mw"
+        },
+        "regional_pf_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Regional Pf Mw"
+        },
+        "cluster_import_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cluster Import Mw"
+        },
+        "cluster_pf_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cluster Pf Mw"
+        },
+        "energy_mwh": {
+          "title": "Energy Mwh",
+          "type": "number"
+        },
+        "ac_unknown": {
+          "title": "Ac Unknown",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "second",
+        "voltage_pu",
+        "branch_mva",
+        "regional_pcc_mw",
+        "regional_pf_mw",
+        "cluster_import_mw",
+        "cluster_pf_mw",
+        "energy_mwh",
+        "ac_unknown"
+      ],
+      "title": "BoundaryMargins",
+      "type": "object"
+    },
+    "BoundaryScanCase": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "title": "Case Id",
+          "type": "integer"
+        },
+        "branch_rating_factor": {
+          "title": "Branch Rating Factor",
+          "type": "number"
+        },
+        "cluster_import_factor": {
+          "title": "Cluster Import Factor",
+          "type": "number"
+        },
+        "power_factor": {
+          "title": "Power Factor",
+          "type": "number"
+        },
+        "reactive_pattern": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Reactive Pattern",
+          "type": "array"
+        },
+        "command_index": {
+          "title": "Command Index",
+          "type": "integer"
+        },
+        "executed_commands": {
+          "items": {
+            "$ref": "#/$defs/TubeCommand"
+          },
+          "title": "Executed Commands",
+          "type": "array"
+        },
+        "full_check": {
+          "enum": [
+            "passed",
+            "unknown"
+          ],
+          "title": "Full Check",
+          "type": "string"
+        },
+        "endpoint_check": {
+          "enum": [
+            "passed",
+            "unknown"
+          ],
+          "title": "Endpoint Check",
+          "type": "string"
+        },
+        "full_reason": {
+          "title": "Full Reason",
+          "type": "string"
+        },
+        "endpoint_reason": {
+          "title": "Endpoint Reason",
+          "type": "string"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/BoundaryMargins"
+          },
+          "title": "Observations",
+          "type": "array"
+        },
+        "initial_network_violated": {
+          "title": "Initial Network Violated",
+          "type": "boolean"
+        },
+        "endpoints_network_violated": {
+          "title": "Endpoints Network Violated",
+          "type": "boolean"
+        },
+        "interior_network_violated": {
+          "title": "Interior Network Violated",
+          "type": "boolean"
+        },
+        "endpoint_accepted_interior_counterexample": {
+          "title": "Endpoint Accepted Interior Counterexample",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "case_id",
+        "branch_rating_factor",
+        "cluster_import_factor",
+        "power_factor",
+        "reactive_pattern",
+        "command_index",
+        "executed_commands",
+        "full_check",
+        "endpoint_check",
+        "full_reason",
+        "endpoint_reason",
+        "observations",
+        "initial_network_violated",
+        "endpoints_network_violated",
+        "interior_network_violated",
+        "endpoint_accepted_interior_counterexample"
+      ],
+      "title": "BoundaryScanCase",
+      "type": "object"
+    },
+    "NetworkBoundaryScan": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "network-boundary-scan-v1",
+          "default": "network-boundary-scan-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "branch_rating_factors": {
+          "default": [
+            0.8,
+            1.0,
+            1.2
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Branch Rating Factors",
+          "type": "array"
+        },
+        "cluster_import_factors": {
+          "default": [
+            0.8,
+            1.0,
+            1.2
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Cluster Import Factors",
+          "type": "array"
+        },
+        "power_factors": {
+          "default": [
+            0.9,
+            0.95,
+            0.99
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Power Factors",
+          "type": "array"
+        },
+        "reactive_patterns": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Reactive Patterns",
+          "type": "array"
+        },
+        "reactive_resource_kinds": {
+          "default": [
+            "wind",
+            "pv",
+            "storage",
+            "svg"
+          ],
+          "items": {
+            "enum": [
+              "wind",
+              "pv",
+              "storage",
+              "svg"
+            ],
+            "type": "string"
+          },
+          "title": "Reactive Resource Kinds",
+          "type": "array"
+        },
+        "commands": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/TubeCommand"
+            },
+            "type": "array"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "max_cases": {
+          "default": 4096,
+          "maximum": 65536,
+          "minimum": 1,
+          "title": "Max Cases",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reactive_patterns",
+        "commands"
+      ],
+      "title": "NetworkBoundaryScan",
+      "type": "object"
+    },
+    "TubeCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar"
+      ],
+      "title": "TubeCommand",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "network-boundary-result-v1",
+      "default": "network-boundary-result-v1",
+      "title": "Version",
+      "type": "string"
+    },
+    "input_sha256": {
+      "title": "Input Sha256",
+      "type": "string"
+    },
+    "frame_sha256": {
+      "title": "Frame Sha256",
+      "type": "string"
+    },
+    "scan": {
+      "$ref": "#/$defs/NetworkBoundaryScan"
+    },
+    "cases": {
+      "items": {
+        "$ref": "#/$defs/BoundaryScanCase"
+      },
+      "title": "Cases",
+      "type": "array"
+    },
+    "sampled_counterexamples": {
+      "title": "Sampled Counterexamples",
+      "type": "integer"
+    },
+    "unknown_ac_cases": {
+      "title": "Unknown Ac Cases",
+      "type": "integer"
+    },
+    "sample_seconds": {
+      "const": 1,
+      "default": 1,
+      "title": "Sample Seconds",
+      "type": "integer"
+    },
+    "safety_certified": {
+      "const": false,
+      "default": false,
+      "title": "Safety Certified",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "input_sha256",
+    "frame_sha256",
+    "scan",
+    "cases",
+    "sampled_counterexamples",
+    "unknown_ac_cases"
+  ],
+  "title": "NetworkBoundaryResult",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.baseline_study.contracts_boundary.NetworkBoundaryResult; do not edit."
+}

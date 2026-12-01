@@ -1,26 +1,39 @@
-"""The same reserve product participates in joint continuation admission."""
+"""Response/support adequacy used at recovery deadlines and along continuations.
+
+This certificate does not include a post-call return. Event admission composes
+it with the whole-call enclosure and a common return in safety_activation.
+"""
 
 # pyright: strict
 from fractions import Fraction as F
 from hashlib import sha256
+
 from oilfield_energy.kernel.enclosures import lower, upper
-from oilfield_energy.modules.control.contracts import TubeBox
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
-from .contracts_safety import ClusterSafetyDomain, ClusterForecast
+from oilfield_energy.modules.resources.contracts import (
+    DeviceBox,
+    TubeBox,
+    TubeDeviceModel,
+)
+
 from .contracts_reserve import (
-    ReserveServiceInput,
     ReserveClusterCertificate,
     ReserveServiceCertificate,
+    ReserveServiceInput,
 )
-from .reserve_delivery import certify_reserve_service, certify_cluster_reserve
+from .contracts_safety import ClusterForecast, ClusterSafetyDomain
+from .reserve_delivery import certify_cluster_reserve, certify_reserve_service
 from .safety_network import forecast_at, nodal_demands
 
 
 def energy_band(domain: ClusterSafetyDomain, index: int) -> PowerInterval:
     r = domain.regions[index]
+    model = r.devices
+    if not isinstance(model, TubeDeviceModel):
+        raise ValueError("reserve energy band requires its declared single PCS product")
     if domain.reserve_policy is None or domain.delivery_policy is None:
         return PowerInterval(
-            low=r.devices.energy_mwh.low, high=r.devices.energy_mwh.high
+            low=model.energy_mwh.low, high=model.energy_mwh.high
         )
     # Four rated support energies form a conservative terminal operating band;
     # actual service and its return still need independent certificates.
@@ -34,13 +47,13 @@ def energy_band(domain: ClusterSafetyDomain, index: int) -> PowerInterval:
         )
     )
     return PowerInterval(
-        low=upper(F(r.devices.energy_mwh.low) + amount / F(r.devices.eta_discharge)),
-        high=lower(F(r.devices.energy_mwh.high) - amount * F(r.devices.eta_charge)),
+        low=upper(F(model.energy_mwh.low) + amount / F(model.eta_discharge)),
+        high=lower(F(model.energy_mwh.high) - amount * F(model.eta_charge)),
     )
 
 
 def certify_state_reserve(
-    domain: ClusterSafetyDomain, boxes: tuple[TubeBox, ...], minute: int
+    domain: ClusterSafetyDomain, boxes: tuple[DeviceBox, ...], minute: int
 ) -> ReserveClusterCertificate | None:
     if domain.reserve_policy is None or domain.delivery_policy is None:
         return None
@@ -49,6 +62,9 @@ def certify_state_reserve(
         domain.reserve_policy.support_minutes + domain.delivery_policy.response_minutes
     )
     for r, box in zip(domain.regions, boxes, strict=True):
+        model = r.devices
+        if not isinstance(model, TubeDeviceModel) or not isinstance(box, TubeBox):
+            raise ValueError("reserve service state does not match its declared PCS product")
         future = tuple(forecast_at(r, minute + j) for j in range(duration + 1))
         f = ClusterForecast(
             load_p_mw=tuple(
@@ -95,13 +111,13 @@ def certify_state_reserve(
                 initial_power_mw=initial,
                 initial_energy_mwh=(box.energy_mwh.low + box.energy_mwh.high) / 2,
                 initial_energy_bounds_mwh=box.energy_mwh,
-                minimum_energy_mwh=r.devices.energy_mwh.low,
-                maximum_energy_mwh=r.devices.energy_mwh.high,
+                minimum_energy_mwh=model.energy_mwh.low,
+                maximum_energy_mwh=model.energy_mwh.high,
                 maximum_power_mw=max(abs(storage.p.low), abs(storage.p.high)),
                 storage_s_mva=storage.s_mva,
                 storage_q_mvar=box.q_mvar[i],
-                eta_charge=r.devices.eta_charge,
-                eta_discharge=r.devices.eta_discharge,
+                eta_charge=model.eta_charge,
+                eta_discharge=model.eta_discharge,
                 response_alpha=storage.alpha_p,
                 ramp_mw_per_minute=storage.ramp_p_mw,
                 required_mw=r.required_reserve_mw,

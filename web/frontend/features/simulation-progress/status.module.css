@@ -1,0 +1,57 @@
+.status {
+  display: inline-grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  color: var(--science-muted);
+  font-size: var(--ui-text-caption);
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: end;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  white-space: nowrap;
+}
+
+.label::before {
+  content: '';
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.completed,
+.details {
+  color: var(--science-muted);
+}
+
+.details {
+  font-size: var(--ui-text-caption);
+  font-weight: 400;
+}
+
+.period {
+  white-space: nowrap;
+}
+
+.status[data-tone='active'] {
+  color: var(--science-accent);
+}
+
+.status[data-tone='success'] {
+  color: var(--science-success);
+}
+
+.status[data-tone='warning'] {
+  color: var(--science-warning);
+}
+
+.status[data-tone='error'] {
+  color: var(--science-danger);
+}

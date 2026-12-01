@@ -40,8 +40,7 @@ def test_reversal_energy_integral_covers_interior_extremum():
     at_half = 2.0 - 1 / (240 * model.eta_discharge)
     assert at_half < min(state.energy_mwh, result.energy_mwh)
     assert proof.path.energy_mwh.contains(at_half)
-    with pytest.raises(ValueError, match="ZOH"):
-        certify_device_transition(model, point_box(state), command)
+    assert certify_device_transition(model, point_box(state), command) == proof
 
 
 def test_storage_lag_and_linear_energy_are_both_applied():

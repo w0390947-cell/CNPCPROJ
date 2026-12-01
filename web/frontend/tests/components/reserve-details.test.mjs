@@ -1,41 +1,14 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { createRequire } from 'node:module';
-import vm from 'node:vm';
 import { test } from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import ts from 'typescript';
-import { executionDisplayText } from '../../shared/lib/execution-display-text.ts';
+import { loadComponent } from './load-component.mjs';
 
-const require = createRequire(import.meta.url);
-const source = fs.readFileSync(
-  new URL(
-    '../../features/cluster-coordination/reserve-details.tsx',
-    import.meta.url,
-  ),
-  'utf8',
-);
-const compiled = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-}).outputText;
-const loadedModule = { exports: {} };
-vm.runInNewContext(compiled, {
-  exports: loadedModule.exports,
-  require: (name) =>
-    name.endsWith('.css')
-      ? { default: {}, __esModule: true }
-      : name === './presentation'
-        ? { planTimeLabel: (hours) => `${hours * 60} min` }
-        : name === '../../shared/lib/execution-display-text'
-          ? { executionDisplayText }
-          : require(name),
-});
-const { ReserveDetails } = loadedModule.exports;
+const { ReserveDetails } = await loadComponent('/features/cluster-coordination/reserve-details.tsx');
 const render = (execution) =>
   renderToStaticMarkup(React.createElement(ReserveDetails, { execution }));
 
-test('historical and disabled storage results do not acquire reserve evidence', () => {
+await test('historical and disabled storage results do not acquire reserve evidence', () => {
   assert.equal(render({ policy: {}, storage_enabled: true }), '');
   assert.equal(
     render({ policy: { storage_reserve: {} }, storage_enabled: false }),
@@ -43,7 +16,7 @@ test('historical and disabled storage results do not acquire reserve evidence', 
   );
 });
 
-test('full service evidence and immutable deadline are separate from emergency observations', () => {
+await test('full service evidence and immutable deadline are separate from emergency observations', () => {
   const html = render({storage_enabled: true, policy: {
     storage_reserve: {support_minutes: 15, recovery_minutes: 15, trigger_fraction: 0.5, replan_cooldown_minutes: 5},
     reserve_delivery: {response_minutes: 1},
@@ -55,7 +28,7 @@ test('full service evidence and immutable deadline are separate from emergency o
   assert.match(html, /未获证明 1 条/);
 });
 
-test('minute coverage counts timestamps and rejected targets retain original values and reason', () => {
+await test('minute coverage counts timestamps and rejected targets retain original values and reason', () => {
   const html = render({
     storage_enabled: true,
     policy: {

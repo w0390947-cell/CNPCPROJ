@@ -4,7 +4,9 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from hashlib import sha256
 
-from oilfield_energy.modules.control.api import point_box
+from oilfield_energy.modules.resources.api import (
+    point_box,
+)
 from oilfield_energy.workflows.single_execution.api import (
     certify_unified_plan,
     certify_unified_terminal,

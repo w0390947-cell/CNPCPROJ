@@ -1,1 +1,1 @@
-export { ComputationQualityDetails } from './ui';
+export { ComputationQualityDetails, OptimizationQualityTable } from './ui';

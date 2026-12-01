@@ -4,7 +4,10 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, Field, StrictBool, model_validator
 
-from oilfield_energy.modules.control.contracts import TubeBox, TubeCommand
+from oilfield_energy.modules.resources.contracts import (
+    TubeBox,
+    TubeCommand,
+)
 
 from .contracts_values import Name, Nonnegative, Positive, Value
 

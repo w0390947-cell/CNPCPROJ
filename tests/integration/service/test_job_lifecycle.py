@@ -18,10 +18,12 @@ import pytest
 import uvicorn
 from websockets.sync.client import connect
 
-from oilfield_energy.bootstrap.demo import DemoConfig, generate_bundle
 from oilfield_energy.job_manager import SimulationJobManager
-from oilfield_energy.service import SimulationRequest, SimulationResult, run_simulation
+from oilfield_energy.service import SimulationRequest, SimulationResult
+from oilfield_energy.runtime.worker_process import WorkerLauncher, launch_worker
 from oilfield_energy.web_api import create_app
+from tests.support.http_client import running_client
+from tests.support.session_launcher import HISTORICAL_RESULT, fixture_launcher
 
 
 def read(path: Path) -> dict:
@@ -41,8 +43,12 @@ def await_file(path: Path, expected: str = "succeeded", timeout: float = 60) -> 
 
 
 @contextmanager
-def server(root: Path, demo: DemoConfig | None = None):
-    app = create_app(root, demo)
+def server(
+    root: Path,
+    *,
+    worker_launcher: WorkerLauncher = launch_worker,
+):
+    app = create_app(root, worker_launcher=worker_launcher)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         app.state.audit_port = sock.getsockname()[1]
@@ -71,32 +77,43 @@ def server(root: Path, demo: DemoConfig | None = None):
             assert not thread.is_alive()
 
 
-def test_unified_web_service_exposes_demo_devices_and_existing_api(tmp_path):
-    generate_bundle(tmp_path / "bundle")
-    demo = DemoConfig(
-        tmp_path / "bundle/bundle.json",
-        tmp_path / "demo-runs",
-        interval=60,
-    )
-    with server(tmp_path / "jobs", demo) as (http, _app):
-        assert http("/api/health")["service"] == "oilfield-energy-simulation"
-        assert http("/api/demo/catalog")["dataset_id"] == "oilfield-unified-synthetic"
-        frame = http("/api/demo/telemetry")
-        assert frame["synthetic"] is True
-        assert len(frame["devices"]) == 14
-    assert list((tmp_path / "demo-runs").glob("*/telemetry-and-receipts.jsonl"))
+def test_web_retires_device_demo_without_touching_existing_archive(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    legacy = tmp_path / "artifacts/system-demo-live/archived-epoch/telemetry-and-receipts.jsonl"
+    legacy.parent.mkdir(parents=True)
+    original = b'{"sequence":1}\n'
+    legacy.write_bytes(original)
+    with running_client(create_app(tmp_path / "jobs")) as client:
+        assert client.get("/api/health").json()["service"] == "oilfield-energy-simulation"
+        assert client.get("/api/simulations/history?scenario=single_microgrid").json() == []
+        assert client.get("/api/research/cases?cluster=false").status_code == 200
+        for endpoint in ("catalog", "telemetry", "availability"):
+            assert client.get(f"/api/demo/{endpoint}").status_code == 404
+        assert client.post("/api/demo/commands", {}).status_code == 404
+        assert not any(path.startswith("/api/demo/") for path in client.get("/openapi.json").json()["paths"])
+        logs = list(legacy.parent.parent.glob("*/telemetry-and-receipts.jsonl"))
+        assert logs == [legacy]
+        assert legacy.read_bytes() == original
 
 
 def test_http_queue_completes_without_status_requests_or_subscribers(tmp_path):
-    with server(tmp_path / "jobs") as (http, _app):
-        a = http("/api/simulations", {"steps": 8})
-        b = http("/api/simulations", {"steps": 8})
+    gate = tmp_path / "release"
+    with server(tmp_path / "jobs", worker_launcher=fixture_launcher(gate)) as (
+        http,
+        _app,
+    ):
+        a = http("/api/simulations", {"steps": 2})
+        b = http("/api/simulations", {"steps": 2})
         assert b["state"] == "queued"
+        gate.touch()
         # Disk-only observation: no HTTP manager call can advance this queue.
         await_file(tmp_path / "jobs" / b["simulation_id"] / "status.json")
-        assert read(tmp_path / "jobs" / a["simulation_id"] / "status.json")["state"] == "succeeded"
+        assert (
+            read(tmp_path / "jobs" / a["simulation_id"] / "status.json")["state"]
+            == "succeeded"
+        )
         result = http(f"/api/simulations/{b['simulation_id']}/result")
-        assert result["metadata"]["steps"] == 8
+        assert result["metadata"]["steps"] == 2
 
 
 def test_service_shutdown_cancels_active_and_pending_work_and_releases_root(tmp_path):
@@ -108,16 +125,19 @@ def test_service_shutdown_cancels_active_and_pending_work_and_releases_root(tmp_
         assert b["state"] == "queued"
     assert process.poll() is not None
     for item in (a, b):
-        assert read(root / item["simulation_id"] / "status.json")["state"] == "cancelled"
+        assert (
+            read(root / item["simulation_id"] / "status.json")["state"] == "cancelled"
+        )
     replacement = SimulationJobManager(root)
     replacement.close()
 
 
 def test_websocket_disconnect_does_not_stop_the_queue(tmp_path):
     root = tmp_path / "jobs"
-    with server(root) as (http, app):
-        a = http("/api/simulations", {"steps": 8})
-        b = http("/api/simulations", {"steps": 8})
+    gate = tmp_path / "release"
+    with server(root, worker_launcher=fixture_launcher(gate)) as (http, app):
+        a = http("/api/simulations", {"steps": 2})
+        b = http("/api/simulations", {"steps": 2})
         with connect(
             f"ws://127.0.0.1:{app.state.audit_port}/api/simulations/{a['simulation_id']}/stream"
         ) as ws:
@@ -125,6 +145,7 @@ def test_websocket_disconnect_does_not_stop_the_queue(tmp_path):
             assert status["simulation_id"] == a["simulation_id"]
             if status["state"] == "running":
                 assert not status["result_available"]
+        gate.touch()
         await_file(root / b["simulation_id"] / "status.json")
 
 
@@ -143,16 +164,20 @@ def test_second_coordinator_cannot_recover_a_live_owners_root(tmp_path):
 
 
 def test_spawn_failure_does_not_poison_next_job(tmp_path):
-    manager = SimulationJobManager(tmp_path / "jobs")
+    gate = tmp_path / "release"
+    gate.touch()
+    manager = SimulationJobManager(
+        tmp_path / "jobs", worker_launcher=fixture_launcher(gate)
+    )
     try:
         with patch(
             "oilfield_energy.job_manager.subprocess.Popen",
             side_effect=OSError("injected"),
         ):
-            failed = manager.create(SimulationRequest(steps=8))
+            failed = manager.create(SimulationRequest(steps=2))
         assert failed.state.value == "failed"
         assert failed.error_code == "WORKER_START_FAILED"
-        successful = manager.create(SimulationRequest(steps=8))
+        successful = manager.create(SimulationRequest(steps=2))
         deadline = time.monotonic() + 60
         while successful.state.value in {"running", "queued"}:
             assert time.monotonic() < deadline
@@ -164,11 +189,17 @@ def test_spawn_failure_does_not_poison_next_job(tmp_path):
 
 
 def test_worker_import_failure_is_actionable_and_releases_queue(tmp_path):
-    manager = SimulationJobManager(tmp_path / "jobs", worker_module="nonexistent_audit_worker")
+    gate = tmp_path / "release"
+    manager = SimulationJobManager(
+        tmp_path / "jobs",
+        worker_module="nonexistent_audit_worker",
+        worker_launcher=fixture_launcher(gate),
+    )
     try:
-        failed = manager.create(SimulationRequest(steps=8))
+        failed = manager.create(SimulationRequest(steps=2))
         manager._worker_module = "oilfield_energy.job_worker"
-        following = manager.create(SimulationRequest(steps=8))
+        following = manager.create(SimulationRequest(steps=2))
+        gate.touch()
         deadline = time.monotonic() + 60
         while following.state.value in {"queued", "running"}:
             assert time.monotonic() < deadline
@@ -189,7 +220,7 @@ def test_completed_legacy_directory_remains_readable_without_rewriting(tmp_path)
     session = root / job_id
     session.mkdir(parents=True)
     # Existing directory contract: no execution manifest or attempts subdirectory.
-    raw = run_simulation(SimulationRequest(steps=4)).model_dump_json().encode()
+    raw = HISTORICAL_RESULT.read_bytes()
     (session / "result.json").write_bytes(raw)
     (session / "status.json").write_text(
         json.dumps(
@@ -198,20 +229,21 @@ def test_completed_legacy_directory_remains_readable_without_rewriting(tmp_path)
                 "name": "Synthetic historical layout",
                 "state": "succeeded",
                 "result_available": True,
-                "created_at": "2026-09-01T00:00:00+00:00",
-                "updated_at": "2026-09-01T00:01:00+00:00",
+                "created_at": "2026-10-07T09:30:00+00:00",
+                "updated_at": "2026-10-07T09:34:00+00:00",
             }
         ),
         encoding="utf-8",
     )
     manager = SimulationJobManager(
-        root, clock=lambda: datetime(2026, 9, 1, 12, tzinfo=timezone.utc)
+        root, clock=lambda: datetime(2026, 10, 7, 12, tzinfo=timezone.utc)
     )
     try:
         restored = manager.read_result(job_id)
         assert restored == raw
-        assert SimulationResult.model_validate_json(restored).metadata.steps == 4
+        assert SimulationResult.model_validate_json(restored).metadata.steps == 2
         assert not (session / "attempts").exists()
+        assert not (session / "execution_policy.json").exists()
     finally:
         manager.close()
 
@@ -239,7 +271,9 @@ def test_normal_cancellation_and_late_private_result_cannot_publish(tmp_path):
         manager.close()
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Windows process-handle recovery experiment")
+@pytest.mark.skipif(
+    os.name != "nt", reason="Windows process-handle recovery experiment"
+)
 @pytest.mark.parametrize("solving", [False, True])
 def test_owner_crash_stops_real_worker_and_fences_its_attempt(tmp_path, solving):
     helper = Path(__file__).resolve().parents[2] / "support/job_process_owner.py"
@@ -261,7 +295,9 @@ def test_owner_crash_stops_real_worker_and_fences_its_attempt(tmp_path, solving)
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
     try:
-        deadline = time.monotonic() + 30
+        # A cold, full-day worker certifies its startup before entering SCIP.
+        # The orphan shutdown deadline starts after the injected owner crash.
+        deadline = time.monotonic() + (120 if solving else 30)
         while not (tmp_path / "ready.json").exists():
             assert owner.poll() is None and time.monotonic() < deadline
             time.sleep(0.01)
@@ -274,7 +310,9 @@ def test_owner_crash_stops_real_worker_and_fences_its_attempt(tmp_path, solving)
         try:
             job_id = ready["simulation_id"]
             assert manager.get(job_id).state.value == "interrupted"
-            assert kernel.WaitForSingleObject(handle, 10000) == 0, "orphan worker did not stop"
+            assert kernel.WaitForSingleObject(handle, 10000) == 0, (
+                "orphan worker did not stop"
+            )
             attempt = Path(ready["attempt"])
             late = read(attempt / "status.json")
             late.update(state="succeeded", result_available=True)

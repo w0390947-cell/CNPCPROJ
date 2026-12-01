@@ -1,0 +1,469 @@
+{
+  "TubeResource": {
+    "$defs": {
+      "Interval": {
+        "additionalProperties": false,
+        "properties": {
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          }
+        },
+        "required": [
+          "low",
+          "high"
+        ],
+        "title": "Interval",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "resource_id": {
+        "minLength": 1,
+        "title": "Resource Id",
+        "type": "string"
+      },
+      "bus": {
+        "minLength": 1,
+        "title": "Bus",
+        "type": "string"
+      },
+      "kind": {
+        "enum": [
+          "wind",
+          "pv",
+          "storage",
+          "svg"
+        ],
+        "title": "Kind",
+        "type": "string"
+      },
+      "p": {
+        "$ref": "#/$defs/Interval"
+      },
+      "q": {
+        "$ref": "#/$defs/Interval"
+      },
+      "s_mva": {
+        "exclusiveMinimum": 0,
+        "title": "S Mva",
+        "type": "number"
+      },
+      "q_over_p": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Q Over P"
+      },
+      "alpha_p": {
+        "exclusiveMinimum": 0,
+        "maximum": 1,
+        "title": "Alpha P",
+        "type": "number"
+      },
+      "ramp_p_mw": {
+        "minimum": 0,
+        "title": "Ramp P Mw",
+        "type": "number"
+      }
+    },
+    "required": [
+      "resource_id",
+      "bus",
+      "kind",
+      "p",
+      "q",
+      "s_mva",
+      "alpha_p",
+      "ramp_p_mw"
+    ],
+    "title": "TubeResource",
+    "type": "object"
+  },
+  "TubeDeviceModel": {
+    "$defs": {
+      "Interval": {
+        "additionalProperties": false,
+        "properties": {
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          }
+        },
+        "required": [
+          "low",
+          "high"
+        ],
+        "title": "Interval",
+        "type": "object"
+      },
+      "TubeResource": {
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "minLength": 1,
+            "title": "Resource Id",
+            "type": "string"
+          },
+          "bus": {
+            "minLength": 1,
+            "title": "Bus",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "wind",
+              "pv",
+              "storage",
+              "svg"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "p": {
+            "$ref": "#/$defs/Interval"
+          },
+          "q": {
+            "$ref": "#/$defs/Interval"
+          },
+          "s_mva": {
+            "exclusiveMinimum": 0,
+            "title": "S Mva",
+            "type": "number"
+          },
+          "q_over_p": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Q Over P"
+          },
+          "alpha_p": {
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "title": "Alpha P",
+            "type": "number"
+          },
+          "ramp_p_mw": {
+            "minimum": 0,
+            "title": "Ramp P Mw",
+            "type": "number"
+          }
+        },
+        "required": [
+          "resource_id",
+          "bus",
+          "kind",
+          "p",
+          "q",
+          "s_mva",
+          "alpha_p",
+          "ramp_p_mw"
+        ],
+        "title": "TubeResource",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "version": {
+        "default": "cluster-device-v1",
+        "enum": [
+          "unified-device-v1",
+          "cluster-device-v1"
+        ],
+        "title": "Version",
+        "type": "string"
+      },
+      "resources": {
+        "items": {
+          "$ref": "#/$defs/TubeResource"
+        },
+        "title": "Resources",
+        "type": "array"
+      },
+      "alpha_q": {
+        "exclusiveMinimum": 0,
+        "maximum": 1,
+        "title": "Alpha Q",
+        "type": "number"
+      },
+      "aggregate_q_ramp_mvar": {
+        "minimum": 0,
+        "title": "Aggregate Q Ramp Mvar",
+        "type": "number"
+      },
+      "step_minutes": {
+        "exclusiveMinimum": 0,
+        "title": "Step Minutes",
+        "type": "number"
+      },
+      "energy_mwh": {
+        "$ref": "#/$defs/Interval"
+      },
+      "eta_charge": {
+        "exclusiveMinimum": 0,
+        "maximum": 1,
+        "title": "Eta Charge",
+        "type": "number"
+      },
+      "eta_discharge": {
+        "exclusiveMinimum": 0,
+        "maximum": 1,
+        "title": "Eta Discharge",
+        "type": "number"
+      },
+      "context_id": {
+        "minLength": 1,
+        "title": "Context Id",
+        "type": "string"
+      },
+      "settling_resolution": {
+        "default": 0.0001,
+        "exclusiveMinimum": 0,
+        "maximum": 0.001,
+        "title": "Settling Resolution",
+        "type": "number"
+      }
+    },
+    "required": [
+      "resources",
+      "alpha_q",
+      "aggregate_q_ramp_mvar",
+      "step_minutes",
+      "energy_mwh",
+      "eta_charge",
+      "eta_discharge",
+      "context_id"
+    ],
+    "title": "TubeDeviceModel",
+    "type": "object"
+  },
+  "TubeState": {
+    "additionalProperties": false,
+    "properties": {
+      "p_mw": {
+        "items": {
+          "type": "number"
+        },
+        "title": "P Mw",
+        "type": "array"
+      },
+      "q_mvar": {
+        "items": {
+          "type": "number"
+        },
+        "title": "Q Mvar",
+        "type": "array"
+      },
+      "energy_mwh": {
+        "title": "Energy Mwh",
+        "type": "number"
+      }
+    },
+    "required": [
+      "p_mw",
+      "q_mvar",
+      "energy_mwh"
+    ],
+    "title": "TubeState",
+    "type": "object"
+  },
+  "TubeBox": {
+    "$defs": {
+      "Interval": {
+        "additionalProperties": false,
+        "properties": {
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          }
+        },
+        "required": [
+          "low",
+          "high"
+        ],
+        "title": "Interval",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "p_mw": {
+        "items": {
+          "$ref": "#/$defs/Interval"
+        },
+        "title": "P Mw",
+        "type": "array"
+      },
+      "q_mvar": {
+        "items": {
+          "$ref": "#/$defs/Interval"
+        },
+        "title": "Q Mvar",
+        "type": "array"
+      },
+      "energy_mwh": {
+        "$ref": "#/$defs/Interval"
+      }
+    },
+    "required": [
+      "p_mw",
+      "q_mvar",
+      "energy_mwh"
+    ],
+    "title": "TubeBox",
+    "type": "object"
+  },
+  "TubeCommand": {
+    "additionalProperties": false,
+    "properties": {
+      "p_mw": {
+        "items": {
+          "type": "number"
+        },
+        "title": "P Mw",
+        "type": "array"
+      },
+      "q_mvar": {
+        "items": {
+          "type": "number"
+        },
+        "title": "Q Mvar",
+        "type": "array"
+      }
+    },
+    "required": [
+      "p_mw",
+      "q_mvar"
+    ],
+    "title": "TubeCommand",
+    "type": "object"
+  },
+  "TubeTransition": {
+    "$defs": {
+      "Interval": {
+        "additionalProperties": false,
+        "properties": {
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          }
+        },
+        "required": [
+          "low",
+          "high"
+        ],
+        "title": "Interval",
+        "type": "object"
+      },
+      "TubeBox": {
+        "additionalProperties": false,
+        "properties": {
+          "p_mw": {
+            "items": {
+              "$ref": "#/$defs/Interval"
+            },
+            "title": "P Mw",
+            "type": "array"
+          },
+          "q_mvar": {
+            "items": {
+              "$ref": "#/$defs/Interval"
+            },
+            "title": "Q Mvar",
+            "type": "array"
+          },
+          "energy_mwh": {
+            "$ref": "#/$defs/Interval"
+          }
+        },
+        "required": [
+          "p_mw",
+          "q_mvar",
+          "energy_mwh"
+        ],
+        "title": "TubeBox",
+        "type": "object"
+      },
+      "TubeCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "p_mw": {
+            "items": {
+              "type": "number"
+            },
+            "title": "P Mw",
+            "type": "array"
+          },
+          "q_mvar": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Q Mvar",
+            "type": "array"
+          }
+        },
+        "required": [
+          "p_mw",
+          "q_mvar"
+        ],
+        "title": "TubeCommand",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "initial": {
+        "$ref": "#/$defs/TubeBox"
+      },
+      "command": {
+        "$ref": "#/$defs/TubeCommand"
+      },
+      "endpoint": {
+        "$ref": "#/$defs/TubeBox"
+      },
+      "path": {
+        "$ref": "#/$defs/TubeBox"
+      }
+    },
+    "required": [
+      "initial",
+      "command",
+      "endpoint",
+      "path"
+    ],
+    "title": "TubeTransition",
+    "type": "object"
+  }
+}

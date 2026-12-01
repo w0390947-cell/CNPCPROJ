@@ -54,6 +54,9 @@ def main() -> None:
         "context_id": evidence.domain.context_id,
         "replayed_minutes": minutes,
         "reserve_events": len(evidence.reserve_events),
+        "task_history_present": evidence.task_history is not None,
+        "task_history_entries_verified": len(evidence.task_history)
+        if evidence.task_history is not None else None,
         "installed_path": str(installed),
         "source_files_verified": sources,
         "wheel_sha256": hashlib.sha256(args.wheel.read_bytes()).hexdigest()

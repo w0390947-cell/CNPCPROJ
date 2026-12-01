@@ -4,7 +4,10 @@ from typing import Literal
 
 from pydantic import AwareDatetime, Field, model_validator
 
-from oilfield_energy.modules.control.contracts import TubeBox, TubeState
+from oilfield_energy.modules.resources.contracts import (
+    TubeBox,
+    TubeState,
+)
 from oilfield_energy.workflows.single_execution.contracts import (
     UnifiedDomain,
     UnifiedPlanCertificate,

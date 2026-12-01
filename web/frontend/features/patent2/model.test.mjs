@@ -6,7 +6,7 @@ import {
   keyMinutes,
   recoveryTasks,
   reserveNodes,
-} from './model.ts';
+} from '../cluster-coordination/run-model.ts';
 
 test('completion nodes use actual after-state; missing nodes are not interpolated', () => {
   const e = {

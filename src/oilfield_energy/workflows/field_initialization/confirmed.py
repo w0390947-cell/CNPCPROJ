@@ -1,7 +1,12 @@
 """Read the separately committed field boundary without rewriting initialization."""
 
-from oilfield_energy.modules.control.api import point_box
-from oilfield_energy.modules.control.contracts import TubeBox, TubeState
+from oilfield_energy.modules.resources.api import (
+    point_box,
+)
+from oilfield_energy.modules.resources.contracts import (
+    TubeBox,
+    TubeState,
+)
 
 from .contracts import InitializationEvidence, InitializeRequest
 from .contracts_values import Snapshot, SnapshotData

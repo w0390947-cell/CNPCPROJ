@@ -1,12 +1,19 @@
 'use client';
-import { ChevronRight, Network, Zap, type LucideIcon } from 'lucide-react';
+import {
+  ChevronRight,
+  Factory,
+  NotebookPen,
+  Settings,
+  Share2,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
+import { simulationPages } from '../lib/simulation-pages';
 export type PlatformPageId =
-  | 'patent2'
-  | 'demo_lab'
-  | 'overview'
-  | 'single_microgrid'
-  | 'cluster_coordination'
-  | 'communication_fault';
+  | 'research'
+  | 'settings'
+  | keyof typeof simulationPages;
 export type PlatformNavigationItem = {
   href: string;
   icon: LucideIcon;
@@ -16,16 +23,26 @@ export type PlatformNavigationItem = {
 const navigationItems: readonly PlatformNavigationItem[] = [
   {
     id: 'single_microgrid',
-    label: '新能源最优协同控制算法仿真',
-    href: '/single-microgrid',
-    icon: Zap,
+    ...simulationPages.single_microgrid,
+    icon: Factory,
   },
-  { id: 'patent2', label: '多层级微电网集群控制算法仿真', href: '/patent2', icon: Network },
+  {
+    id: 'cluster_coordination',
+    ...simulationPages.cluster_coordination,
+    icon: Share2,
+  },
+  {
+    id: 'research',
+    label: '编辑研发算例',
+    href: '/research',
+    icon: NotebookPen,
+  },
+  { id: 'settings', label: '设置', href: '/settings', icon: Settings },
 ];
 type PlatformHeaderProps = {
-  status: 'checking' | 'offline' | 'online';
+  status?: 'checking' | 'offline' | 'online';
   statusLabel?: string;
-  timeLabel?: string;
+  statusContent?: ReactNode;
 };
 const serviceStatusLabels = {
   checking: '正在连接仿真服务',
@@ -35,7 +52,7 @@ const serviceStatusLabels = {
 export function PlatformHeader({
   status,
   statusLabel,
-  timeLabel,
+  statusContent,
 }: PlatformHeaderProps) {
   return (
     <header className="topbar">
@@ -46,18 +63,26 @@ export function PlatformHeader({
       <div className="title-block">
         <h1>多层级微电网集群控制系统仿真平台</h1>
       </div>
-      <div className="topbar-status">
-        <span className={`system-ready ${status}`}>
-          <i />
-          {statusLabel ?? serviceStatusLabels[status]}
-        </span>
-        {timeLabel && <time>{timeLabel}</time>}
+      <div
+        className={
+          statusContent == null
+            ? 'topbar-status'
+            : 'topbar-status has-status-content'
+        }
+      >
+        {statusContent ??
+          (status && (
+            <span className={`system-ready ${status}`}>
+              <i />
+              {statusLabel ?? serviceStatusLabels[status]}
+            </span>
+          ))}
       </div>
     </header>
   );
 }
 type PlatformNavigationProps = {
-  activeItem: PlatformPageId;
+  activeItem?: PlatformPageId;
   isItemDisabled?: (item: PlatformNavigationItem) => boolean;
   onNavigate: (item: PlatformNavigationItem) => void;
 };
@@ -69,26 +94,27 @@ export function PlatformNavigation({
   return (
     <aside className="sidebar">
       <nav aria-label="主导航">
-        {navigationItems.map((item) => {
-          const Icon = item.icon;
-          const active = activeItem === item.id;
-          return (
-            <button
-              aria-current={active ? 'page' : undefined}
-              aria-label={item.label}
-              className={active ? 'active' : undefined}
-              disabled={isItemDisabled?.(item)}
-              key={item.id}
-              onClick={() => onNavigate(item)}
-              title={item.label}
-              type="button"
-            >
-              <Icon aria-hidden="true" size={20} />
-              <span>{item.label}</span>
-              {active && <ChevronRight aria-hidden="true" size={15} />}
-            </button>
-          );
-        })}
+        {navigationItems
+          .map((item) => {
+            const Icon = item.icon;
+            const active = activeItem === item.id;
+            return (
+              <button
+                aria-current={active ? 'page' : undefined}
+                aria-label={item.label}
+                className={active ? 'active' : undefined}
+                disabled={isItemDisabled?.(item)}
+                key={item.id}
+                onClick={() => onNavigate(item)}
+                title={item.label}
+                type="button"
+              >
+                <Icon aria-hidden="true" size={20} />
+                <span>{item.label}</span>
+                {active && <ChevronRight aria-hidden="true" size={15} />}
+              </button>
+            );
+          })}
       </nav>
     </aside>
   );

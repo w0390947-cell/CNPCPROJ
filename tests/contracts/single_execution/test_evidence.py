@@ -1,7 +1,10 @@
 """Generated schema and safety provenance of the new single result."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
+
+import numpy as np
 
 import pytest
 
@@ -15,9 +18,32 @@ from oilfield_energy.workflows.single_execution.contracts import SingleExecution
 def evidence():
     case = build_synthetic_case(96)
     energy = {m.name: m.storage.e_initial_mwh for m in case.microgrids}
-    result = run_simulation(
-        SimulationRequest(steps=2), input_case=window_case(case, 0, 2, energy, energy)
+    case = window_case(case, 0, 2, energy, energy)
+    # Contract mutation tests need a successful reference, not a particular
+    # weather outcome. Keep its coarse baseline stationary: a 15-minute jump
+    # now correctly changes the last second's PCC and can miss the old target.
+    case = replace(
+        case,
+        microgrids=[
+            replace(
+                m,
+                **{
+                    field: {
+                        bus: np.full_like(values, values[0])
+                        for bus, values in getattr(m, field).items()
+                    }
+                    for field in (
+                        "load_p_mw",
+                        "load_q_mvar",
+                        "wind_available_mw",
+                        "pv_available_mw",
+                    )
+                },
+            )
+            for m in case.microgrids
+        ],
     )
+    result = run_simulation(SimulationRequest(steps=2), input_case=case)
     assert result.single_execution.status == "passed"
     return result.single_execution.model_dump(mode="json")
 
@@ -59,7 +85,10 @@ def test_false_complete_or_dynamic_certificate_is_rejected(evidence, change):
         SingleExecution.model_validate(data)
 
 
-@pytest.mark.parametrize("version", [None, "single-execution-v1", "single-execution-v2", "single-execution-v3"])
+@pytest.mark.parametrize(
+    "version",
+    [None, "single-execution-v1", "single-execution-v2", "single-execution-v3"],
+)
 def test_old_or_unversioned_execution_is_rejected(evidence, version):
     data = {**evidence, "version": version}
     if version is None:

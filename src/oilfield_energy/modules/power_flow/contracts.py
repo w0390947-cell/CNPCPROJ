@@ -1,16 +1,54 @@
 """Immutable, explicitly scoped synchronous PCC import assessment values."""
 
 from dataclasses import dataclass
-from math import isfinite
+from math import hypot, isfinite
 from typing import Literal
 
+from .contracts_envelope import ACPowerEnclosure as ACPowerEnclosure
 from .contracts_envelope import (
+    ACPointObservation as ACPointObservation,
     ACBoxCertificate as ACBoxCertificate, EnvelopeBranch as EnvelopeBranch,
     PowerInterval as PowerInterval, RadialEnvelope as RadialEnvelope,
 )
 
 AssessmentStatus = Literal["passed", "violated", "unknown", "not_computed"]
 ClusterStage = Literal["centralized_reference", "admm_reference", "day_ahead", "intraday", "minute"]
+
+
+class PowerFactorEnvelopeFailure(ValueError):
+    """The only failed AC check was the PCC power-factor envelope."""
+
+    def __init__(
+        self, reason: str, region: str | None, minute: int, minimum: float,
+        p: PowerInterval, q: PowerInterval,
+    ) -> None:
+        self.region = region
+        self.minute = minute
+        self.minimum = minimum
+        self.p, self.q = p, q
+        self.p_low = p.low
+        self.q_abs = max(abs(q.low), abs(q.high))
+        apparent = hypot(self.p_low, self.q_abs)
+        self.pf_bound = self.p_low / apparent if apparent else 0.0
+        super().__init__(
+            f"{reason}（{region or '集群整体'}，第 {minute} 分钟，功率因数校核下界 "
+            f"{self.pf_bound:.17g}，要求 {minimum}，有功下界 {p.low:.12g} MW，"
+            f"无功绝对值上界 {self.q_abs:.12g} Mvar）"
+        )
+
+
+class NetworkEnvelopeFailure(ValueError):
+    """Regional network or aggregate import evidence rejected at one minute."""
+
+    def __init__(
+        self, reason: str, region: str | None, minute: int,
+        certificate: ACBoxCertificate | None = None, p: PowerInterval | None = None,
+    ) -> None:
+        super().__init__(f"{reason}（{region or '集群整体'}，第 {minute} 分钟）")
+        self.region = region
+        self.minute = minute
+        self.certificate = certificate
+        self.p = p
 
 
 @dataclass(frozen=True)

@@ -13,9 +13,11 @@ from oilfield_energy.modules.control.contracts import (
     MinuteExecutionRecord,
     StorageDynamicsTrajectory,
 )
+from tools.architecture_rules import read_registry
 
 ROOT = Path(__file__).resolve().parents[2]
-PUBLIC = {"oilfield_energy.modules.control.api", "oilfield_energy.modules.control.contracts"}
+ARCHITECTURE = read_registry(ROOT / "docs/architecture/modules.toml")
+PUBLIC = ARCHITECTURE.public_paths("control")
 
 
 def test_legacy_control_consumers_use_only_public_paths():

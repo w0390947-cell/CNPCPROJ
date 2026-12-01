@@ -5,9 +5,6 @@ import unittest
 import numpy as np
 
 from oilfield_energy import service
-from oilfield_energy.admm import run_admm_coordination
-from oilfield_energy.bootstrap.adapters.project_dataset import build_synthetic_case
-from oilfield_energy.hierarchy_types import ADMMConfig, CommunicationConfig
 from oilfield_energy.workflows.cluster_execution.contracts import ClusterExecution
 from tests.support.reserve_case import stationary_reserve_case
 
@@ -70,30 +67,3 @@ class ClusterRollingTests(unittest.TestCase):
             self.assertTrue(all(p == 0 for p in row.storage_power_mw))
             self.assertLess(np.ptp(row.storage_energy_mwh), 1e-12)
         self.assertFalse(self.execution.reserve_observations)
-
-    def test_delay_loss_outage_fallback_and_recovery(self) -> None:
-        fault_case = build_synthetic_case(8)
-        fault = run_admm_coordination(
-            fault_case,
-            self.names,
-            admm_config=ADMMConfig(max_iterations=220),
-            communication_config=CommunicationConfig(
-                loss_probability=0.05,
-                min_delay_iterations=0,
-                max_delay_iterations=2,
-                stale_limit_iterations=3,
-                outage_region="YA_B",
-                outage_start_iteration=12,
-                outage_end_iteration=22,
-            ),
-        )
-        self.assertTrue(fault.converged, fault.stop_reason)
-        self.assertGreater(fault.communication.dropped, 0)
-        self.assertGreater(fault.communication.delayed, 0)
-        self.assertGreater(fault.communication.outage_dropped, 0)
-        self.assertGreater(fault.communication.stale_uses, 0)
-        self.assertGreater(fault.communication.fallback_uses, 0)
-        self.assertLessEqual(
-            float(np.max(fault.aggregate_import_mw)),
-            fault_case.cluster_import_limit_mw + 1e-6,
-        )

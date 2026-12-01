@@ -146,7 +146,7 @@ def test_changing_only_actual_initial_power_makes_the_same_reference_reachable()
     assert row.storage_reachability.inputs.initial_power_mw == -2.0
     assert abs(row.storage_reachability.first_command_mw[0]) <= 3.0 + 1e-6
     assert row.storage_energy_mwh[-1] == pytest.approx(
-        2.0 - row.storage_power_mw[0] * 0.95 / 60,
+        2.0 - (-2.0 + row.storage_power_mw[0]) * 0.95 / 120,
         abs=1e-6,
     )
     assert type(row).model_validate_json(row.model_dump_json()) == row

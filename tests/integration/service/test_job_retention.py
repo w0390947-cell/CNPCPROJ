@@ -10,7 +10,7 @@ from threading import Event
 from unittest.mock import patch
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from oilfield_energy.job_manager import JobState, JobStatus, SimulationJobManager, write_job_status
 from oilfield_energy.runtime.periodic import PeriodicWorker
@@ -188,7 +188,7 @@ def test_result_reader_finishes_before_directory_is_retired(tmp_path):
             cleanup.result(timeout=5)
             assert not session.exists()
         with pytest.raises(HTTPException) as response:
-            get_simulation_result(job_id, manager)
+            get_simulation_result(job_id, manager, Request({"type": "http"}))
         assert response.value.status_code == 404
         assert "自动清理" in response.value.detail
     finally:
@@ -207,7 +207,7 @@ def test_over_capacity_protects_running_work_and_http_rejects_new_submission(tmp
         assert response.value.status_code == 507
         assert session.exists()
         assert len(list(tmp_path.glob("*/status.json"))) == 1
-        assert manager._queue == [] and manager._active_process is None
+        assert not manager._queue and manager._active_process is None
     finally:
         manager.close()
 

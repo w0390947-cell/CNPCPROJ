@@ -5,17 +5,29 @@ from math import ulp
 
 from oilfield_energy.kernel.enclosures import lower, upper
 from oilfield_energy.kernel.intervals import Interval
-
-from .application_tube import (
+from oilfield_energy.modules.resources.api import (
+    active_settling_resolution,
     certify_device_transition,
     device_response,
+    enclose_device_path,
     response_image,
-    tube_hull,
     validate_device_box,
     validate_resource_box,
 )
-from .contracts_policy import BalancePolicy, PolicyTransition
-from .contracts_tube import TubeBox, TubeCommand, TubeDeviceModel, TubeState
+from oilfield_energy.modules.resources.contracts import (
+    DeviceBox,
+    TubeBox,
+    TubeCommand,
+    DeviceModel,
+    DeviceState,
+    MultiDeviceModel,
+)
+
+from .contracts_policy import (
+    BalancePolicy,
+    MultiDevicePolicyTransition,
+    PolicyTransition,
+)
 
 
 def _weights(policy: BalancePolicy, reactive: bool) -> tuple[F, ...]:
@@ -25,8 +37,8 @@ def _weights(policy: BalancePolicy, reactive: bool) -> tuple[F, ...]:
 
 
 def balance_policy_command(
-    model: TubeDeviceModel,
-    state: TubeState,
+    model: DeviceModel,
+    state: DeviceState,
     policy: BalancePolicy,
     total_p_mw: float,
     total_q_mvar: float,
@@ -46,11 +58,19 @@ def balance_policy_command(
         alphas = tuple(
             model.alpha_q if reactive else r.alpha_p for r in model.resources
         )
+        resolutions = tuple(
+            active_settling_resolution(model, r)
+            if not reactive and isinstance(model, MultiDeviceModel)
+            else model.settling_resolution
+            for r in model.resources
+        )
         endpoints = tuple(
             (1 - F(a)) * F(x) + F(a) * F(u)
             if w
-            else device_response(F(x), u, a, model.settling_resolution)
-            for x, u, a, w in zip(states, base, alphas, weights, strict=True)
+            else device_response(F(x), u, a, resolution)
+            for x, u, a, w, resolution in zip(
+                states, base, alphas, weights, resolutions, strict=True
+            )
         )
         residual = (
             F(demand) - F(net) - sum(endpoints, F(0)) if net is not None else F(0)
@@ -65,11 +85,11 @@ def balance_policy_command(
 
 
 def _axis(
-    model: TubeDeviceModel,
     source: tuple[Interval, ...],
     base: tuple[float, ...],
     weights: tuple[F, ...],
     alphas: tuple[float, ...],
+    resolutions: tuple[float, ...],
     demand: Interval,
     net: float | None,
 ) -> tuple[tuple[Interval, ...], tuple[Interval, ...], tuple[F, ...], float]:
@@ -79,15 +99,17 @@ def _axis(
             high=upper((1 - F(a)) * F(x.high) + F(a) * F(u)),
         )
         if w
-        else response_image(x, u, a, model.settling_resolution)
-        for x, u, a, w in zip(source, base, alphas, weights, strict=True)
+        else response_image(x, u, a, resolution)
+        for x, u, a, w, resolution in zip(
+            source, base, alphas, weights, resolutions, strict=True
+        )
     )
     commands: list[Interval] = []
     endpoints: list[Interval] = []
     movements: list[F] = []
     total_error = F(0)
-    for i, (x, u, a_float, w) in enumerate(
-        zip(source, base, alphas, weights, strict=True)
+    for i, (x, u, a_float, w, resolution) in enumerate(
+        zip(source, base, alphas, weights, resolutions, strict=True)
     ):
         a = F(a_float)
         if not w:
@@ -108,7 +130,7 @@ def _axis(
                 high=upper(F(u) + w * residual_hi / a),
             )
             # Float input sum, command conversion, endpoint rounding and snapping.
-            error = F(model.settling_resolution) if a != 1 else F(0)
+            error = F(resolution) if a != 1 else F(0)
             error += 8 * (
                 F(ulp(max(abs(demand.low), abs(demand.high))))
                 + F(ulp(max(abs(command.low), abs(command.high))))
@@ -144,39 +166,49 @@ def _axis(
 
 
 def certify_balance_policy(
-    model: TubeDeviceModel,
-    source: TubeBox,
+    model: DeviceModel,
+    source: DeviceBox,
     policy: BalancePolicy,
     total_p: Interval,
     total_q: Interval,
-) -> PolicyTransition:
+) -> PolicyTransition | MultiDevicePolicyTransition:
     """Enclose every source/load pair without enumerating 4**N command corners.
 
     Source/command correlation is retained for response budgets and affine
     endpoint cancellation. Capability still uses rectangular P/Q enclosures;
     rejection therefore remains an unproven construction, not infeasibility.
     """
+    if model.version not in ("cluster-device-v1", "unified-multi-device-v1"):
+        raise ValueError("feedback requires the shared linear-path device model")
+    kind = (
+        PolicyTransition if isinstance(source, TubeBox) else MultiDevicePolicyTransition
+    )
     if policy.net_p_mw is None and policy.net_q_mvar is None:
         transition = certify_device_transition(model, source, policy.base)
-        return PolicyTransition(endpoint=transition.endpoint, path=transition.path)
+        return kind(endpoint=transition.endpoint, path=transition.path)
     validate_device_box(model, source)
     if len(policy.base.p_mw) != len(model.resources):
         raise ValueError("policy resource axis differs")
     cp, ep, mp, pe = _axis(
-        model,
         source.p_mw,
         policy.base.p_mw,
         _weights(policy, False),
         tuple(r.alpha_p for r in model.resources),
+        tuple(
+            active_settling_resolution(model, r)
+            if isinstance(model, MultiDeviceModel)
+            else model.settling_resolution
+            for r in model.resources
+        ),
         total_p,
         policy.net_p_mw,
     )
     cq, eq, mq, qe = _axis(
-        model,
         source.q_mvar,
         policy.base.q_mvar,
         _weights(policy, True),
         (model.alpha_q,) * len(model.resources),
+        (model.settling_resolution,) * len(model.resources),
         total_q,
         policy.net_q_mvar,
     )
@@ -186,29 +218,7 @@ def certify_balance_policy(
             raise ValueError(f"feedback P response budget: {r.resource_id}")
     if sum(mq, F(0)) > F(model.aggregate_q_ramp_mvar):
         raise ValueError("feedback Q aggregate response budget")
-    storage = next(i for i, r in enumerate(model.resources) if r.kind == "storage")
-
-    def energy_delta(power: float) -> F:
-        p = F(power)
-        return (
-            (-p / F(model.eta_discharge) if p >= 0 else -p * F(model.eta_charge))
-            * F(model.step_minutes)
-            / 60
-        )
-
-    endpoint = TubeBox(
-        p_mw=ep,
-        q_mvar=eq,
-        energy_mwh=Interval(
-            low=lower(F(source.energy_mwh.low) + energy_delta(cp[storage].high)),
-            high=upper(F(source.energy_mwh.high) + energy_delta(cp[storage].low)),
-        ),
-    )
-    validate_device_box(model, endpoint)
-    path = tube_hull(source, endpoint)
-    for r, p, q in zip(model.resources, path.p_mw, path.q_mvar, strict=True):
-        if r.alpha_p != model.alpha_q:
-            validate_resource_box(r, p, q)
-    return PolicyTransition(
+    endpoint, path = enclose_device_path(model, source, ep, eq)
+    return kind(
         endpoint=endpoint, path=path, balance_p_error_mw=pe, balance_q_error_mvar=qe
     )

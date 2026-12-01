@@ -147,7 +147,6 @@ def test_full_stage_verification_checks_plans_without_claiming_minute_pf():
         converged=True,
         storage_enabled=False,
         policy=ExecutionPolicy(cluster_power_factor=PF),
-        input_basis="synthetic",
         dataset_sha256=None,
         run_stage=lambda _: rows,
         progress=lambda _: None,

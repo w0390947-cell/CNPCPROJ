@@ -27,6 +27,7 @@ from oilfield_energy.network_model import (
 )
 from oilfield_energy.regional_control import RegionalConvexController
 from oilfield_energy.workflows.cluster_execution.contracts import ExecutionPolicy
+from tests.support.cluster_planning_port import install_planning_port
 
 
 def fixed_case(kind=ShuntKind.CAPACITOR, *, enabled=True, steps=1):
@@ -38,11 +39,15 @@ def fixed_case(kind=ShuntKind.CAPACITOR, *, enabled=True, steps=1):
         network = original.network_model_v2
         mode_id = original.network_operating_mode_id
         if original.name == "SC":
-            shunt = ShuntCompensator("AUDIT_SHUNT", original.svg_bus, kind, 0.1, 0, 4, 0)
+            shunt = ShuntCompensator(
+                "AUDIT_SHUNT", original.svg_bus, kind, 0.1, 0, 4, 0
+            )
             mode = NetworkOperatingMode(
                 "shunt-test",
                 "Synthetic fixed compensation",
-                shunt_operating_points=(ShuntOperatingPoint(shunt.shunt_id, enabled, 2),),
+                shunt_operating_points=(
+                    ShuntOperatingPoint(shunt.shunt_id, enabled, 2),
+                ),
             )
             network = replace(
                 network,
@@ -56,7 +61,9 @@ def fixed_case(kind=ShuntKind.CAPACITOR, *, enabled=True, steps=1):
                 original,
                 load_p_mw=load,
                 load_q_mvar={b: 0.1 * v for b, v in load.items()},
-                wind_available_mw={b: np.zeros(steps) for b in original.wind_available_mw},
+                wind_available_mw={
+                    b: np.zeros(steps) for b in original.wind_available_mw
+                },
                 pv_available_mw={b: np.zeros(steps) for b in original.pv_available_mw},
                 wind_q_abs_max_mvar={b: 0 for b in original.wind_capacity_mw},
                 pv_reactive_enabled={b: False for b in original.pv_available_mw},
@@ -90,11 +97,19 @@ def calibration_from(result):
 
 @pytest.mark.parametrize(
     "kind,enabled",
-    [(ShuntKind.CAPACITOR, True), (ShuntKind.REACTOR, True), (ShuntKind.CAPACITOR, False)],
+    [
+        (ShuntKind.CAPACITOR, True),
+        (ShuntKind.REACTOR, True),
+        (ShuntKind.CAPACITOR, False),
+    ],
 )
-def test_shunt_reference_preserves_physical_q_and_passes_unchanged_adoption_checks(kind, enabled):
+def test_shunt_reference_preserves_physical_q_and_passes_unchanged_adoption_checks(
+    kind, enabled
+):
     case = fixed_case(kind, enabled=enabled)
-    physical = solve_case_ac_consistent(case, storage_enabled=False, time_limit_seconds=20)
+    physical = solve_case_ac_consistent(
+        case, storage_enabled=False, time_limit_seconds=20
+    )
     assert physical.passed, physical.stop_reason
     calibrations = calibration_from(physical.optimization)
     reference = run_admm_coordination(
@@ -131,7 +146,10 @@ def test_shunt_reference_preserves_physical_q_and_passes_unchanged_adoption_chec
     voltage = row["voltage_pu"][sc.buses.index(sc.svg_bus)]
     nominal = (0.2 if kind is ShuntKind.CAPACITOR else -0.2) if enabled else 0
     np.testing.assert_allclose(
-        row["fixed_shunt_q_mvar_by_bus"][sc.svg_bus], nominal * voltage**2, atol=1e-10, rtol=0
+        row["fixed_shunt_q_mvar_by_bus"][sc.svg_bus],
+        nominal * voltage**2,
+        atol=1e-10,
+        rtol=0,
     )
     print(
         f"{kind.value}, enabled={enabled}: Qphysical={row['q_grid_mvar']}, "
@@ -140,11 +158,15 @@ def test_shunt_reference_preserves_physical_q_and_passes_unchanged_adoption_chec
     )
 
 
-@pytest.mark.parametrize("legacy", [None, {"p_loss_mw": np.zeros(1), "q_loss_mvar": np.zeros(1)}])
+@pytest.mark.parametrize(
+    "legacy", [None, {"p_loss_mw": np.zeros(1), "q_loss_mvar": np.zeros(1)}]
+)
 def test_active_shunt_without_its_calibration_is_rejected(legacy):
     case = fixed_case()
     with pytest.raises(ValueError, match="active fixed shunts require"):
-        RegionalConvexController(case, case.microgrids[0], ADMMConfig(), loss_calibration=legacy)
+        RegionalConvexController(
+            case, case.microgrids[0], ADMMConfig(), loss_calibration=legacy
+        )
 
 
 def test_inactive_shunt_keeps_legacy_loss_only_calls_compatible():
@@ -163,7 +185,9 @@ def test_reused_controller_refreshes_shunt_values_and_clears_them_after_switchin
     case = fixed_case(steps=2)
     workspace = CoordinationWorkspace()
     floors = {m.name: np.full(2, 0.05) for m in case.microgrids}
-    losses = {m.name: CoordinationNetworkCalibration((0, 0), (0, 0)) for m in case.microgrids}
+    losses = {
+        m.name: CoordinationNetworkCalibration((0, 0), (0, 0)) for m in case.microgrids
+    }
     bus = case.microgrids[0].svg_bus
     losses["SC"] = CoordinationNetworkCalibration(
         (0, 0), (0, 0), (FixedShuntReference(bus, 0.2, (0.18, 0.19)),)
@@ -181,7 +205,9 @@ def test_reused_controller_refreshes_shunt_values_and_clears_them_after_switchin
 
     before = prepare(case)
     first_q = before["SC"].q_demand.value.copy()
-    losses["SC"] = replace(losses["SC"], fixed_shunts=(FixedShuntReference(bus, 0.2, (0.2, 0.21)),))
+    losses["SC"] = replace(
+        losses["SC"], fixed_shunts=(FixedShuntReference(bus, 0.2, (0.2, 0.21)),)
+    )
     after = prepare(case)
     assert after["SC"] is before["SC"]
     np.testing.assert_allclose(after["SC"].q_demand.value, first_q - 0.02, atol=1e-12)
@@ -202,7 +228,9 @@ def test_all_entry_routes_deliver_typed_shunt_evidence(monkeypatch, entry, tmp_p
     from oilfield_energy.bootstrap.adapters.cluster_study import run_cluster_study
 
     case = fixed_case(steps=4)
-    checked = solve_case_ac_consistent(case, storage_enabled=False, time_limit_seconds=20)
+    checked = solve_case_ac_consistent(
+        case, storage_enabled=False, time_limit_seconds=20
+    )
     assert checked.passed
     captured = {}
 
@@ -215,7 +243,9 @@ def test_all_entry_routes_deliver_typed_shunt_evidence(monkeypatch, entry, tmp_p
 
     monkeypatch.setattr(service, "_solve", lambda *a, **kw: (checked.optimization, {}))
     monkeypatch.setattr(service, "run_admm_coordination", receive)
-    request = service.SimulationRequest(scenario_type="cluster_coordination", steps=4, storage_enabled=False)
+    request = service.SimulationRequest(
+        scenario_type="cluster_coordination", steps=4, storage_enabled=False
+    )
     with pytest.raises(ReachedCoordination):
         if entry == "service":
             service.run_simulation(request, input_case=case)
@@ -230,7 +260,9 @@ def test_regular_and_minute_rolling_windows_pass_aligned_shunt_calibration(monke
     from oilfield_energy.bootstrap.adapters import cluster_rolling
 
     case = fixed_case(steps=2)
-    physical = solve_case_ac_consistent(case, storage_enabled=False, time_limit_seconds=20)
+    physical = solve_case_ac_consistent(
+        case, storage_enabled=False, time_limit_seconds=20
+    )
     assert physical.passed
     calibration = calibration_from(physical.optimization)
     # Different reference voltages distinguish source intervals without changing
@@ -239,7 +271,9 @@ def test_regular_and_minute_rolling_windows_pass_aligned_shunt_calibration(monke
     calibration["SC"] = replace(
         sc, fixed_shunts=(replace(sc.fixed_shunts[0], q_mvar=(0.19, 0.21)),)
     )
-    original = run_admm_coordination(case, storage_enabled=False, loss_calibration=calibration)
+    original = run_admm_coordination(
+        case, storage_enabled=False, loss_calibration=calibration
+    )
     assert original.converged
     day_ahead = tuple(
         realize_regional_plan(
@@ -273,7 +307,9 @@ def test_regular_and_minute_rolling_windows_pass_aligned_shunt_calibration(monke
         original_admm=original,
         day_ahead=day_ahead,
         storage_enabled=False,
-        policy=ExecutionPolicy(coordination_model_reuse=True),
+        policy=install_planning_port(
+            monkeypatch, ExecutionPolicy(coordination_model_reuse=True)
+        ),
         admm_config=ADMMConfig(),
         communication_config=CommunicationConfig(),
         loss_calibration=calibration,
@@ -288,7 +324,11 @@ def test_regular_and_minute_rolling_windows_pass_aligned_shunt_calibration(monke
     assert len(received) == 2
     for times, row in received:
         indices = np.floor(times / 0.25).astype(int)
-        np.testing.assert_array_equal(row.fixed_shunts[0].q_mvar, np.array([0.19, 0.21])[indices])
-        np.testing.assert_array_equal(row.q_loss_mvar, np.asarray(sc.q_loss_mvar)[indices])
+        np.testing.assert_array_equal(
+            row.fixed_shunts[0].q_mvar, np.array([0.19, 0.21])[indices]
+        )
+        np.testing.assert_array_equal(
+            row.q_loss_mvar, np.asarray(sc.q_loss_mvar)[indices]
+        )
     assert received[1][0][0] == pytest.approx(7 / 60)
     assert received[0][1].fixed_shunts[0].q_mvar == (0.21,)

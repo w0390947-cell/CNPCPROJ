@@ -1,55 +1,39 @@
-/* Opt-in theme for the two algorithm demonstration pages. */
-.scope:global(.control-room) {
-  --science-bg: #f3f5f8;
-  --science-surface: #ffffff;
-  --science-subtle: #f7f9fc;
-  --science-text: #243449;
-  --science-muted: #5d6d80;
-  --science-border: #d8e0e9;
-  --science-accent: #245fa6;
-  --science-selected: #eaf1fa;
-  --science-success: #217354;
-  --science-warning: #925a0c;
-  --science-danger: #b43e35;
-  --science-success-bg: #eaf5ef;
-  --science-warning-bg: #fff3df;
-  --science-danger-bg: #fbeceb;
-  --plot-blue: #2563a6;
-  --plot-orange: #a66514;
-  --plot-green: #21806c;
-  --plot-purple: #7953ab;
-  --plot-red: #bd4b47;
-  --plot-slate: #63768d;
-  --plot-grid: #e1e7ee;
-  --plot-cursor: #34465d;
-  --border: #d8e0e9;
-  --muted-foreground: #5d6d80;
+/* Shared layout and focus treatment for workspaces and portalled controls. */
+.palette {
   color-scheme: light;
+}
+.scope:global(.control-room) {
   display: grid;
   color: var(--science-text);
   background: var(--science-bg);
-  grid-template: auto minmax(0, 1fr) / 184px minmax(0, 1fr);
+  grid-template: auto minmax(0, 1fr) / 204px minmax(0, 1fr);
   font-variant-numeric: tabular-nums;
 }
 .scope :global(.topbar) {
-  min-height: 68px;
+  min-height: 64px;
+  padding: 12px 24px;
+  gap: 12px;
   background: var(--science-surface);
   border-color: var(--science-border);
   box-shadow: none;
 }
 .scope :global(.title-block h1) {
   color: var(--science-text);
-  font-size: 17px;
+  font-size: var(--ui-text-subtitle);
+  font-weight: 650;
+  line-height: var(--ui-leading-tight);
   letter-spacing: 0;
 }
 .scope :global(.brand-mark) {
-  background: var(--science-selected);
+  width: 36px;
+  height: 36px;
+  background: var(--science-accent);
   border: 0;
   box-shadow: none;
-  color: var(--science-accent);
+  color: var(--science-surface);
 }
 .scope :global(.brand-mark svg) {
-  color: var(--science-accent);
+  color: inherit;
 }
 .scope :global(.system-ready) {
   color: var(--science-success);
@@ -69,6 +53,11 @@
 .scope :global(.topbar time) {
   color: var(--science-muted);
 }
+.scope :global(.topbar-status.has-status-content) {
+  width: auto;
+  margin-inline-start: auto;
+  justify-content: flex-end;
+}
 .scope :global(.sidebar) {
   background: var(--science-surface);
   border-color: var(--science-border);
@@ -76,9 +65,13 @@
 }
 .scope :global(.sidebar nav) {
   flex-direction: column;
+  gap: 6px;
 }
 .scope :global(.sidebar nav button) {
   justify-content: flex-start;
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: var(--ui-text-control);
   color: var(--science-muted);
   background: transparent;
   box-shadow: none;
@@ -89,26 +82,27 @@
   min-width: 0;
   white-space: normal;
   text-align: left;
-  line-height: 1.5;
+  line-height: var(--ui-leading-control);
 }
 .scope :global(.sidebar nav button:hover),
 .scope :global(.sidebar nav button.active) {
   color: var(--science-accent);
   background: var(--science-selected);
   box-shadow: inset 3px 0 var(--science-accent);
+  font-weight: 650;
 }
 .scope :global(.workspace) {
   max-width: 1600px;
   width: 100%;
   margin: 0 auto;
-  padding: 28px 32px 56px;
+  padding: clamp(20px, 2vw, 32px) clamp(20px, 2.2vw, 36px) 48px;
 }
 .scope :global(.panel) {
   background: var(--science-surface);
   color: var(--science-text);
   border-color: var(--science-border);
   box-shadow: none;
-  border-radius: 8px;
+  border-radius: var(--science-radius);
 }
 .scope :global(.panel-title) {
   border-color: var(--science-border);
@@ -119,13 +113,6 @@
 }
 .scope :global(.panel-title em) {
   color: var(--science-muted);
-}
-.scope :is(button, select, input, summary, a):focus-visible {
-  outline: 2px solid var(--science-accent);
-  outline-offset: 3px;
-}
-.scope :is(button, select) {
-  font-family: inherit;
 }
 .scope input[type='range'],
 .scope progress {
@@ -140,43 +127,49 @@
 .scope [hidden] {
   display: none !important;
 }
-.heading {
+.toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 8px 16px;
   flex-wrap: wrap;
-  padding: 0 0 20px;
 }
-.scope .heading h1 {
-  color: var(--science-text);
-  font-size: clamp(23px, 2vw, 29px);
-  line-height: 1.45;
-  font-weight: 650;
-  letter-spacing: 0;
-  margin: 4px 0 8px;
-}
-.scope .heading p {
+.scope .toolbar p {
   color: var(--science-muted);
-  font-size: 14px;
-  line-height: 1.8;
+  font-size: var(--ui-text-compact);
+  line-height: var(--ui-leading-body);
   margin: 0;
 }
 .eyebrow {
   color: var(--science-muted);
-  font-size: 12px;
+  font-size: var(--ui-text-caption);
   letter-spacing: 0.04em;
+}
+.scope a.actionLink {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--ui-control-height);
+  padding: 7px 12px;
+  background: var(--science-surface);
+  border: 1px solid var(--science-control-border);
+  border-radius: 6px;
+  color: var(--science-accent);
+  font-size: var(--ui-text-control);
+}
+.scope a.actionLink:hover {
+  border-color: var(--science-accent);
+  background: var(--science-selected);
 }
 .tabs {
   display: flex;
   gap: 4px;
   overflow-x: auto;
   border-bottom: 1px solid var(--science-border);
-  margin: 20px 0;
+  margin: 16px 0 20px;
   padding: 0;
 }
 .scope .tabs button {
-  flex: 1 0 auto;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -187,9 +180,14 @@
   border-radius: 0;
   background: transparent;
   color: var(--science-muted);
-  font-size: 14px;
+  font-size: var(--ui-text-control);
+  line-height: var(--ui-leading-control);
   cursor: pointer;
 }
+.scope .tabs button:focus-visible {
+  outline-offset: -2px;
+}
+.scope .tabs button[aria-current='page'],
 .scope .tabs button[aria-current='step'] {
   border-bottom-color: var(--science-accent);
   background: var(--science-selected);
@@ -201,19 +199,19 @@
   color: var(--science-accent);
 }
 .tabs span {
-  font-size: 12px;
+  font-size: var(--ui-text-caption);
   opacity: 0.7;
 }
 @media (max-width: 1000px) {
   .scope:global(.control-room) {
-    grid-template-columns: 72px minmax(0, 1fr);
+    grid-template-columns: 64px minmax(0, 1fr);
   }
   .scope :global(.workspace) {
     padding: 22px 20px 40px;
   }
   .scope :global(.sidebar nav button) {
     justify-content: center;
-    padding: 12px 8px;
+    padding: 10px 8px;
   }
   .scope :global(.sidebar nav button span),
   .scope :global(.sidebar nav button svg:last-child:not(:first-child)) {
@@ -229,7 +227,7 @@
     flex-wrap: wrap;
   }
   .scope :global(.title-block h1) {
-    font-size: 14px;
+    font-size: var(--ui-text-compact);
   }
   .scope :global(.topbar-status) {
     display: flex;
@@ -244,24 +242,30 @@
     grid-row: 2;
     grid-column: 1;
     padding: 8px;
-    overflow-x: auto;
   }
   .scope :global(.sidebar nav) {
-    display: flex;
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     position: static;
-    width: max-content;
+    width: 100%;
   }
   .scope :global(.sidebar nav button) {
-    width: auto;
+    width: 100%;
+    min-width: 0;
     min-height: 38px;
     padding: 8px 12px;
+    justify-content: flex-start;
   }
   .scope :global(.sidebar nav button span) {
     display: inline;
   }
   .scope :global(.sidebar nav button svg) {
     display: none;
+  }
+  .scope :global(.sidebar nav button svg:first-child) {
+    display: block;
+    width: 16px;
+    height: 16px;
   }
   .scope :global(.workspace) {
     grid-row: 3;

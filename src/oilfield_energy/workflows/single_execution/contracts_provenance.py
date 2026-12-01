@@ -14,11 +14,12 @@ class SingleInputRecord(BaseModel):
     snapshot_scope: Literal["reference_only", "reference_and_execution"]
     input_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     input_snapshot_json: str
-    dataset_id: str | None = None
-    dataset_revision: str | None = None
+    # Read compatibility for immutable snapshots produced by earlier versions.
+    dataset_id: str | None = Field(default=None, exclude=True)
+    dataset_revision: str | None = Field(default=None, exclude=True)
     dataset_sha256: str | None = None
     execution_version: str | None = None
-    input_basis: str | None = None
+    input_basis: str | None = Field(default=None, exclude=True)
     runtime_versions: dict[str, str]
 
     @model_validator(mode="after")

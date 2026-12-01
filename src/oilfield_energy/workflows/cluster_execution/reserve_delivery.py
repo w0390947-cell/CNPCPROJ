@@ -28,6 +28,7 @@ from .contracts_reserve import (
     ReserveClusterCertificate,
     ReserveServiceCertificate,
     ReserveServiceInput,
+    ReserveDeliveryObservation,
 )
 
 
@@ -104,7 +105,8 @@ def certify_reserve_service(inputs: ReserveServiceInput) -> ReserveServiceCertif
             reasons.append(f"baseline device P/Q capacity: {resource.resource_id}")
     if max(abs(plow), abs(phigh)) > F(x.maximum_power_mw):
         reasons.append("storage power")
-    change = max(hi - plow, phigh - lo)
+    # The next realized endpoint, as well as its predecessor, carries roundoff.
+    change = max(hi + roundoff - plow, phigh - (lo - roundoff))
     if (
         max(abs(plow), abs(phigh)) ** 2
         + max(abs(F(x.storage_q_mvar.low)), abs(F(x.storage_q_mvar.high))) ** 2
@@ -258,6 +260,50 @@ def certify_cluster_reserve(
         import_upper_mw=upper(p_hi) if complete else None,
         import_limit_mw=import_limit_mw,
         pf_target=pf_target,
+    )
+
+
+def observe_reserve_delivery(
+    network: RadialEnvelope,
+    demand_p_mw: tuple[PowerInterval, ...],
+    demand_q_mvar: tuple[PowerInterval, ...],
+    storage_bus: int,
+    storage_power_mw: float,
+    requested_pcc_up_mw: float,
+    tolerance_mw: float,
+) -> ReserveDeliveryObservation:
+    """Compare actual power to zero-storage baseline under the SAME actual load."""
+    base = _network_box(network, demand_p_mw, demand_q_mvar)
+    p = list(demand_p_mw)
+    b = p[storage_bus]
+    p[storage_bus] = PowerInterval(
+        low=lower(F(b.low) - F(storage_power_mw)),
+        high=upper(F(b.high) - F(storage_power_mw)),
+    )
+    actual = _network_box(network, tuple(p), demand_q_mvar)
+    delivered = None
+    certified = False
+    if (
+        base.certified
+        and actual.certified
+        and base.pcc_p_mw is not None
+        and actual.pcc_p_mw is not None
+    ):
+        delivered = PowerInterval(
+            low=lower(F(base.pcc_p_mw.low) - F(actual.pcc_p_mw.high)),
+            high=upper(F(base.pcc_p_mw.high) - F(actual.pcc_p_mw.low)),
+        )
+        certified = max(
+            abs(F(delivered.low) - F(requested_pcc_up_mw)),
+            abs(F(delivered.high) - F(requested_pcc_up_mw)),
+        ) <= F(tolerance_mw)
+    return ReserveDeliveryObservation(
+        requested_pcc_up_mw=requested_pcc_up_mw,
+        baseline_pcc_mw=base.pcc_p_mw,
+        actual_pcc_mw=actual.pcc_p_mw,
+        delivered_up_mw=delivered,
+        certified=certified,
+        reason="" if certified else "actual endpoint reserve delivery unproven",
     )
 
 

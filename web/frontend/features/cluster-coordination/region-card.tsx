@@ -1,3 +1,4 @@
+import { EvidenceSection } from './evidence-section';
 import type { RegionalCoordinationTrace } from '@/shared/api/generated/coordination';
 import { regionDisplayName } from '@/shared/lib/region-presentation';
 import { informationStatus, powerLabel } from './presentation';
@@ -10,6 +11,7 @@ export function CoordinationRegionCard({
   finalPower,
   process,
   emptyLabel,
+  collapsible,
 }: {
   regionId: string;
   trace?: RegionalCoordinationTrace;
@@ -17,6 +19,7 @@ export function CoordinationRegionCard({
   finalPower?: number;
   process: boolean;
   emptyLabel: string | null;
+  collapsible: boolean;
 }) {
   const proposal = trace?.proposal_p_mw?.[slot];
   const reference = trace?.reference_p_mw[slot];
@@ -32,7 +35,7 @@ export function CoordinationRegionCard({
       <h4>{regionDisplayName(regionId)}</h4>
       <p className={styles.regionStatus}>
         {emptyLabel ??
-          (process ? informationStatus(trace) : '风 · 光 · 储 / 协调参考')}
+          (process ? informationStatus(trace) : '成员 PCC 参考')}
       </p>
       <dl>
         {process && (
@@ -60,8 +63,11 @@ export function CoordinationRegionCard({
         )}
       </dl>
       {process && trace && !emptyLabel && (
-        <details>
-          <summary>无功与信息来源</summary>
+        <EvidenceSection
+          collapsible={collapsible}
+          heading="h5"
+          title="无功与信息来源"
+        >
           <dl>
             <div>
               <dt>区域申报 Q</dt>
@@ -80,7 +86,7 @@ export function CoordinationRegionCard({
             申报发送轮次：{trace.response_sent_tick ?? '尚未收到'}；协调批次：
             {trace.response_epoch ?? '尚未收到'}
           </p>
-        </details>
+        </EvidenceSection>
       )}
     </article>
   );

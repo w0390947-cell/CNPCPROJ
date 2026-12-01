@@ -2,8 +2,13 @@
 
 from datetime import datetime
 
-from oilfield_energy.modules.control.api import tube_contains
-from oilfield_energy.modules.control.contracts import TubeBox, TubeState
+from oilfield_energy.modules.resources.api import (
+    tube_contains,
+)
+from oilfield_energy.modules.resources.contracts import (
+    TubeBox,
+    TubeState,
+)
 
 from .contracts import InitializationFailure
 from .contracts_execution import CommandResult, ExecutionBatch, ExecutionReport

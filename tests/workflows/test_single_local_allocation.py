@@ -39,7 +39,13 @@ def test_historical_state_local_repair_preserves_target_and_complete_continuatio
     case = fixture["cases"][index]
     # Project archived physical inputs into the current algorithm for a new
     # counterfactual; never relabel the archived execution as current evidence.
-    domain = UnifiedDomain.model_validate({**case["domain"], "version": "unified-single-v7"})
+    domain = UnifiedDomain.model_validate(
+        {
+            **case["domain"],
+            "version": "unified-single-v8",
+            "devices": {**case["domain"]["devices"], "version": "cluster-device-v1"},
+        }
+    )
     state = TubeState.model_validate(case["before"])
     proposal = TubeCommand.model_validate(case["proposal"])
     model = device_model_at(domain, 0)

@@ -1,5 +1,25 @@
 ﻿# 启动与部署
 
+## 工程规范与迁移
+
+代码组织以 [ENG-ARCH-001 2.0.0](docs3/Code_Organization_Standard.md) 为准。公开边界登记在 [modules.toml](docs/architecture/modules.toml)，现有架构差距登记在[基线清单](docs/architecture/debt-baseline.toml)。
+
+开发时可运行 `python -m tools.check_architecture` 检查新增静态差距；原始差距和精确存量分别报告。静态门禁通过不代表全项目或现场能力已全面合规。共享设备响应与能量核算见[现行模型说明](docs/modeling/Shared_Device_Model.md)。
+
+## 设备主模型与历史结果
+
+离线公平对照的新合同、四种共同有限路径库方法、分层候选接入及实施边界见[公平基线实现说明](docs/modeling/Fair_Baseline_Implementation.md)。`python -m oilfield_energy.entrypoints.baseline_inputs`准备输入，`python -m oilfield_energy.entrypoints.baseline_study`运行并回放；已接入真实求解器，尚未完成全部论文实验，不能将小规模贯通输出作为方法排名。
+
+专利一和专利二的正式同步仿真共用 `cluster-device-v1`：先按滞后关系计算执行周期末的 P/Q，再规定周期内沿初末功率线性过渡。储能分别以固定充、放电效率沿该轨迹积分，换向时分开计算充电与放电电量，并校核功率过零处的周期内能量极值。即使响应系数为 1，初末功率不同时也存在过渡电量；停机过程不能按零电量处理。
+
+单微网现行联合规划模型为 `single-pq-planning-v4`。默认 SCIP 路径用同一套分钟 P/Q 约束构造经济参考和滚动计划，并逐套计算储能过渡及保持段的电量。计划见证与分钟执行证据分别记录。集群粗计划的可达性版本为 `storage-reachability-v2`，计入首个执行子步的线性过渡及其后的保持。凸协调和线性规划仍是参考松弛，以正负功率梯形近似跨零段。
+
+能量恢复指令计及随后功率归零的电量，只有停止后的能量与原任务期限、区间相容时才保留任务保证。未获认证仍表示构造未获证明，不表示物理问题无解。PCC 目标、SOC 边界、备用期限与安全限额不因模型统一而放宽。
+
+自由换向时的精确积分通过附加非凸二次约束交给 SCIP 求解；启用这些轨迹约束的物理问题不能再概括为纯 MISOCP。求解器名称、求解时间、可行性与最优性应分别报告；增加模型精度不代表经济最优性已经得到证明。
+
+旧单微网结果可按其原版本读取；旧设备模型及旧规划证据不能用新执行器重新认证。不要通过修改版本字段将历史轨迹重新标为当前证据。现场有界异步接口中独立声明并验证的硬件响应条件，仍须由对应时间认证校核；一分钟模型的响应系数不能证明这些现场条件。
+
 ## 1. 环境准备
 
 - Python：使用 3.12 执行以下命令。
@@ -42,7 +62,7 @@ Set-Location 'C:\path\to\CNPCPROJ'
 & '.\.venv\Scripts\oilfield-web.exe'
 ```
 
-该入口同时启动仿真 API 和设备模拟服务，监听 `127.0.0.1:8000`。默认模拟输入会自动生成，无需先运行命令行算例。
+仿真 API 监听 `127.0.0.1:8000`。内置算例可直接从 Web 目录选择。设备 P/Q 调试可在算例的「事件编排」中设置「设备 P/Q 指令」，并从本次仿真的「仿真过程」查看响应。
 
 ### 2.3 启动前端
 
@@ -62,19 +82,39 @@ npm.cmd run dev -- --hostname 127.0.0.1 --port 3000
 
 ```powershell
 Invoke-RestMethod 'http://127.0.0.1:8000/api/health'
-Invoke-RestMethod 'http://127.0.0.1:8000/api/demo/catalog'
 ```
 
 按以下顺序确认启动成功：
 
-1. 健康检查返回 `status: ok`，且 `solvers` 包含 `SCIP`；设备目录接口正常返回数据。
+1. 健康检查返回 `status: ok`，且 `solvers` 包含 `SCIP`。
 2. 访问 `http://127.0.0.1:3000`，确认页面加载正常、后端服务在线。
-3. 访问 `http://127.0.0.1:3000/demo-lab`，确认设备数据持续更新。
-4. 在网页中选择“单微网优化”，确认 8.2 十节点实施例页面及运行按钮正常显示。该页面运行固定的全天算例；按需启动后检查任务状态和结果。
+3. 在“单微网优化”确认可选择算例、配置并运行。从“运行记录”打开已完成任务，核对执行回放。
+4. 开展自建算例实验时，点击左侧“编辑研发算例”，或从业务页面的同名快捷入口进入。可修改接线和设备、上传预测曲线、冻结版本并核对后端运行结果。
 
-后端接口文档地址为 `http://127.0.0.1:8000/docs`。减少优化算例的计划点数仍然覆盖 24 小时，不等于只模拟较短时长，也不保证很快完成。
+后端接口文档地址为 `http://127.0.0.1:8000/docs`。Web 算例使用保存的仿真时域。独立单微网快速接口 `/api/simulations/quick` 使用内置算例的 15 分钟时段，`steps: 4` 对应一小时。命令 `oilfield-opt run --steps 4` 的单微网部分也使用这段时域，并在 `single_result.json` 保存结果及质量报告。该命令的集群部分仍以 `--steps` 指定全天采样点数。
+
+独立设备调试已退役，旧页面和设备接口随新版下线。已有遥测日志仍位于 `artifacts/system-demo-live/`，可作为历史归档读取。
 
 停止时，在前后端各自的窗口按 `Ctrl+C`。以后启动只需重复 2.2 和 2.3；依赖变化时重新执行安装命令。
+
+### 在新工作站复现新寨全天优化输入
+
+[新寨单微网输入](configs/cases/xinzhai-day.json)包含设备、网络、合成负荷及风光可用功率等完整规划输入。仿真日从北京时间 2025-09-01 00:00 开始，全天共 96 个 15 分钟时段。在工作站本机启动后端后，从仓库根目录将文件导入空白算例库。
+
+Windows PowerShell：
+
+```powershell
+Invoke-RestMethod -Method Post -ContentType 'application/json' -InFile 'configs/cases/xinzhai-day.json' -Uri 'http://127.0.0.1:8000/api/research/cases/c314d4549d605e0fa296632ae3854c1e'
+```
+
+Ubuntu：
+
+```bash
+curl --fail-with-body -H 'Content-Type: application/json' --data-binary @configs/cases/xinzhai-day.json \
+  http://127.0.0.1:8000/api/research/cases/c314d4549d605e0fa296632ae3854c1e
+```
+
+返回的 `input_sha256` 应为 `f5ae34a206a501100e634dd36b8a7d6b8d119b0c3e182a75d7fc679b5a73622c`。核对后，在工作站本机打开 Web 的“单微网优化”，选择“新寨单微网”。导入只保存输入，运行仿真需在页面另行启动。
 
 ## 3. Linux 服务器部署
 
@@ -108,7 +148,7 @@ cd web/frontend
 npm ci --include=dev
 ```
 
-保留 `--include=dev`，构建所需的 Vite 和插件也在开发依赖中。运行账户需要能够写入项目下的 `artifacts/` 和 `results/`；默认设备记录位于 `artifacts/system-demo-live/`，网页任务结果位于 `results/web_sessions/`。
+保留 `--include=dev`，构建所需的 Vite 和插件也在开发依赖中。运行账户需要能够写入项目下的 `artifacts/` 和 `results/`；网页任务结果位于 `results/web_sessions/`。
 
 ### 3.2 配置 Linux 自托管构建
 
@@ -215,7 +255,6 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now cnpc-api cnpc-frontend
 sudo systemctl status cnpc-api cnpc-frontend --no-pager
 curl --fail http://127.0.0.1:8000/api/health
-curl --fail http://127.0.0.1:8000/api/demo/catalog
 curl --fail -I http://127.0.0.1:3000
 ```
 
@@ -271,10 +310,9 @@ sudo systemctl reload nginx
 
 ```bash
 curl --fail http://192.168.1.100/api/health
-curl --fail http://192.168.1.100/api/demo/catalog
 ```
 
-访问 `http://192.168.1.100` 和 `http://192.168.1.100/demo-lab`，按 2.4 检查页面、设备数据和任务结果。需要检查实时推送时，在浏览器开发者工具的网络面板查看 `/api/simulations/.../stream`，确认 WebSocket 握手返回 `101` 并持续收到状态。
+访问 `http://192.168.1.100`，按 2.4 检查页面和任务结果。需要检查实时推送时，在浏览器开发者工具的网络面板查看 `/api/simulations/.../stream`，确认 WebSocket 握手返回 `101` 并持续收到状态。
 
 ### 3.5 配置公网域名与 HTTPS
 
@@ -314,10 +352,9 @@ sudo certbot renew --dry-run
 
 ```bash
 curl --fail -u operator https://energy.example.com/api/health
-curl --fail -u operator https://energy.example.com/api/demo/catalog
 ```
 
-打开 `https://energy.example.com`，按 2.4 检查页面、设备数据和任务结果，并确认 WebSocket 使用 `wss://` 地址且握手成功。
+打开 `https://energy.example.com`，按 2.4 检查页面和任务结果，并确认 WebSocket 使用 `wss://` 地址且握手成功。
 
 ### 3.6 更新、日志与停止
 

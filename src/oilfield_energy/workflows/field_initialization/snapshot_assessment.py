@@ -1,12 +1,14 @@
 """Fixed observed-state assessment; no optimization, simulation or state advance."""
 
-from oilfield_energy.modules.control.api import (
+from oilfield_energy.modules.power_flow.contracts import PowerInterval as I
+from oilfield_energy.modules.resources.api import (
     point_box,
     tube_contains,
     validate_device_box,
 )
-from oilfield_energy.modules.control.contracts import TubeState
-from oilfield_energy.modules.power_flow.contracts import PowerInterval as I
+from oilfield_energy.modules.resources.contracts import (
+    TubeState,
+)
 from oilfield_energy.workflows.single_execution.api import (
     device_model_at,
     unified_network_box,

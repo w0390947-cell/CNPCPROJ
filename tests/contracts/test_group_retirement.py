@@ -18,7 +18,6 @@ def test_retired_scenario_is_rejected_before_job_creation():
     assert {s.value for s in ScenarioType} == {
         "single_microgrid",
         "cluster_coordination",
-        "communication_fault",
     }
     with pytest.raises(ValidationError):
         SimulationRequest(scenario_type="group_control")

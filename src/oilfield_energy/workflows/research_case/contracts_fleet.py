@@ -1,0 +1,185 @@
+"""An executable single-grid profile attached to a saved network case."""
+
+from typing import Annotated, Literal
+
+from .contracts_local_pv import LocalOperatingRules
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    JsonValue,
+    model_validator,
+)
+
+
+Nonnegative = Annotated[FiniteFloat, Field(ge=0)]
+Positive = Annotated[FiniteFloat, Field(gt=0)]
+Efficiency = Annotated[Positive, Field(le=1)]
+
+
+class ProfileValue(BaseModel, frozen=True):
+    model_config = ConfigDict(extra="forbid")
+
+
+class FleetClusterLimits(ProfileValue):
+    import_limit_mw: Positive
+    min_power_factor: Efficiency
+    source: str = Field(min_length=1)
+    startup_generation_fraction: Annotated[Nonnegative, Field(le=1)] | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+    )
+
+
+class InitialReading(ProfileValue):
+    value: FiniteFloat
+    source: Literal["measured", "specified"]
+
+
+class ProfileDevice(ProfileValue):
+    initial_p: InitialReading | None = Field(default=None, exclude_if=lambda value: value is None)
+    initial_q: InitialReading | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+class ProfileRenewable(ProfileDevice):
+    id: str
+    bus: str
+    available_mw: tuple[Nonnegative, ...]
+    apparent_mva: Positive | None = Field(default=None, exclude_if=lambda value: value is None)
+    reactive_limit_mvar: Nonnegative = Field(default=0.0, exclude_if=lambda value: value == 0)
+    reactive_over_active: Nonnegative | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+class ProfileStorage(ProfileDevice):
+    id: str
+    bus: str
+    power_mw: Positive
+    capacity_mwh: Positive
+    initial_mwh: Nonnegative
+    minimum_mwh: Nonnegative
+    eta_charge: Efficiency
+    eta_discharge: Efficiency
+    apparent_mva: Positive | None = Field(default=None, exclude_if=lambda value: value is None)
+    reactive_limit_mvar: Nonnegative = Field(default=0.0, exclude_if=lambda value: value == 0)
+    terminal_mwh: Nonnegative | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def capacity(self):
+        if not self.minimum_mwh <= self.initial_mwh <= self.capacity_mwh or (
+            self.terminal_mwh is not None and not self.minimum_mwh <= self.terminal_mwh <= self.capacity_mwh
+        ):
+            raise ValueError("initial or terminal storage state is outside its energy range")
+        return self
+
+
+class SvgPowerFactorControl(ProfileValue):
+    """Installation-specific meter selection for standalone SVG regulation."""
+
+    target: Efficiency
+    meter_source: Literal["transformer", "equivalent", "unavailable"]
+    branch_id: str | None = None
+    bus_id: str | None = None
+
+    @model_validator(mode="after")
+    def meter_identity(self):
+        if self.meter_source == "unavailable":
+            if self.branch_id is not None or self.bus_id is not None:
+                raise ValueError("An unavailable meter cannot identify a branch terminal")
+        elif not self.branch_id or not self.bus_id:
+            raise ValueError("The SVG meter requires a branch and its low-voltage terminal")
+        return self
+
+
+class ProfileSvg(ProfileDevice):
+    id: str
+    bus: str
+    s_mva: Positive
+    low_mvar: FiniteFloat
+    high_mvar: FiniteFloat
+    startup_mvar: FiniteFloat | None = Field(default=None, exclude_if=lambda value: value is None)
+    power_factor_control: SvgPowerFactorControl | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+    @model_validator(mode="after")
+    def capability(self):
+        if (
+            not -self.s_mva <= self.low_mvar <= self.high_mvar <= self.s_mva
+            or self.startup_mvar is not None and not self.low_mvar <= self.startup_mvar <= self.high_mvar
+        ):
+            raise ValueError("SVG limits or startup Q are outside converter capability")
+        return self
+
+
+class SingleFleetProfile(ProfileValue):
+    local_rules: LocalOperatingRules | None = Field(default=None, exclude_if=lambda value: value is None)
+    schema_version: Literal["single-fleet-profile-v1"] = "single-fleet-profile-v1"
+    start: AwareDatetime
+    step_minutes: Literal[15] = 15
+    network: dict[str, JsonValue]
+    excluded_bus_ids: tuple[str, ...] = ()
+    wind: tuple[ProfileRenewable, ...] = ()
+    pv: tuple[ProfileRenewable, ...] = ()
+    storage: tuple[ProfileStorage, ...] = ()
+    svg: tuple[ProfileSvg, ...] = ()
+    p_load_mw: tuple[tuple[Nonnegative, ...], ...]
+    q_load_mvar: tuple[tuple[FiniteFloat, ...], ...]
+    purchase_price: Annotated[tuple[Nonnegative, ...], Field(min_length=1, max_length=96)]
+    min_voltage_pu: Positive
+    max_voltage_pu: Positive
+    pcc_max_mw: Positive
+    pcc_min_mw: Nonnegative = Field(default=0.0, exclude_if=lambda value: value == 0)
+    min_power_factor: Efficiency
+    storage_throughput_cny_per_mwh: Nonnegative
+    assumptions: dict[str, str] = {}
+    safe_start: bool = Field(default=False, exclude_if=lambda value: not value)
+    forecast_interpolation: Literal["hold", "linear"] | None = Field(default=None, exclude_if=lambda v: v is None)
+    terminal_energy_tolerance_mwh: Nonnegative = Field(default=1e-6, exclude_if=lambda value: value == 1e-6)
+    rolling_horizon_intervals: int | None = Field(default=None, ge=1, le=96, exclude_if=lambda value: value is None)
+
+    @property
+    def curve_interpolation(self) -> Literal["hold", "linear"]:
+        # Earlier recipe exports carried safe_start as their only recipe marker.
+        return self.forecast_interpolation or ("linear" if self.safe_start else "hold")
+
+    @property
+    def periods(self) -> int:
+        return len(self.purchase_price)
+
+    @model_validator(mode="after")
+    def axes(self):
+        branches = {
+            branch["branch_id"]: branch
+            for branch in self.network.get("branches", ())
+            if isinstance(branch, dict) and isinstance(branch.get("branch_id"), str)
+        }
+        for device in self.svg:
+            control = device.power_factor_control
+            if control is not None and control.branch_id is not None:
+                branch = branches.get(control.branch_id)
+                if branch is None or control.bus_id not in (
+                    branch.get("from_bus_id"), branch.get("to_bus_id")
+                ):
+                    raise ValueError("SVG control meter must reference a branch terminal in the fleet network")
+        if self.local_rules:
+            storage = {d.id: d for d in self.storage}
+            slots = 96 if self.local_rules.storage_schedule_clock == "daily_utc_plus_8" else self.periods
+            for key, row in self.local_rules.storage_schedule_mw.items():
+                if key not in storage or len(row) != slots or any(abs(p) > storage[key].power_mw for p in row):
+                    raise ValueError("储能运行表须匹配设备、算例时段和额定功率")
+        ids = [d.id for d in (*self.wind, *self.pv, *self.storage, *self.svg)]
+        if (
+            len(set(ids)) != len(ids)
+            or len(set(self.excluded_bus_ids)) != len(self.excluded_bus_ids)
+            or len(self.p_load_mw) != self.periods
+            or len(self.q_load_mvar) != self.periods
+            or any(len(r.available_mw) != self.periods for r in (*self.wind, *self.pv))
+            or not self.min_voltage_pu <= 1 <= self.max_voltage_pu
+            or self.pcc_min_mw > self.pcc_max_mw
+        ):
+            raise ValueError(
+                "inconsistent profile clock, device identity or voltage limits"
+            )
+        return self

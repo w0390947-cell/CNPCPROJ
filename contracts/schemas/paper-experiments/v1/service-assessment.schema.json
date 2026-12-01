@@ -1,0 +1,589 @@
+{
+  "$defs": {
+    "ErrorRange": {
+      "additionalProperties": false,
+      "properties": {
+        "low": {
+          "title": "Low",
+          "type": "number"
+        },
+        "high": {
+          "title": "High",
+          "type": "number"
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "ErrorRange",
+      "type": "object"
+    },
+    "ServiceEndpointError": {
+      "additionalProperties": false,
+      "properties": {
+        "request_minute": {
+          "title": "Request Minute",
+          "type": "integer"
+        },
+        "response_minute": {
+          "title": "Response Minute",
+          "type": "integer"
+        },
+        "requested_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Requested Mw",
+          "type": "array"
+        },
+        "regional_error_mw": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ErrorRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Regional Error Mw",
+          "type": "array"
+        },
+        "cluster_error_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "regional_absolute_relative": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ErrorRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Regional Absolute Relative",
+          "type": "array"
+        },
+        "cluster_absolute_relative": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "request_minute",
+        "response_minute",
+        "requested_mw",
+        "regional_error_mw",
+        "cluster_error_mw",
+        "regional_absolute_relative",
+        "cluster_absolute_relative"
+      ],
+      "title": "ServiceEndpointError",
+      "type": "object"
+    },
+    "ServiceErrorSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "amplitude_mw": {
+          "minimum": 0,
+          "title": "Amplitude Mw",
+          "type": "number"
+        },
+        "expected_nodes": {
+          "minimum": 0,
+          "title": "Expected Nodes",
+          "type": "integer"
+        },
+        "observed_nodes": {
+          "minimum": 0,
+          "title": "Observed Nodes",
+          "type": "integer"
+        },
+        "missing_nodes": {
+          "minimum": 0,
+          "title": "Missing Nodes",
+          "type": "integer"
+        },
+        "max_absolute_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rmse_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max_absolute_relative": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rmse_relative": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "amplitude_mw",
+        "expected_nodes",
+        "observed_nodes",
+        "missing_nodes",
+        "max_absolute_mw",
+        "rmse_mw",
+        "max_absolute_relative",
+        "rmse_relative"
+      ],
+      "title": "ServiceErrorSummary",
+      "type": "object"
+    },
+    "ServiceEventAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "call_id": {
+          "title": "Call Id",
+          "type": "string"
+        },
+        "start_minute": {
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "end_minute": {
+          "title": "End Minute",
+          "type": "integer"
+        },
+        "admission": {
+          "enum": [
+            "accepted",
+            "rejected",
+            "unknown"
+          ],
+          "title": "Admission",
+          "type": "string"
+        },
+        "strict_complete_delivery": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Strict Complete Delivery"
+        },
+        "physical_certification": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Physical Certification",
+          "type": "string"
+        },
+        "observed_physical_violation": {
+          "title": "Observed Physical Violation",
+          "type": "boolean"
+        },
+        "withdrawn": {
+          "title": "Withdrawn",
+          "type": "boolean"
+        },
+        "returned_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Returned Minute"
+        },
+        "return_status": {
+          "enum": [
+            "returned",
+            "not_observed",
+            "not_applicable"
+          ],
+          "title": "Return Status",
+          "type": "string"
+        },
+        "observation_end_minute": {
+          "title": "Observation End Minute",
+          "type": "integer"
+        },
+        "return_window_complete": {
+          "title": "Return Window Complete",
+          "type": "boolean"
+        },
+        "regional_errors": {
+          "items": {
+            "$ref": "#/$defs/ServiceErrorSummary"
+          },
+          "title": "Regional Errors",
+          "type": "array"
+        },
+        "cluster_errors": {
+          "$ref": "#/$defs/ServiceErrorSummary"
+        },
+        "endpoints": {
+          "items": {
+            "$ref": "#/$defs/ServiceEndpointError"
+          },
+          "title": "Endpoints",
+          "type": "array"
+        },
+        "thresholds": {
+          "items": {
+            "$ref": "#/$defs/ServiceEventThreshold"
+          },
+          "title": "Thresholds",
+          "type": "array"
+        }
+      },
+      "required": [
+        "call_id",
+        "start_minute",
+        "end_minute",
+        "admission",
+        "strict_complete_delivery",
+        "physical_certification",
+        "observed_physical_violation",
+        "withdrawn",
+        "returned_minute",
+        "return_status",
+        "observation_end_minute",
+        "return_window_complete",
+        "regional_errors",
+        "cluster_errors",
+        "endpoints",
+        "thresholds"
+      ],
+      "title": "ServiceEventAssessment",
+      "type": "object"
+    },
+    "ServiceEventThreshold": {
+      "additionalProperties": false,
+      "properties": {
+        "threshold": {
+          "title": "Threshold",
+          "type": "number"
+        },
+        "regions": {
+          "items": {
+            "enum": [
+              "passed",
+              "failed",
+              "unknown",
+              "not_applicable"
+            ],
+            "type": "string"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "cluster": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Cluster",
+          "type": "string"
+        },
+        "tracking": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Tracking",
+          "type": "string"
+        },
+        "safe_delivery": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Safe Delivery",
+          "type": "string"
+        },
+        "delivery_and_return": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Delivery And Return",
+          "type": "string"
+        }
+      },
+      "required": [
+        "threshold",
+        "regions",
+        "cluster",
+        "tracking",
+        "safe_delivery",
+        "delivery_and_return"
+      ],
+      "title": "ServiceEventThreshold",
+      "type": "object"
+    },
+    "ServiceThresholdSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "threshold": {
+          "title": "Threshold",
+          "type": "number"
+        },
+        "external_offers": {
+          "title": "External Offers",
+          "type": "integer"
+        },
+        "accepted": {
+          "title": "Accepted",
+          "type": "integer"
+        },
+        "rejected": {
+          "title": "Rejected",
+          "type": "integer"
+        },
+        "admission_unknown": {
+          "title": "Admission Unknown",
+          "type": "integer"
+        },
+        "tracking_passed": {
+          "title": "Tracking Passed",
+          "type": "integer"
+        },
+        "tracking_failed": {
+          "title": "Tracking Failed",
+          "type": "integer"
+        },
+        "tracking_unknown": {
+          "title": "Tracking Unknown",
+          "type": "integer"
+        },
+        "tracking_not_applicable": {
+          "title": "Tracking Not Applicable",
+          "type": "integer"
+        },
+        "safe_delivery_passed": {
+          "title": "Safe Delivery Passed",
+          "type": "integer"
+        },
+        "safe_delivery_failed": {
+          "title": "Safe Delivery Failed",
+          "type": "integer"
+        },
+        "safe_delivery_unknown": {
+          "title": "Safe Delivery Unknown",
+          "type": "integer"
+        },
+        "delivery_and_return_passed": {
+          "title": "Delivery And Return Passed",
+          "type": "integer"
+        },
+        "acceptance_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Acceptance Rate"
+        },
+        "accepted_tracking_success_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accepted Tracking Success Rate"
+        },
+        "external_tracking_success_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Tracking Success Rate"
+        },
+        "accepted_safe_delivery_success_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accepted Safe Delivery Success Rate"
+        },
+        "external_safe_delivery_success_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Safe Delivery Success Rate"
+        }
+      },
+      "required": [
+        "threshold",
+        "external_offers",
+        "accepted",
+        "rejected",
+        "admission_unknown",
+        "tracking_passed",
+        "tracking_failed",
+        "tracking_unknown",
+        "tracking_not_applicable",
+        "safe_delivery_passed",
+        "safe_delivery_failed",
+        "safe_delivery_unknown",
+        "delivery_and_return_passed",
+        "acceptance_rate",
+        "accepted_tracking_success_rate",
+        "external_tracking_success_rate",
+        "accepted_safe_delivery_success_rate",
+        "external_safe_delivery_success_rate"
+      ],
+      "title": "ServiceThresholdSummary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "e5-relative-endpoint-v1",
+      "default": "e5-relative-endpoint-v1",
+      "title": "Version",
+      "type": "string"
+    },
+    "input_sha256": {
+      "title": "Input Sha256",
+      "type": "string"
+    },
+    "result_sha256": {
+      "title": "Result Sha256",
+      "type": "string"
+    },
+    "primary_threshold": {
+      "default": 0.01,
+      "title": "Primary Threshold",
+      "type": "number"
+    },
+    "normalization": {
+      "const": "declared_regional_R_and_sum_R",
+      "default": "declared_regional_R_and_sum_R",
+      "title": "Normalization",
+      "type": "string"
+    },
+    "timing": {
+      "const": "request_k_against_endpoint_k_plus_1",
+      "default": "request_k_against_endpoint_k_plus_1",
+      "title": "Timing",
+      "type": "string"
+    },
+    "error_scope": {
+      "const": "recorded_interval_bounds_observed_nodes_only",
+      "default": "recorded_interval_bounds_observed_nodes_only",
+      "title": "Error Scope",
+      "type": "string"
+    },
+    "regions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Regions",
+      "type": "array"
+    },
+    "events": {
+      "items": {
+        "$ref": "#/$defs/ServiceEventAssessment"
+      },
+      "title": "Events",
+      "type": "array"
+    },
+    "thresholds": {
+      "items": {
+        "$ref": "#/$defs/ServiceThresholdSummary"
+      },
+      "title": "Thresholds",
+      "type": "array"
+    },
+    "publication_ready": {
+      "const": false,
+      "default": false,
+      "title": "Publication Ready",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "input_sha256",
+    "result_sha256",
+    "regions",
+    "events",
+    "thresholds"
+  ],
+  "title": "ServiceAssessment",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.baseline_study.contracts_service_metrics.ServiceAssessment; do not edit."
+}

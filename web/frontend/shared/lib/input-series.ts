@@ -3,8 +3,8 @@ import type {
   UnifiedDomain,
   UnifiedStep,
 } from '../api/generated/single-execution';
-import type { Patent2Inputs } from '../api/generated/patent2';
-import type { ExecutionView } from '../../features/patent2/model';
+import type { ClusterRunInputs } from '../api/generated/cluster-live';
+import type { ClusterExecution } from '../api/generated/cluster-execution';
 
 export type InputRange = { low: number; high: number };
 export type InputMetric = {
@@ -48,11 +48,12 @@ export function singleInputRegion(
   total: number,
   forecast?: PlantInputs | null,
   rows: Observation[] = [],
+  name = '单微网',
 ): InputRegion {
   const observed = new Map(rows.map((r) => [r.step, r.observed]));
   const resources = domain.devices.resources;
   return {
-    name: 'SC',
+    name,
     total,
     metrics: specs.map((spec) => {
       const get = (
@@ -114,8 +115,8 @@ export function singleInputRegion(
 }
 
 export function clusterInputRegions(
-  inputs?: Patent2Inputs | null,
-  execution?: ExecutionView,
+  inputs?: Pick<ClusterRunInputs, 'regions' | 'duration_minutes' | 'interval_minutes'> | null,
+  execution?: Pick<ClusterExecution, 'safety'>,
 ): InputRegion[] {
   const regions = execution?.safety?.domain.regions;
   const names =
@@ -123,7 +124,7 @@ export function clusterInputRegions(
   return names.map((name) => {
     const domain = regions?.find((r) => r.region === name);
     const raw = inputs?.regions.find((r) => r.name === name);
-    const total = domain?.forecasts.length || 60;
+    const total = Math.ceil(inputs?.duration_minutes ?? domain?.forecasts.length ?? 0);
     const index = regions?.findIndex((r) => r.region === name) ?? -1;
     const observed = new Map(
       (execution?.safety?.steps ?? []).map((s) => [
@@ -159,10 +160,9 @@ export function clusterInputRegions(
           ];
         return {
           ...spec,
-          // The fixed cluster example declares four 15-minute forecast periods.
           forecast: Array.from({ length: total }, (_, i) =>
-            source
-              ? sum(Object.values(source).map((v) => v[Math.floor(i / 15)]))
+            source && inputs
+              ? sum(Object.values(source).map((v) => v[Math.floor(i / inputs.interval_minutes)]))
               : null,
           ),
           declared: Array.from({ length: total }, (_, i) =>

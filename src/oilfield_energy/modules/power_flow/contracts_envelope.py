@@ -66,6 +66,21 @@ class RadialEnvelope(EnvelopeValue, frozen=True):
         return self
 
 
+class ACPointObservation(EnvelopeValue, frozen=True):
+    """Floating point solution, not an all-inputs interval certificate."""
+
+    voltage_pu: tuple[float, ...]
+    sending_mva: tuple[float, ...]
+    receiving_mva: tuple[float, ...]
+    pcc_p_mw: float
+    pcc_q_mvar: float
+    # Signed sending/receiving terminal powers, both along the parent-to-child axis.
+    sending_p_mw: tuple[float, ...] = Field(default=(), exclude_if=lambda values: not values)
+    sending_q_mvar: tuple[float, ...] = Field(default=(), exclude_if=lambda values: not values)
+    receiving_p_mw: tuple[float, ...] = Field(default=(), exclude_if=lambda values: not values)
+    receiving_q_mvar: tuple[float, ...] = Field(default=(), exclude_if=lambda values: not values)
+
+
 class ACBoxCertificate(EnvelopeValue, frozen=True):
     """Bounds imply existence and uniqueness only inside the recorded voltage discs."""
 
@@ -115,4 +130,33 @@ class ACBoxCertificate(EnvelopeValue, frozen=True):
             or self.pcc_q_mvar is None
         ):
             raise ValueError("AC box certificate is incomplete")
+        return self
+
+
+class ACPowerEnclosure(EnvelopeValue, frozen=True):
+    """Conditional high-voltage power bounds; engineering limits are NOT assessed."""
+
+    model: Literal["radial-ac-power-only-v1"] = "radial-ac-power-only-v1"
+    enclosed: bool
+    reason: str = ""
+    voltage_floor_pu: float | None = Field(default=None, gt=0)
+    contraction_upper: float | None = Field(default=None, ge=0, lt=1)
+    high_voltage_uniqueness_upper: float | None = Field(default=None, ge=0, lt=1)
+    pcc_p_mw: PowerInterval | None = None
+    pcc_q_mvar: PowerInterval | None = None
+    engineering_safety_certified: Literal[False] = False
+
+    @model_validator(mode="after")
+    def complete(self) -> "ACPowerEnclosure":
+        if self.enclosed and any(
+            value is None
+            for value in (
+                self.voltage_floor_pu,
+                self.contraction_upper,
+                self.high_voltage_uniqueness_upper,
+                self.pcc_p_mw,
+                self.pcc_q_mvar,
+            )
+        ):
+            raise ValueError("mathematical AC power enclosure is incomplete")
         return self

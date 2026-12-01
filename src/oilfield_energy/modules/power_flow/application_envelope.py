@@ -12,7 +12,12 @@ from math import acos, isfinite, tan
 
 from oilfield_energy.kernel.enclosures import lower, magnitude, upper
 
-from .contracts_envelope import ACBoxCertificate, PowerInterval, RadialEnvelope
+from .contracts_envelope import (
+    ACBoxCertificate,
+    ACPointObservation,
+    PowerInterval,
+    RadialEnvelope,
+)
 
 
 @dataclass(frozen=True)
@@ -82,9 +87,10 @@ def _point_voltages(
     return tuple(voltage)
 
 
-def radial_point_response(
-    network: RadialEnvelope, p_mw: tuple[float, ...], q_mvar: tuple[float, ...]
-) -> tuple[float, float]:
+def radial_point_observation(
+    network: RadialEnvelope, p_mw: tuple[float, ...], q_mvar: tuple[float, ...],
+    *, branch_powers: bool = False,
+) -> "ACPointObservation":
     """Fixed-demand floating AC response for numerical proposals, not a certificate."""
     if len(p_mw) != len(network.buses) or len(q_mvar) != len(network.buses):
         raise ValueError("point demand bus axis differs")
@@ -113,7 +119,35 @@ def radial_point_response(
     power = (
         voltage[network.slack] * current[network.slack].conjugate() * network.base_mva
     )
-    return float(power.real), float(power.imag)
+    sending = tuple(
+        voltage[line.parent] / line.tap * current[line.child].conjugate()
+        for line in network.branches
+    )
+    receiving = tuple(
+        voltage[line.child] * current[line.child].conjugate()
+        for line in network.branches
+    )
+    terminal_powers = {
+        "sending_p_mw": tuple(s.real * network.base_mva for s in sending),
+        "sending_q_mvar": tuple(s.imag * network.base_mva for s in sending),
+        "receiving_p_mw": tuple(s.real * network.base_mva for s in receiving),
+        "receiving_q_mvar": tuple(s.imag * network.base_mva for s in receiving),
+    } if branch_powers else {}
+    return ACPointObservation(
+        voltage_pu=tuple(abs(v) for v in voltage),
+        sending_mva=tuple(abs(s) * network.base_mva for s in sending),
+        receiving_mva=tuple(abs(s) * network.base_mva for s in receiving),
+        pcc_p_mw=float(power.real),
+        pcc_q_mvar=float(power.imag),
+        **terminal_powers,
+    )
+
+
+def radial_point_response(
+    network: RadialEnvelope, p_mw: tuple[float, ...], q_mvar: tuple[float, ...]
+) -> tuple[float, float]:
+    observation = radial_point_observation(network, p_mw, q_mvar)
+    return observation.pcc_p_mw, observation.pcc_q_mvar
 
 
 def radial_proposal_margins(
@@ -157,6 +191,29 @@ def certify_ac_box(
     stability or selection of that solution by a physical transient system.
     Failure of this sufficient test says unproven, never physically infeasible.
     """
+    return _certify_ac_box(network, p_mw, q_mvar, branch_power=False)[0]
+
+
+def certify_ac_box_with_branch_power(
+    network: RadialEnvelope,
+    p_mw: tuple[PowerInterval, ...],
+    q_mvar: tuple[PowerInterval, ...],
+) -> tuple[ACBoxCertificate, tuple[PowerInterval, ...]]:
+    """Also enclose sending-end MW in branch order, positive from parent to child.
+
+    A nonempty power axis uses the same AC solution enclosure as the certificate.
+    It can be available even when that enclosure fails an engineering limit.
+    """
+    return _certify_ac_box(network, p_mw, q_mvar, branch_power=True)
+
+
+def _certify_ac_box(
+    network: RadialEnvelope,
+    p_mw: tuple[PowerInterval, ...],
+    q_mvar: tuple[PowerInterval, ...],
+    *,
+    branch_power: bool,
+) -> tuple[ACBoxCertificate, tuple[PowerInterval, ...]]:
     n = len(network.buses)
     if len(p_mw) != n or len(q_mvar) != n:
         raise ValueError("AC box bus axis differs from network")
@@ -176,7 +233,7 @@ def certify_ac_box(
     try:
         proposed = _centre(network, demand)
     except (ValueError, ZeroDivisionError, OverflowError):
-        return ACBoxCertificate(certified=False, reason="voltage centre unavailable")
+        return ACBoxCertificate(certified=False, reason="voltage centre unavailable"), ()
     v = [_Complex(F(z.real), F(z.imag)) for z in proposed]
     norms = [z.norm() for z in v]
     source = network.slack_voltage_bounds_pu
@@ -204,47 +261,56 @@ def certify_ac_box(
             - _Complex(F(line.r_pu), F(line.x_pu)) * currents[line.child]
         )
     residual = [(a - b).norm()[1] for a, b in zip(mapped, v, strict=True)]
+    # These exact bounds are independent of the trial disc radius. Compute
+    # them once per proof, retaining the same rational arithmetic and order.
+    demand_norms = [s.norm()[1] for s in demand]
+    impedance_norms = [
+        magnitude(F(line.r_pu), F(line.x_pu))[1] for line in network.branches
+    ]
     # At most one solution whose bus magnitudes meet Vmin. This separate
     # pairwise bound makes adjacent accepted discs refer to the same branch;
     # existence and safety still come from the self-map below, not from Vmin.
     unique_current = [
         F(0)
         if i == network.slack
-        else (demand[i].norm()[1] + uncertainty[i]) / F(network.voltage_min_pu) ** 2
+        else (demand_norms[i] + uncertainty[i]) / F(network.voltage_min_pu) ** 2
         + abs(shunts[i])
         for i in range(n)
     ]
     for line in reversed(network.branches):
         unique_current[line.parent] += unique_current[line.child] / F(line.tap)
     unique_gain = [F(0)] * n
-    for line in network.branches:
+    for line, zabs in zip(network.branches, impedance_norms, strict=True):
         unique_gain[line.child] = (
-            unique_gain[line.parent] / F(line.tap)
-            + magnitude(F(line.r_pu), F(line.x_pu))[1] * unique_current[line.child]
+            unique_gain[line.parent] / F(line.tap) + zabs * unique_current[line.child]
         )
     if max(unique_gain) >= 1:
-        return ACBoxCertificate(
-            certified=False, reason="high-voltage uniqueness bound unavailable"
+        return (
+            ACBoxCertificate(certified=False, reason="high-voltage uniqueness bound unavailable"),
+            (),
         )
+    minimum_radius = F(0)
     # Radius proposals never enter acceptance without exact re-evaluation.
     last_reason = "no self-mapping contraction disc found"
     for exponent in range(-12, 0):
         for factor in (1, 2, 5):
             radius = F(factor, 10 ** (-exponent))
+            if radius < minimum_radius:
+                continue
             radii = [source_radius if i == network.slack else radius for i in range(n)]
             floors = [norms[i][0] - radii[i] for i in range(n)]
             if min(floors) <= 0:
                 continue
             di = [
                 uncertainty[i] / floors[i]
-                + demand[i].norm()[1] * radii[i] / (norms[i][0] * floors[i])
+                + demand_norms[i] * radii[i] / (norms[i][0] * floors[i])
                 + abs(shunts[i]) * radii[i]
                 for i in range(n)
             ]
             lipschitz = [
                 F(0)
                 if i == network.slack
-                else (demand[i].norm()[1] + uncertainty[i]) / floors[i] ** 2
+                else (demand_norms[i] + uncertainty[i]) / floors[i] ** 2
                 + abs(shunts[i])
                 for i in range(n)
             ]
@@ -255,13 +321,21 @@ def certify_ac_box(
             # The slack is an uncertain parameter, not an iterated unknown.
             # Its radius propagates through each tap; uniqueness is per source value.
             dv[network.slack] = source_radius
-            for line in network.branches:
-                zabs = magnitude(F(line.r_pu), F(line.x_pu))[1]
+            for line, zabs in zip(network.branches, impedance_norms, strict=True):
                 dv[line.child] = dv[line.parent] / F(line.tap) + zabs * di[line.child]
                 gain[line.child] = (
                     gain[line.parent] / F(line.tap) + zabs * lipschitz[line.child]
                 )
-            if max(gain) >= 1 or any(residual[i] + dv[i] > radii[i] for i in range(n)):
+            if max(gain) >= 1:
+                continue
+            # With increasing trial radius, floors decrease and each error
+            # bound di and dv is nondecreasing. Until this required radius is
+            # reached, rebuilding the work arrays can only fail the self-map.
+            minimum_radius = max(
+                (residual[i] + dv[i] for i in range(n) if i != network.slack),
+                default=F(0),
+            )
+            if minimum_radius > radius or residual[network.slack] + dv[network.slack] > source_radius:
                 continue
             voltage_bounds = tuple(
                 PowerInterval(low=lower(floors[i]), high=upper(norms[i][1] + radii[i]))
@@ -269,21 +343,30 @@ def certify_ac_box(
             )
             branch_bounds: list[F] = []
             current_bounds: list[PowerInterval] = []
+            sending_bounds: list[PowerInterval] = []
             for line in network.branches:
+                parent, child, tap = line.parent, line.child, F(line.tap)
                 vmax = max(
-                    (norms[line.parent][1] + radii[line.parent]) / F(line.tap),
-                    norms[line.child][1] + radii[line.child],
+                    (norms[parent][1] + radii[parent]) / tap,
+                    norms[child][1] + radii[child],
                 )
-                branch_bounds.append(
-                    vmax * (currents[line.child].norm()[1] + di[line.child]) * base
-                )
-                cm = currents[line.child].norm()
+                cm = currents[child].norm()
+                branch_bounds.append(vmax * (cm[1] + di[child]) * base)
                 current_bounds.append(
                     PowerInterval(
-                        low=lower(max(F(0), cm[0] - di[line.child])),
-                        high=upper(cm[1] + di[line.child]),
+                        low=lower(max(F(0), cm[0] - di[child])),
+                        high=upper(cm[1] + di[child]),
                     )
                 )
+                if branch_power:
+                    centre = (v[parent] * currents[child].conjugate()).real * base / tap
+                    # Enclose V_parent/tap times conjugate(I_child), including the cross term.
+                    spread = base / tap * (
+                        norms[parent][1] * di[child] + radii[parent] * (cm[1] + di[child])
+                    )
+                    sending_bounds.append(PowerInterval(
+                        low=lower(centre - spread), high=upper(centre + spread)
+                    ))
             pcc = (
                 currents[network.slack]
                 .conjugate()
@@ -316,7 +399,7 @@ def certify_ac_box(
                 1 - pf**2
             ):
                 reasons.append("power factor envelope")
-            return ACBoxCertificate(
+            certificate = ACBoxCertificate(
                 model="radial-ac-disc-v2" if source else "radial-ac-disc-v1",
                 slack_voltage_input_pu=source,
                 certified=not reasons,
@@ -331,4 +414,5 @@ def certify_ac_box(
                 pcc_p_mw=PowerInterval(low=lower(plow), high=upper(phigh)),
                 pcc_q_mvar=PowerInterval(low=lower(qlow), high=upper(qhigh)),
             )
-    return ACBoxCertificate(certified=False, reason=last_reason)
+            return certificate, tuple(sending_bounds)
+    return ACBoxCertificate(certified=False, reason=last_reason), ()

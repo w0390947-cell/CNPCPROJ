@@ -1,6 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { jobProgressPresentation } from '../features/simulation-progress/model.ts';
+import {
+  compactRunStatus,
+  jobProgressPresentation,
+} from '../features/simulation-progress/model.ts';
+
+test('compact status gives connection and verified result states precedence', () => {
+  for (const [service, run, job, cancelling, label] of [
+    ['checking', 'ready', undefined, false, '连接服务中'],
+    ['offline', 'running', 'running', false, '服务离线'],
+    ['online', 'ready', undefined, false, '待运行'],
+    ['online', 'running', undefined, false, '正在准备'],
+    ['online', 'running', 'queued', false, '排队中'],
+    ['online', 'running', 'running', true, '正在取消'],
+    ['online', 'running', 'succeeded', false, '载入结果中'],
+    ['online', 'error', 'succeeded', false, '计算已完成，结果读取失败'],
+    ['online', 'error', 'interrupted', false, '已中断'],
+    ['online', 'cancelled', 'cancelled', true, '已取消'],
+    ['online', 'success', 'succeeded', false, '已完成'],
+  ]) {
+    assert.equal(compactRunStatus(service, run, job, cancelling).label, label);
+  }
+  assert.equal(compactRunStatus('online', 'success', 'succeeded', false, true).label, '未完成');
+});
 
 const status = (completed = 0) => ({
   state: 'running',

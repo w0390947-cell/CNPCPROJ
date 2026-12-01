@@ -135,12 +135,12 @@ def test_future_ceiling_and_uncoordinated_q_drop_are_not_relaxed():
     assert pq_witness_violation(bad) > 0.09
 
 
-def test_storage_cannot_change_power_during_a_claimed_interval_hold():
+def test_storage_can_move_during_explicit_transition_before_interval_hold():
     w = example()
     commands = list(w.commands[0])
     commands[0] = commands[0].model_copy(update={"p_mw": (1.52, 0.1)})
     bad = w.model_copy(update={"commands": (tuple(commands),)})
-    assert pq_witness_violation(bad) >= 0.1
+    assert pq_witness_violation(bad) < 1e-12
 
 
 def test_joint_command_capability_and_endpoint_tampering_are_detected():

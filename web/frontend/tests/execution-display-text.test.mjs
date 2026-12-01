@@ -1,6 +1,43 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { executionDisplayText } from '../shared/lib/execution-display-text.ts';
+import {
+  executionDisplayText,
+  validationExplanation,
+} from '../shared/lib/execution-display-text.ts';
+
+test('regional PF wording uses the recorded regional limit and preserves archived evidence', () => {
+  const check = {
+    code: 'POWER_FACTOR',
+    scope: 'YA_B',
+    explanation: '功率因数不低于项目下限',
+  };
+  const result = {
+    cluster_execution: {
+      safety: {
+        domain: {
+          pf_target: 0.95,
+          regions: [
+            { region: 'SC', network: { pf_min: 0.91 } },
+            { region: 'YA_B', network: { pf_min: 0.93 } },
+          ],
+        },
+      },
+    },
+  };
+  assert.equal(
+    validationExplanation(check, result),
+    'YA_B 区域 PCC 功率因数下限为 0.93',
+  );
+  assert.equal(
+    validationExplanation(check),
+    '校核区域 PCC 功率因数是否达到算例设定的下限',
+  );
+  assert.equal(
+    validationExplanation({ ...check, explanation: '缺少量测' }, result),
+    '缺少量测',
+  );
+  assert.equal(check.explanation, '功率因数不低于项目下限');
+});
 
 test('source descriptions retain parameters while omitting field comparison clauses', () => {
   const cases = [

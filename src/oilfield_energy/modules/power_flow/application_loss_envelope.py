@@ -4,7 +4,22 @@ from fractions import Fraction
 from math import inf, isfinite, nextafter
 
 from oilfield_energy.kernel.enclosures import lower, upper
+from .contracts import NetworkEnvelopeFailure, PowerFactorEnvelopeFailure
 from .contracts_envelope import ACBoxCertificate, PowerInterval, RadialEnvelope
+
+
+def require_ac_certificate(
+    cert: ACBoxCertificate, region: str, minute: int, minimum_pf: float,
+    context: str,
+) -> tuple[PowerInterval, PowerInterval]:
+    """Preserve the independent rejection evidence, including the signed PCC bounds."""
+    reason = f"{context}: {cert.reason}"
+    if cert.pcc_p_mw is not None and cert.pcc_q_mvar is not None:
+        if cert.certified:
+            return cert.pcc_p_mw, cert.pcc_q_mvar
+        if cert.reason == "power factor envelope":
+            raise PowerFactorEnvelopeFailure(reason, region, minute, minimum_pf, cert.pcc_p_mw, cert.pcc_q_mvar)
+    raise NetworkEnvelopeFailure(reason, region, minute, cert)
 
 
 def certified_ac_loss_bounds(

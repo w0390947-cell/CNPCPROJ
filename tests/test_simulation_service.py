@@ -88,15 +88,6 @@ class SimulationServiceTests(unittest.TestCase):
         self.assertTrue(all(item.total_stages == 6 for item in self.progress))
         self.assertTrue(any(item.rolling is not None for item in self.progress))
 
-    def test_contract_rejects_reversed_communication_outage(self) -> None:
-        with self.assertRaises(ValueError):
-            SimulationRequest(
-                scenario_type=ScenarioType.COMMUNICATION_FAULT,
-                communication_outage_start_iteration=20,
-                communication_outage_end_iteration=10,
-            )
-
-
 class MultiScenarioServiceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -106,15 +97,6 @@ class MultiScenarioServiceTests(unittest.TestCase):
             steps=4,
             admm_max_iterations=220,
         ))
-        cls.fault = run_simulation(SimulationRequest(
-            name="4点通信故障",
-            scenario_type=ScenarioType.COMMUNICATION_FAULT,
-            steps=4,
-            admm_max_iterations=220,
-            communication_outage_start_iteration=3,
-            communication_outage_end_iteration=8,
-        ))
-
     def test_cluster_coordination_contains_real_admm_and_three_regions(self) -> None:
         self.assertEqual(self.cluster.executive_summary.overall_passed,
                          all(i.passed for i in self.cluster.validation_items))
@@ -126,23 +108,8 @@ class MultiScenarioServiceTests(unittest.TestCase):
         self.assertTrue(self.cluster.solver["success"])
         self.assertEqual(self.cluster.communication.dropped, 0)
 
-    def test_communication_fault_records_outage_and_recovery(self) -> None:
-        self.assertEqual(self.fault.executive_summary.overall_passed,
-                         all(i.passed for i in self.fault.validation_items))
-        self.assertEqual(len(self.fault.cluster_execution.stages), 3)
-        self.assertGreater(self.fault.communication.dropped, 0)
-        self.assertGreater(self.fault.communication.outage_dropped, 0)
-        self.assertGreater(self.fault.communication.fallback_uses, 0)
-        self.assertEqual(self.fault.communication.outage_region, "YA_B")
-        self.assertEqual(
-            self.fault.admm_history[-1].convergence_streak,
-            3,
-        )
-
-
     def test_all_scenario_results_are_strict_json(self) -> None:
-        for result in (self.cluster, self.fault):
-            json.dumps(result.model_dump(mode="json"), ensure_ascii=False, allow_nan=False)
+        json.dumps(self.cluster.model_dump(mode="json"), ensure_ascii=False, allow_nan=False)
 
     def test_cluster_timeseries_has_real_aggregate_balance_inputs(self) -> None:
         for point in self.cluster.cluster_timeseries:

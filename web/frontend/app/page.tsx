@@ -1,5 +1,13 @@
-import SingleCasePage from '@/features/single-execution/case-page';
+import { redirect } from 'next/navigation';
+import { simulationPages } from '@/shared/lib/simulation-pages';
 
-export default function Home() {
-  return <SingleCasePage />;
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ simulation?: string | string[] }>;
+}) {
+  const { simulation } = await searchParams;
+  const id = Array.isArray(simulation) ? simulation[0] : simulation;
+  const path = simulationPages.single_microgrid.href;
+  redirect(id ? `${path}?simulation=${encodeURIComponent(id)}` : path);
 }

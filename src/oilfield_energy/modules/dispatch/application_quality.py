@@ -39,7 +39,10 @@ def solve_for_quality(
                     observation.objective_cny is not None
                     and (
                         prior.objective_cny is None
-                        or observation.objective_cny < prior.objective_cny
+                        or (
+                            observation.model_digest == prior.model_digest
+                            and observation.objective_cny < prior.objective_cny
+                        )
                     )
                 )
             )
@@ -54,10 +57,10 @@ def solve_for_quality(
             selected = value, len(attempts)
             status = "satisfied"
             break
-        if observation.solver_status == "infeasible":
+        if observation.solver_status == "infeasible" and not observation.budget_exhausted:
             status = "stopped" if prior is not None and prior.feasible else "infeasible"
             break
-        if observation.solver_status != "timelimit":
+        if observation.solver_status != "timelimit" and not observation.budget_exhausted:
             status = "stopped"
             break
         status = "budget_exhausted"

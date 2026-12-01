@@ -1,2 +1,4 @@
 export { SingleExecutionPanel } from './ui';
-export { SingleExecutionDemo } from './demo';
+export { NetworkTopology } from './network-topology';
+export { SingleRunEvidence } from './workspace';
+export { SingleReferencePlan } from './reference-plan';

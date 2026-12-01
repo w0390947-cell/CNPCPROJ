@@ -1,0 +1,1497 @@
+{
+  "$defs": {
+    "AvailabilitySummary": {
+      "additionalProperties": false,
+      "properties": {
+        "observed_minutes": {
+          "minimum": 0,
+          "title": "Observed Minutes",
+          "type": "integer"
+        },
+        "certified_minutes": {
+          "minimum": 0,
+          "title": "Certified Minutes",
+          "type": "integer"
+        },
+        "unknown_minutes": {
+          "minimum": 0,
+          "title": "Unknown Minutes",
+          "type": "integer"
+        },
+        "failed_minutes": {
+          "minimum": 0,
+          "title": "Failed Minutes",
+          "type": "integer"
+        },
+        "occupied_minutes": {
+          "minimum": 0,
+          "title": "Occupied Minutes",
+          "type": "integer"
+        },
+        "accepting_minutes": {
+          "minimum": 0,
+          "title": "Accepting Minutes",
+          "type": "integer"
+        },
+        "certified_fraction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Certified Fraction"
+        },
+        "accepting_fraction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accepting Fraction"
+        },
+        "timing": {
+          "const": "minute_start_nodes_0_to_T_minus_1; endpoint_T_not_an_extra_minute",
+          "default": "minute_start_nodes_0_to_T_minus_1; endpoint_T_not_an_extra_minute",
+          "title": "Timing",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observed_minutes",
+        "certified_minutes",
+        "unknown_minutes",
+        "failed_minutes",
+        "occupied_minutes",
+        "accepting_minutes",
+        "certified_fraction",
+        "accepting_fraction"
+      ],
+      "title": "AvailabilitySummary",
+      "type": "object"
+    },
+    "ComparisonIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "comparison-identity-v1",
+          "default": "comparison-identity-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        },
+        "common_input_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Common Input Sha256",
+          "type": "string"
+        },
+        "comparison_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Comparison Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "case_id",
+        "variant",
+        "common_input_sha256",
+        "comparison_sha256"
+      ],
+      "title": "ComparisonIdentity",
+      "type": "object"
+    },
+    "ConstraintMarginSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "constraint": {
+          "title": "Constraint",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "tolerance": {
+          "minimum": 0,
+          "title": "Tolerance",
+          "type": "number"
+        },
+        "minimum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum"
+        },
+        "worst_minute": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Worst Minute"
+        },
+        "worst_entity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Worst Entity"
+        },
+        "maximum_violation": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Violation"
+        },
+        "sampled_violation_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sampled Violation Seconds"
+        },
+        "unknown_seconds": {
+          "minimum": 0,
+          "title": "Unknown Seconds",
+          "type": "number"
+        },
+        "observed_samples": {
+          "minimum": 0,
+          "title": "Observed Samples",
+          "type": "integer"
+        },
+        "unknown_samples": {
+          "minimum": 0,
+          "title": "Unknown Samples",
+          "type": "integer"
+        },
+        "scope": {
+          "enum": [
+            "sampled_actual; duration_trapezoidal_not_continuous_proof",
+            "minute_transition",
+            "declared_linear_energy_extrema; duration_not_computed"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "constraint",
+        "unit",
+        "tolerance",
+        "minimum",
+        "worst_minute",
+        "worst_entity",
+        "maximum_violation",
+        "sampled_violation_seconds",
+        "unknown_seconds",
+        "observed_samples",
+        "unknown_samples",
+        "scope"
+      ],
+      "title": "ConstraintMarginSummary",
+      "type": "object"
+    },
+    "ErrorRange": {
+      "additionalProperties": false,
+      "properties": {
+        "low": {
+          "title": "Low",
+          "type": "number"
+        },
+        "high": {
+          "title": "High",
+          "type": "number"
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "ErrorRange",
+      "type": "object"
+    },
+    "PaperAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "default": "paper-observation-assessment-v1",
+          "enum": [
+            "paper-observation-assessment-v1",
+            "paper-observation-assessment-v2"
+          ],
+          "title": "Version",
+          "type": "string"
+        },
+        "input_sha256": {
+          "title": "Input Sha256",
+          "type": "string"
+        },
+        "evaluator_source_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evaluator Source Sha256"
+        },
+        "result_sha256": {
+          "title": "Result Sha256",
+          "type": "string"
+        },
+        "regions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "reserve_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Reserve Mw",
+          "type": "array"
+        },
+        "network_sha256": {
+          "title": "Network Sha256",
+          "type": "string"
+        },
+        "grid_context_sha256": {
+          "title": "Grid Context Sha256",
+          "type": "string"
+        },
+        "observation_mode": {
+          "default": "declared_model",
+          "enum": [
+            "declared_model",
+            "independent_object"
+          ],
+          "title": "Observation Mode",
+          "type": "string"
+        },
+        "grid_deadline_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Grid Deadline Minute"
+        },
+        "observation_minutes": {
+          "minimum": 1,
+          "title": "Observation Minutes",
+          "type": "integer"
+        },
+        "evaluation_budget_seconds_per_node": {
+          "exclusiveMinimum": 0,
+          "title": "Evaluation Budget Seconds Per Node",
+          "type": "number"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/ReadinessNode"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/RecoveryMilestone"
+          },
+          "title": "Tasks",
+          "type": "array"
+        },
+        "availability": {
+          "$ref": "#/$defs/AvailabilitySummary"
+        },
+        "margins": {
+          "items": {
+            "$ref": "#/$defs/ConstraintMarginSummary"
+          },
+          "title": "Margins",
+          "type": "array"
+        },
+        "task_physical_success": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Task Physical Success",
+          "type": "string"
+        },
+        "e5_relative_1pct_return_success": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "E5 Relative 1Pct Return Success",
+          "type": "string"
+        },
+        "strict_control_success": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Strict Control Success",
+          "type": "string"
+        },
+        "certificate_scope": {
+          "const": "frozen_declared_model; not_independent_object_validation",
+          "default": "frozen_declared_model; not_independent_object_validation",
+          "title": "Certificate Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "input_sha256",
+        "result_sha256",
+        "regions",
+        "reserve_mw",
+        "network_sha256",
+        "grid_context_sha256",
+        "grid_deadline_minute",
+        "observation_minutes",
+        "evaluation_budget_seconds_per_node",
+        "nodes",
+        "tasks",
+        "availability",
+        "margins",
+        "task_physical_success",
+        "e5_relative_1pct_return_success",
+        "strict_control_success"
+      ],
+      "title": "PaperAssessment",
+      "type": "object"
+    },
+    "ReadinessNode": {
+      "additionalProperties": false,
+      "properties": {
+        "minute": {
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "energy": {
+          "items": {
+            "enum": [
+              "passed",
+              "failed",
+              "unknown",
+              "not_applicable"
+            ],
+            "type": "string"
+          },
+          "title": "Energy",
+          "type": "array"
+        },
+        "power": {
+          "items": {
+            "enum": [
+              "passed",
+              "failed",
+              "unknown",
+              "not_applicable"
+            ],
+            "type": "string"
+          },
+          "title": "Power",
+          "type": "array"
+        },
+        "full": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Full",
+          "type": "string"
+        },
+        "full_witness_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Full Witness Sha256"
+        },
+        "full_reason": {
+          "title": "Full Reason",
+          "type": "string"
+        },
+        "evaluation_seconds": {
+          "minimum": 0,
+          "title": "Evaluation Seconds",
+          "type": "number"
+        },
+        "occupied": {
+          "title": "Occupied",
+          "type": "boolean"
+        },
+        "accepting_new_request": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Accepting New Request",
+          "type": "string"
+        }
+      },
+      "required": [
+        "minute",
+        "energy",
+        "power",
+        "full",
+        "full_reason",
+        "evaluation_seconds",
+        "occupied",
+        "accepting_new_request"
+      ],
+      "title": "ReadinessNode",
+      "type": "object"
+    },
+    "RecoveryMilestone": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "region": {
+          "title": "Region",
+          "type": "string"
+        },
+        "direction": {
+          "title": "Direction",
+          "type": "string"
+        },
+        "required_mw": {
+          "title": "Required Mw",
+          "type": "number"
+        },
+        "released_minute": {
+          "title": "Released Minute",
+          "type": "integer"
+        },
+        "deadline_minute": {
+          "title": "Deadline Minute",
+          "type": "integer"
+        },
+        "observation_end_minute": {
+          "title": "Observation End Minute",
+          "type": "integer"
+        },
+        "first_energy_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "First Energy Minute"
+        },
+        "first_power_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "First Power Minute"
+        },
+        "first_full_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "First Full Minute"
+        },
+        "energy_unknown_nodes": {
+          "title": "Energy Unknown Nodes",
+          "type": "integer"
+        },
+        "power_unknown_nodes": {
+          "title": "Power Unknown Nodes",
+          "type": "integer"
+        },
+        "full_unknown_nodes": {
+          "title": "Full Unknown Nodes",
+          "type": "integer"
+        },
+        "deadline": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Deadline",
+          "type": "string"
+        },
+        "scope": {
+          "const": "first_observed_since_release; null_is_right_censored_or_unknown",
+          "default": "first_observed_since_release; null_is_right_censored_or_unknown",
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "region",
+        "direction",
+        "required_mw",
+        "released_minute",
+        "deadline_minute",
+        "observation_end_minute",
+        "first_energy_minute",
+        "first_power_minute",
+        "first_full_minute",
+        "energy_unknown_nodes",
+        "power_unknown_nodes",
+        "full_unknown_nodes",
+        "deadline"
+      ],
+      "title": "RecoveryMilestone",
+      "type": "object"
+    },
+    "ServiceAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "e5-relative-endpoint-v1",
+          "default": "e5-relative-endpoint-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "input_sha256": {
+          "title": "Input Sha256",
+          "type": "string"
+        },
+        "result_sha256": {
+          "title": "Result Sha256",
+          "type": "string"
+        },
+        "primary_threshold": {
+          "default": 0.01,
+          "title": "Primary Threshold",
+          "type": "number"
+        },
+        "normalization": {
+          "const": "declared_regional_R_and_sum_R",
+          "default": "declared_regional_R_and_sum_R",
+          "title": "Normalization",
+          "type": "string"
+        },
+        "timing": {
+          "const": "request_k_against_endpoint_k_plus_1",
+          "default": "request_k_against_endpoint_k_plus_1",
+          "title": "Timing",
+          "type": "string"
+        },
+        "error_scope": {
+          "const": "recorded_interval_bounds_observed_nodes_only",
+          "default": "recorded_interval_bounds_observed_nodes_only",
+          "title": "Error Scope",
+          "type": "string"
+        },
+        "regions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/ServiceEventAssessment"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "thresholds": {
+          "items": {
+            "$ref": "#/$defs/ServiceThresholdSummary"
+          },
+          "title": "Thresholds",
+          "type": "array"
+        },
+        "publication_ready": {
+          "const": false,
+          "default": false,
+          "title": "Publication Ready",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "input_sha256",
+        "result_sha256",
+        "regions",
+        "events",
+        "thresholds"
+      ],
+      "title": "ServiceAssessment",
+      "type": "object"
+    },
+    "ServiceEndpointError": {
+      "additionalProperties": false,
+      "properties": {
+        "request_minute": {
+          "title": "Request Minute",
+          "type": "integer"
+        },
+        "response_minute": {
+          "title": "Response Minute",
+          "type": "integer"
+        },
+        "requested_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Requested Mw",
+          "type": "array"
+        },
+        "regional_error_mw": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ErrorRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Regional Error Mw",
+          "type": "array"
+        },
+        "cluster_error_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "regional_absolute_relative": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ErrorRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Regional Absolute Relative",
+          "type": "array"
+        },
+        "cluster_absolute_relative": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "request_minute",
+        "response_minute",
+        "requested_mw",
+        "regional_error_mw",
+        "cluster_error_mw",
+        "regional_absolute_relative",
+        "cluster_absolute_relative"
+      ],
+      "title": "ServiceEndpointError",
+      "type": "object"
+    },
+    "ServiceErrorSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "amplitude_mw": {
+          "minimum": 0,
+          "title": "Amplitude Mw",
+          "type": "number"
+        },
+        "expected_nodes": {
+          "minimum": 0,
+          "title": "Expected Nodes",
+          "type": "integer"
+        },
+        "observed_nodes": {
+          "minimum": 0,
+          "title": "Observed Nodes",
+          "type": "integer"
+        },
+        "missing_nodes": {
+          "minimum": 0,
+          "title": "Missing Nodes",
+          "type": "integer"
+        },
+        "max_absolute_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rmse_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max_absolute_relative": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rmse_relative": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "amplitude_mw",
+        "expected_nodes",
+        "observed_nodes",
+        "missing_nodes",
+        "max_absolute_mw",
+        "rmse_mw",
+        "max_absolute_relative",
+        "rmse_relative"
+      ],
+      "title": "ServiceErrorSummary",
+      "type": "object"
+    },
+    "ServiceEventAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "call_id": {
+          "title": "Call Id",
+          "type": "string"
+        },
+        "start_minute": {
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "end_minute": {
+          "title": "End Minute",
+          "type": "integer"
+        },
+        "admission": {
+          "enum": [
+            "accepted",
+            "rejected",
+            "unknown"
+          ],
+          "title": "Admission",
+          "type": "string"
+        },
+        "strict_complete_delivery": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Strict Complete Delivery"
+        },
+        "physical_certification": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Physical Certification",
+          "type": "string"
+        },
+        "observed_physical_violation": {
+          "title": "Observed Physical Violation",
+          "type": "boolean"
+        },
+        "withdrawn": {
+          "title": "Withdrawn",
+          "type": "boolean"
+        },
+        "returned_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Returned Minute"
+        },
+        "return_status": {
+          "enum": [
+            "returned",
+            "not_observed",
+            "not_applicable"
+          ],
+          "title": "Return Status",
+          "type": "string"
+        },
+        "observation_end_minute": {
+          "title": "Observation End Minute",
+          "type": "integer"
+        },
+        "return_window_complete": {
+          "title": "Return Window Complete",
+          "type": "boolean"
+        },
+        "regional_errors": {
+          "items": {
+            "$ref": "#/$defs/ServiceErrorSummary"
+          },
+          "title": "Regional Errors",
+          "type": "array"
+        },
+        "cluster_errors": {
+          "$ref": "#/$defs/ServiceErrorSummary"
+        },
+        "endpoints": {
+          "items": {
+            "$ref": "#/$defs/ServiceEndpointError"
+          },
+          "title": "Endpoints",
+          "type": "array"
+        },
+        "thresholds": {
+          "items": {
+            "$ref": "#/$defs/ServiceEventThreshold"
+          },
+          "title": "Thresholds",
+          "type": "array"
+        }
+      },
+      "required": [
+        "call_id",
+        "start_minute",
+        "end_minute",
+        "admission",
+        "strict_complete_delivery",
+        "physical_certification",
+        "observed_physical_violation",
+        "withdrawn",
+        "returned_minute",
+        "return_status",
+        "observation_end_minute",
+        "return_window_complete",
+        "regional_errors",
+        "cluster_errors",
+        "endpoints",
+        "thresholds"
+      ],
+      "title": "ServiceEventAssessment",
+      "type": "object"
+    },
+    "ServiceEventThreshold": {
+      "additionalProperties": false,
+      "properties": {
+        "threshold": {
+          "title": "Threshold",
+          "type": "number"
+        },
+        "regions": {
+          "items": {
+            "enum": [
+              "passed",
+              "failed",
+              "unknown",
+              "not_applicable"
+            ],
+            "type": "string"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "cluster": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Cluster",
+          "type": "string"
+        },
+        "tracking": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Tracking",
+          "type": "string"
+        },
+        "safe_delivery": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Safe Delivery",
+          "type": "string"
+        },
+        "delivery_and_return": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Delivery And Return",
+          "type": "string"
+        }
+      },
+      "required": [
+        "threshold",
+        "regions",
+        "cluster",
+        "tracking",
+        "safe_delivery",
+        "delivery_and_return"
+      ],
+      "title": "ServiceEventThreshold",
+      "type": "object"
+    },
+    "ServiceThresholdSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "threshold": {
+          "title": "Threshold",
+          "type": "number"
+        },
+        "external_offers": {
+          "title": "External Offers",
+          "type": "integer"
+        },
+        "accepted": {
+          "title": "Accepted",
+          "type": "integer"
+        },
+        "rejected": {
+          "title": "Rejected",
+          "type": "integer"
+        },
+        "admission_unknown": {
+          "title": "Admission Unknown",
+          "type": "integer"
+        },
+        "tracking_passed": {
+          "title": "Tracking Passed",
+          "type": "integer"
+        },
+        "tracking_failed": {
+          "title": "Tracking Failed",
+          "type": "integer"
+        },
+        "tracking_unknown": {
+          "title": "Tracking Unknown",
+          "type": "integer"
+        },
+        "tracking_not_applicable": {
+          "title": "Tracking Not Applicable",
+          "type": "integer"
+        },
+        "safe_delivery_passed": {
+          "title": "Safe Delivery Passed",
+          "type": "integer"
+        },
+        "safe_delivery_failed": {
+          "title": "Safe Delivery Failed",
+          "type": "integer"
+        },
+        "safe_delivery_unknown": {
+          "title": "Safe Delivery Unknown",
+          "type": "integer"
+        },
+        "delivery_and_return_passed": {
+          "title": "Delivery And Return Passed",
+          "type": "integer"
+        },
+        "acceptance_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Acceptance Rate"
+        },
+        "accepted_tracking_success_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accepted Tracking Success Rate"
+        },
+        "external_tracking_success_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Tracking Success Rate"
+        },
+        "accepted_safe_delivery_success_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accepted Safe Delivery Success Rate"
+        },
+        "external_safe_delivery_success_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Safe Delivery Success Rate"
+        }
+      },
+      "required": [
+        "threshold",
+        "external_offers",
+        "accepted",
+        "rejected",
+        "admission_unknown",
+        "tracking_passed",
+        "tracking_failed",
+        "tracking_unknown",
+        "tracking_not_applicable",
+        "safe_delivery_passed",
+        "safe_delivery_failed",
+        "safe_delivery_unknown",
+        "delivery_and_return_passed",
+        "acceptance_rate",
+        "accepted_tracking_success_rate",
+        "external_tracking_success_rate",
+        "accepted_safe_delivery_success_rate",
+        "external_safe_delivery_success_rate"
+      ],
+      "title": "ServiceThresholdSummary",
+      "type": "object"
+    },
+    "TimingDistribution": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "p50_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P50 Seconds"
+        },
+        "p95_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P95 Seconds"
+        },
+        "p99_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P99 Seconds"
+        },
+        "maximum_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Maximum Seconds"
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "title": "TimingDistribution",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "default": "paper-run-metrics-v1",
+      "enum": [
+        "paper-run-metrics-v1",
+        "paper-run-metrics-v2",
+        "paper-run-metrics-v3",
+        "paper-run-metrics-v4"
+      ],
+      "title": "Version",
+      "type": "string"
+    },
+    "comparison": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ComparisonIdentity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "assessment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PaperAssessment"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "service_assessment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ServiceAssessment"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "method": {
+      "title": "Method",
+      "type": "string"
+    },
+    "input_sha256": {
+      "title": "Input Sha256",
+      "type": "string"
+    },
+    "complete_minutes": {
+      "title": "Complete Minutes",
+      "type": "integer"
+    },
+    "service_and_safety_success": {
+      "description": "Historical strict control certification and return composite; not the paper 1% tracking verdict. See service_assessment.",
+      "title": "Service And Safety Success",
+      "type": "boolean"
+    },
+    "observed_no_violations": {
+      "title": "Observed No Violations",
+      "type": "boolean"
+    },
+    "physical_failed_minutes": {
+      "minimum": 0,
+      "title": "Physical Failed Minutes",
+      "type": "integer"
+    },
+    "physical_unknown_minutes": {
+      "minimum": 0,
+      "title": "Physical Unknown Minutes",
+      "type": "integer"
+    },
+    "initial_guarantee_established": {
+      "title": "Initial Guarantee Established",
+      "type": "boolean"
+    },
+    "known_cost_subtotal_cny": {
+      "title": "Known Cost Subtotal Cny",
+      "type": "number"
+    },
+    "missing_purchase_minutes": {
+      "title": "Missing Purchase Minutes",
+      "type": "integer"
+    },
+    "complete_bill_cny": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Complete Bill Cny"
+    },
+    "inventory_value_cny_per_stored_mwh": {
+      "title": "Inventory Value Cny Per Stored Mwh",
+      "type": "number"
+    },
+    "inventory_credit_cny": {
+      "title": "Inventory Credit Cny",
+      "type": "number"
+    },
+    "inventory_adjusted_bill_cny": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Inventory Adjusted Bill Cny"
+    },
+    "backup_minutes": {
+      "title": "Backup Minutes",
+      "type": "integer"
+    },
+    "emergency_minutes": {
+      "title": "Emergency Minutes",
+      "type": "integer"
+    },
+    "joint_recovery_attempts": {
+      "title": "Joint Recovery Attempts",
+      "type": "integer"
+    },
+    "candidate_rejections": {
+      "title": "Candidate Rejections",
+      "type": "integer"
+    },
+    "deadline_unknown": {
+      "title": "Deadline Unknown",
+      "type": "integer"
+    },
+    "deadline_failed": {
+      "title": "Deadline Failed",
+      "type": "integer"
+    },
+    "external_offers": {
+      "title": "External Offers",
+      "type": "integer"
+    },
+    "rejected_offers": {
+      "title": "Rejected Offers",
+      "type": "integer"
+    },
+    "service_rmse_mw_by_region": {
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Service Rmse Mw By Region",
+      "type": "array"
+    },
+    "service_max_error_mw_by_region": {
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Service Max Error Mw By Region",
+      "type": "array"
+    },
+    "service_cluster_rmse_mw": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Service Cluster Rmse Mw"
+    },
+    "missing_delivery_observations": {
+      "title": "Missing Delivery Observations",
+      "type": "integer"
+    },
+    "decision_times": {
+      "$ref": "#/$defs/TimingDistribution"
+    },
+    "publication_ready": {
+      "const": false,
+      "default": false,
+      "title": "Publication Ready",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "run_id",
+    "seed",
+    "method",
+    "input_sha256",
+    "complete_minutes",
+    "service_and_safety_success",
+    "observed_no_violations",
+    "physical_failed_minutes",
+    "physical_unknown_minutes",
+    "initial_guarantee_established",
+    "known_cost_subtotal_cny",
+    "missing_purchase_minutes",
+    "complete_bill_cny",
+    "inventory_value_cny_per_stored_mwh",
+    "inventory_credit_cny",
+    "inventory_adjusted_bill_cny",
+    "backup_minutes",
+    "emergency_minutes",
+    "joint_recovery_attempts",
+    "candidate_rejections",
+    "deadline_unknown",
+    "deadline_failed",
+    "external_offers",
+    "rejected_offers",
+    "service_rmse_mw_by_region",
+    "service_max_error_mw_by_region",
+    "service_cluster_rmse_mw",
+    "missing_delivery_observations",
+    "decision_times"
+  ],
+  "title": "PaperRunMetrics",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.baseline_study.contracts_metrics.PaperRunMetrics; do not edit."
+}

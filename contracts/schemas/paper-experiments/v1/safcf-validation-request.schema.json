@@ -1,0 +1,313 @@
+{
+  "$defs": {
+    "PiecewiseFutureCost": {
+      "additionalProperties": false,
+      "properties": {
+        "knots_mwh": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Knots Mwh",
+          "type": "array"
+        },
+        "costs_cny": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Costs Cny",
+          "type": "array"
+        },
+        "slope_tolerance_cny_per_mwh": {
+          "default": 1e-06,
+          "minimum": 0,
+          "title": "Slope Tolerance Cny Per Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "knots_mwh",
+        "costs_cny"
+      ],
+      "title": "PiecewiseFutureCost",
+      "type": "object"
+    },
+    "SAFCFPriceForecastSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "const": "nonnegative-arima100-cls-adapted-v1",
+          "default": "nonnegative-arima100-cls-adapted-v1",
+          "title": "Model",
+          "type": "string"
+        },
+        "history_steps": {
+          "default": 288,
+          "minimum": 3,
+          "title": "History Steps",
+          "type": "integer"
+        },
+        "maximum_abs_ar": {
+          "default": 0.98,
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Maximum Abs Ar",
+          "type": "number"
+        }
+      },
+      "title": "SAFCFPriceForecastSettings",
+      "type": "object"
+    },
+    "SAFCFPriceScenario": {
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "prices_cny_per_mwh": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Prices Cny Per Mwh",
+          "type": "array"
+        }
+      },
+      "required": [
+        "seed",
+        "prices_cny_per_mwh"
+      ],
+      "title": "SAFCFPriceScenario",
+      "type": "object"
+    },
+    "SAFCFRecoveryModel": {
+      "additionalProperties": false,
+      "properties": {
+        "energy_min_mwh": {
+          "minimum": 0,
+          "title": "Energy Min Mwh",
+          "type": "number"
+        },
+        "energy_max_mwh": {
+          "exclusiveMinimum": 0,
+          "title": "Energy Max Mwh",
+          "type": "number"
+        },
+        "terminal_energy_mwh": {
+          "title": "Terminal Energy Mwh",
+          "type": "number"
+        },
+        "charge_limit_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Charge Limit Mw",
+          "type": "number"
+        },
+        "discharge_limit_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Discharge Limit Mw",
+          "type": "number"
+        },
+        "eta_charge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Charge",
+          "type": "number"
+        },
+        "eta_discharge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Discharge",
+          "type": "number"
+        },
+        "step_hours": {
+          "exclusiveMinimum": 0,
+          "title": "Step Hours",
+          "type": "number"
+        },
+        "planned_increments_mwh": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Planned Increments Mwh",
+          "type": "array"
+        }
+      },
+      "required": [
+        "energy_min_mwh",
+        "energy_max_mwh",
+        "terminal_energy_mwh",
+        "charge_limit_mw",
+        "discharge_limit_mw",
+        "eta_charge",
+        "eta_discharge",
+        "step_hours",
+        "planned_increments_mwh"
+      ],
+      "title": "SAFCFRecoveryModel",
+      "type": "object"
+    },
+    "SAFCFRecoverySettings": {
+      "additionalProperties": false,
+      "properties": {
+        "band": {
+          "enum": [
+            "original-point",
+            "reachable-adapted"
+          ],
+          "title": "Band",
+          "type": "string"
+        },
+        "policy": {
+          "default": "safcf",
+          "enum": [
+            "safcf",
+            "online-only",
+            "offline-only",
+            "myopic",
+            "mpc"
+          ],
+          "title": "Policy",
+          "type": "string"
+        },
+        "offline_weight": {
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Offline Weight",
+          "type": "number"
+        },
+        "scenario_count": {
+          "default": 5,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Scenario Count",
+          "type": "integer"
+        },
+        "online_grid_points": {
+          "default": 5,
+          "maximum": 100,
+          "minimum": 2,
+          "title": "Online Grid Points",
+          "type": "integer"
+        },
+        "online_update_steps": {
+          "default": 12,
+          "minimum": 1,
+          "title": "Online Update Steps",
+          "type": "integer"
+        },
+        "temperature_cny_per_mwh": {
+          "default": 20,
+          "exclusiveMinimum": 0,
+          "title": "Temperature Cny Per Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "band"
+      ],
+      "title": "SAFCFRecoverySettings",
+      "type": "object"
+    },
+    "SAFCFRecoveryTraining": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "const": "scalar-recovery-grid-training-adapted-v1",
+          "default": "scalar-recovery-grid-training-adapted-v1",
+          "title": "Model",
+          "type": "string"
+        },
+        "physical": {
+          "$ref": "#/$defs/SAFCFRecoveryModel"
+        },
+        "seeds": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Seeds",
+          "type": "array"
+        },
+        "sample_sha256": {
+          "title": "Sample Sha256",
+          "type": "string"
+        },
+        "future_costs": {
+          "items": {
+            "$ref": "#/$defs/PiecewiseFutureCost"
+          },
+          "title": "Future Costs",
+          "type": "array"
+        },
+        "grid_points": {
+          "maximum": 100,
+          "minimum": 2,
+          "title": "Grid Points",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "physical",
+        "seeds",
+        "sample_sha256",
+        "future_costs",
+        "grid_points"
+      ],
+      "title": "SAFCFRecoveryTraining",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "training": {
+      "$ref": "#/$defs/SAFCFRecoveryTraining"
+    },
+    "samples": {
+      "items": {
+        "$ref": "#/$defs/SAFCFPriceScenario"
+      },
+      "title": "Samples",
+      "type": "array"
+    },
+    "initial_energy_mwh": {
+      "title": "Initial Energy Mwh",
+      "type": "number"
+    },
+    "history_prices": {
+      "items": {
+        "type": "number"
+      },
+      "title": "History Prices",
+      "type": "array"
+    },
+    "settings": {
+      "$ref": "#/$defs/SAFCFRecoverySettings"
+    },
+    "weights": {
+      "default": [
+        0,
+        0.25,
+        0.5,
+        0.75,
+        1
+      ],
+      "items": {
+        "type": "number"
+      },
+      "title": "Weights",
+      "type": "array"
+    },
+    "forecast": {
+      "$ref": "#/$defs/SAFCFPriceForecastSettings"
+    }
+  },
+  "required": [
+    "training",
+    "samples",
+    "initial_energy_mwh",
+    "history_prices",
+    "settings"
+  ],
+  "title": "SAFCFValidationRequest",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.modules.dispatch.contracts_safcf_study.SAFCFValidationRequest; do not edit."
+}

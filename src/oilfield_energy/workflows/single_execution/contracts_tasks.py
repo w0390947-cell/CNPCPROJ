@@ -4,8 +4,16 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from oilfield_energy.modules.control.contracts import EnergyReturnPolicy, TubeBox
+from oilfield_energy.modules.control.contracts import (
+    EnergyReturnPolicy,
+)
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
+from oilfield_energy.modules.resources.contracts import (
+    DeviceBox,
+    DeviceState,
+    TubeBox,
+    TubeState,
+)
 
 from .contracts_domain import SingleValue
 
@@ -15,14 +23,37 @@ class TerminalEnergyTask(SingleValue, frozen=True):
     deadline_step: int = Field(gt=0)
     energy_mwh: PowerInterval
     source: str = Field(min_length=1)
+    resource_id: str | None = Field(default=None, min_length=1, exclude_if=lambda value: value is None)
+
+    def interval(self, box: DeviceBox) -> PowerInterval:
+        if isinstance(box, TubeBox):
+            return box.energy_mwh
+        if self.resource_id is None or self.resource_id not in box.storage_energy_mwh:
+            raise ValueError("energy task has no matching PCS interval")
+        return box.storage_energy_mwh[self.resource_id]
+
+    def measured_energy(self, state: DeviceState) -> float:
+        if isinstance(state, TubeState):
+            return state.energy_mwh
+        if self.resource_id is None or self.resource_id not in state.storage_energy_mwh:
+            raise ValueError("energy task has no matching PCS state")
+        return state.storage_energy_mwh[self.resource_id]
 
 
 class TaskContinuation(SingleValue, frozen=True):
     task: TerminalEnergyTask
     recovery_start_step: int = Field(ge=0)
     policies: tuple[EnergyReturnPolicy, ...] = ()
-    tubes: tuple[TubeBox, ...]
+    tubes: tuple[DeviceBox, ...]
     deadline_energy_mwh: PowerInterval
+    additional_deadline_energy_mwh: dict[str, PowerInterval] = Field(default_factory=dict, exclude_if=lambda v: not v)
+
+    def covers(self, tasks: tuple[TerminalEnergyTask, ...]) -> bool:
+        bounds = self.additional_deadline_energy_mwh
+        return bounds.keys() == {t.resource_id for t in tasks} and all(
+            t.resource_id is not None and t.energy_mwh.low <= bounds[t.resource_id].low
+            and bounds[t.resource_id].high <= t.energy_mwh.high for t in tasks
+        )
 
     @model_validator(mode="after")
     def coverage(self) -> "TaskContinuation":

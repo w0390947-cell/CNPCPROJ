@@ -40,11 +40,11 @@ def run(runner, *, converged=True, limit=5.0):
         converged=converged,
         storage_enabled=False,
         policy=ExecutionPolicy(),
-        input_basis="test input",
         dataset_sha256=None,
         run_stage=runner,
         progress=progress,
     )
+    assert "input_basis" not in result.model_dump(mode="json")
     assert progress.call_count == 3
     return result
 

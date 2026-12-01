@@ -238,7 +238,9 @@ def test_delayed_storage_cannot_reuse_a_synchronous_task_certificate(tmp_path):
 
     d = closed_loop_document(timing_document())
     d["payload"]["planning_inputs"]["energy_task"].update(
-        deadline_at=NOW + timedelta(minutes=1), energy_min_mwh=0.999999, energy_max_mwh=1.000001
+        deadline_at=NOW + timedelta(minutes=1),
+        energy_min_mwh=1 - 0.1 / (120 * 0.95) - 0.000001,
+        energy_max_mwh=1 - 0.1 / (120 * 0.95) + 0.000001,
     )
     r = create_field_initializer(tmp_path, clock=lambda: NOW, transport=TimedTransport()).execute(
         InitializeRequest.model_validate(d)

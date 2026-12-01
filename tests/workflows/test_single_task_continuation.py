@@ -59,8 +59,17 @@ def test_retained_task_completes_despite_every_economic_solve_failing(energy):
     # Independent energy conservation, including charge/discharge efficiencies.
     expected = F(energy)
     for row in result.steps:
-        p = F(row.command.p_mw[2])
-        expected += (-p / F(0.95) if p >= 0 else -p * F(0.95)) / 60
+        a, b = F(row.before.p_mw[2]), F(row.after.p_mw[2])
+        if a * b >= 0:
+            average = (a + b) / 2
+            expected += (
+                -average / F(0.95) if average >= 0 else -average * F(0.95)
+            ) / 60
+        else:
+            positive, negative = max(a, b), -min(a, b)
+            expected += (negative**2 * F(0.95) - positive**2 / F(0.95)) / (
+                120 * (positive + negative)
+            )
     assert abs(float(expected) - result.steps[-1].after.energy_mwh) < 1e-13
     verify_unified_execution(result)
 
@@ -179,7 +188,7 @@ def test_energy_at_deadline_is_not_replaced_by_later_safe_tail_energy():
             )
         }
     )
-    state = TubeState(p_mw=(0, 0, 0.4), q_mvar=(0, 0, 0), energy_mwh=1.018)
+    state = TubeState(p_mw=(0, 0, 0.4), q_mvar=(0, 0, 0), energy_mwh=1.0173)
     plan = certify_unified_plan(
         d, point_box(state), 0, (TubeCommand(p_mw=(0, 0, 0.5), q_mvar=(0, 0, 0)),)
     )

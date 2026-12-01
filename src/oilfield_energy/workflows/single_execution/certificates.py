@@ -1,22 +1,23 @@
-"""Economic proposals, certified continuation, and exactly one physical executor.
-
-The finite-horizon forecast envelope persists at its last sample. A terminal
-command is proved safe for every remaining sample and the persistent tail.
-Optimization success is never a premise of the safety induction.
-"""
+"""Certify continued operation with invariant standby or a finite command schedule."""
 
 from hashlib import sha256
 
 from oilfield_energy.modules.control.api import (
     backup_command_candidates,
+)
+from oilfield_energy.modules.power_flow.contracts import PowerInterval
+from oilfield_energy.modules.resources.api import (
     certify_device_transition,
     point_box,
     validate_device_box,
 )
-from oilfield_energy.modules.control.contracts import (
+from oilfield_energy.modules.resources.contracts import (
+    DeviceBox,
+    DeviceState,
+    MultiDeviceBox,
+    MultiDeviceModel,
     TubeBox,
     TubeCommand,
-    TubeState,
 )
 
 from .contracts_unified import (
@@ -24,6 +25,8 @@ from .contracts_unified import (
     UnifiedDomain,
     UnifiedPlanCertificate,
 )
+from .load_dynamics import path_forecast
+from .finite_backup import certified_command_prefix, certify_finite_plan
 from .network import (
     device_model_at as device_model_at,
 )
@@ -36,7 +39,7 @@ from .network import (
 from .tasks import TaskCertificateUnavailable, complete_energy_task
 
 
-def _terminal(domain: UnifiedDomain, box: TubeBox) -> bool:
+def _terminal(domain: UnifiedDomain, box: DeviceBox) -> bool:
     return all(
         x.low == x.high == u
         for x, u in zip(
@@ -47,23 +50,75 @@ def _terminal(domain: UnifiedDomain, box: TubeBox) -> bool:
     )
 
 
+def find_invariant_standby(domain: UnifiedDomain, initial: DeviceState) -> UnifiedDomain | None:
+    """Find a reachable constant command certified across the full forecast."""
+    def reachable(candidate: UnifiedDomain) -> bool:
+        try:
+            certify_unified_terminal(candidate)
+            # Terminal-task recovery is separately checked at admission. First establish
+            # whether the initial state can reach this invariant command at all.
+            safety = candidate.model_copy(update={"energy_task": None, "additional_energy_tasks": ()})
+            certify_unified_plan(safety, point_box(initial), 0, require_task=False)
+        except ValueError:
+            return False
+        return True
+
+    if reachable(domain):
+        return domain
+    resources = domain.devices.resources
+    firm = {r.resource_id: min(g.minimum_available_mw for f in domain.forecasts
+                               for g in f.generation if g.resource_id == r.resource_id)
+            for r in resources if r.kind in ("wind", "pv")}
+    standby = domain.terminal_command
+    seen = {standby}
+    for power in (initial.p_mw, standby.p_mw):
+        for fraction in (1.0, 0.75, 0.5, 0.25, 0.0):
+            active = tuple(min(firm[r.resource_id], p) * fraction if r.resource_id in firm else 0.0
+                           for r, p in zip(resources, power, strict=True))
+            for reactive in (initial.q_mvar, standby.q_mvar, tuple(min(r.q.high, max(0.0, r.q.low)) for r in resources)):
+                command = TubeCommand(p_mw=active, q_mvar=reactive)
+                if command in seen:
+                    continue
+                seen.add(command)
+                candidate = domain.model_copy(update={"terminal_command": command})
+                if reachable(candidate):
+                    return candidate
+    return None
+
+
+def select_terminal_command(domain: UnifiedDomain, initial: DeviceState) -> UnifiedDomain:
+    return find_invariant_standby(domain, initial) or domain
+
+
 def certify_unified_terminal(domain: UnifiedDomain) -> str:
     command = domain.terminal_command
-    if any(p != 0 for p in command.p_mw):
+    if any(
+        p != 0
+        and (
+            not isinstance(domain.devices, MultiDeviceModel)
+            or resource.kind == "storage"
+        )
+        for resource, p in zip(domain.devices.resources, command.p_mw, strict=True)
+    ):
         raise ValueError(
-            "the certified terminal policy requires zero active generation and PCS power"
+            "an invariant terminal policy requires zero PCS power and the declared generation model"
         )
-    box = point_box(
-        TubeState(
-            p_mw=command.p_mw,
-            q_mvar=command.q_mvar,
-            energy_mwh=domain.devices.energy_mwh.low,
+    p = tuple(PowerInterval(low=value, high=value) for value in command.p_mw)
+    q = tuple(PowerInterval(low=value, high=value) for value in command.q_mvar)
+    if isinstance(domain.devices, MultiDeviceModel):
+        box = MultiDeviceBox(
+            p_mw=p,
+            q_mvar=q,
+            storage_energy_mwh={
+                s.resource_id: s.energy_mwh for s in domain.devices.storages
+            },
         )
-    )
-    box = box.model_copy(update={"energy_mwh": domain.devices.energy_mwh})
+    else:
+        box = TubeBox(p_mw=p, q_mvar=q, energy_mwh=domain.devices.energy_mwh)
     digest = sha256()
     seen: set[str] = set()
-    for k, forecast in enumerate(domain.forecasts):
+    for k in range(len(domain.forecasts)):
+        forecast = path_forecast(domain, k)
         identity = forecast.model_dump_json()
         if identity in seen:
             continue
@@ -80,13 +135,15 @@ def certify_unified_terminal(domain: UnifiedDomain) -> str:
 
 def certify_unified_plan(
     domain: UnifiedDomain,
-    initial: TubeBox,
+    initial: DeviceBox,
     start: int,
     proposal: tuple[TubeCommand, ...] = (),
     *,
     require_task: bool = True,
 ) -> UnifiedPlanCertificate:
     """Prefer PCS-independent recovery, retry the full scaled tail if needed."""
+    if domain.finite_backup is not None:
+        return certify_finite_plan(domain, initial, start, proposal)
     try:
         return _certify_plan(domain, initial, start, proposal, require_task, True)
     except ValueError as independent_error:
@@ -101,7 +158,7 @@ def certify_unified_plan(
 
 def _certify_plan(
     domain: UnifiedDomain,
-    initial: TubeBox,
+    initial: DeviceBox,
     start: int,
     proposal: tuple[TubeCommand, ...],
     require_task: bool,
@@ -110,7 +167,12 @@ def _certify_plan(
     box = initial
     commands: list[TubeCommand] = []
     digest = sha256()
-    for offset in range(len(proposal) + domain.research.backup_maximum_steps + 1):
+    schedule = domain.command_energy_schedule
+    if schedule is not None and start <= len(schedule.commands):
+        for command, box, proof in certified_command_prefix(domain, initial, start, proposal):
+            commands.append(command)
+            digest.update(proof)
+    for offset in range(len(commands), max(len(commands), len(proposal)) + domain.research.backup_maximum_steps + 1):
         if offset >= len(proposal) and _terminal(domain, box):
             plan = UnifiedPlanCertificate(
                 start_step=start,
@@ -120,7 +182,7 @@ def _certify_plan(
                 network_proof_digest=digest.hexdigest(),
             )
             try:
-                return complete_energy_task(domain, plan)
+                return complete_energy_task(domain, plan, certify_unified_plan)
             except TaskCertificateUnavailable as exc:
                 if require_task:
                     raise
@@ -160,7 +222,7 @@ def _certify_plan(
                     network = unified_network_box(
                         domain,
                         transition.path,
-                        forecast_at(domain, start + offset),
+                        path_forecast(domain, start + offset),
                         reusable=True,
                     )
                     if not network.certified:
@@ -185,6 +247,10 @@ def _certify_plan(
     )
 
 
+class ObservationOutsideForecast(ValueError):
+    """An observed input disproves a precondition of the retained certificate."""
+
+
 def validate_unified_observation(
     domain: UnifiedDomain, step: int, actual: SingleForecastEnvelope
 ) -> None:
@@ -197,19 +263,14 @@ def validate_unified_observation(
         raise ValueError("load observation identities differ")
     for bound in expected.loads:
         value = loads[bound.bus]
-        if (
-            value.p_mw.low != value.p_mw.high
-            or value.q_mvar.low != value.q_mvar.high
-            or not bound.p_mw.contains(value.p_mw.low)
-            or not bound.q_mvar.contains(value.q_mvar.low)
-        ):
-            raise ValueError("load observation left the declared forecast envelope")
+        if value.p_mw.low != value.p_mw.high or value.q_mvar.low != value.q_mvar.high:
+            raise ValueError("load observation must identify a measured point")
+        if not bound.p_mw.contains(value.p_mw.low) or not bound.q_mvar.contains(value.q_mvar.low):
+            raise ObservationOutsideForecast("load observation left the declared forecast envelope")
     if (
         len(generation) != len(actual.generation)
         or generation.keys() != {x.resource_id for x in expected.generation}
-        or any(
-            generation[x.resource_id] < x.minimum_available_mw
-            for x in expected.generation
-        )
     ):
-        raise ValueError("renewable availability left the declared forecast envelope")
+        raise ValueError("generation observation identities differ")
+    if any(generation[x.resource_id] < x.minimum_available_mw for x in expected.generation):
+        raise ObservationOutsideForecast("renewable availability left the declared forecast envelope")

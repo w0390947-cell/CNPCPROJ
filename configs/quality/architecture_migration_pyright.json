@@ -1,0 +1,30 @@
+{
+  "include": [
+    "../../tools/architecture_rules.py",
+    "../../tools/check_architecture.py",
+    "../../src/oilfield_energy/modules/resources",
+    "../../src/oilfield_energy/workflows/study_execution",
+    "../../src/oilfield_energy/bootstrap/adapters/cluster_study.py",
+    "../../src/oilfield_energy/bootstrap/adapters/cluster_case.py",
+    "../../src/oilfield_energy/runtime/worker_process.py",
+    "../../src/oilfield_energy/runtime/worker_deadline.py",
+    "../../src/oilfield_energy/runtime/job_budget.py",
+    "../../src/oilfield_energy/bootstrap/simulation_worker.py",
+    "../../src/oilfield_energy/entrypoints/simulation_worker.py",
+    "../../tools/generate_study_archive_schemas.py",
+    "../../tools/export_job_runtime_schema.py",
+    "../../src/oilfield_energy/modules/studies/application_sampling.py",
+    "../../src/oilfield_energy/modules/studies/contracts_sampling.py",
+    "../../tools/verify_execution_refinement.py",
+    "../../src/oilfield_energy/modules/studies/application_external.py",
+    "../../src/oilfield_energy/modules/studies/contracts_external.py",
+    "../../src/oilfield_energy/modules/studies/domain.py"
+  ],
+  "typeCheckingMode": "strict",
+  "extraPaths": [
+    "../../src"
+  ],
+  "pythonVersion": "3.12",
+  "venvPath": "../..",
+  "venv": ".venv"
+}

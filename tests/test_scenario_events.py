@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-import numpy as np
+from pydantic import ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -15,55 +15,22 @@ from oilfield_energy.scenario_events import (
     ScenarioEvent,
     apply_physical_events,
 )
-from oilfield_energy.service import ScenarioType, SimulationRequest, run_simulation
+from oilfield_energy.modules.studies.contracts import ScenarioEventRecord
+from oilfield_energy.service import SimulationRequest
 
 
 class ScenarioEventTests(unittest.TestCase):
-    def test_pv_surge_is_bounded_and_does_not_mutate_source_case(self) -> None:
-        source = build_synthetic_case(steps=24)
-        original = source.microgrids[0].pv_available_mw["SC_PV"].copy()
-        event = ScenarioEvent(
-            event_id="pv-noon",
-            event_type=EventType.PV_SURGE,
-            target="SC",
-            time_axis=EventTimeAxis.CLOCK_MINUTE,
-            start=600,
-            end=900,
-            magnitude=1.5,
-            label="中午光伏大发",
-        )
-        changed = apply_physical_events(source, [event])
-        updated = changed.microgrids[0].pv_available_mw["SC_PV"]
-        mask = (source.time_hours * 60 >= 600) & (source.time_hours * 60 < 900)
-        self.assertTrue(np.all(updated[mask] >= original[mask]))
-        self.assertTrue(np.any(updated[mask] > original[mask]))
-        self.assertLessEqual(float(np.max(updated)), 4.2)
-        self.assertTrue(
-            np.array_equal(source.microgrids[0].pv_available_mw["SC_PV"], original)
-        )
-
-    def test_wind_surge_is_bounded_and_does_not_mutate_source_case(self) -> None:
-        source = build_synthetic_case(steps=24)
-        original = source.microgrids[0].wind_available_mw["SC_WIND"].copy()
-        event = ScenarioEvent(
-            event_id="wind-noon",
-            event_type=EventType.WIND_SURGE,
-            target="SC",
-            time_axis=EventTimeAxis.CLOCK_MINUTE,
-            start=600,
-            end=900,
-            magnitude=1.5,
-            label="中午风电大发",
-        )
-        changed = apply_physical_events(source, [event])
-        updated = changed.microgrids[0].wind_available_mw["SC_WIND"]
-        mask = (source.time_hours * 60 >= 600) & (source.time_hours * 60 < 900)
-        self.assertTrue(np.all(updated[mask] >= original[mask]))
-        self.assertTrue(np.any(updated[mask] > original[mask]))
-        self.assertLessEqual(float(np.max(updated)), 10.0)
-        self.assertTrue(
-            np.array_equal(source.microgrids[0].wind_available_mw["SC_WIND"], original)
-        )
+    def test_retired_events_are_readable_only_in_recorded_inputs(self) -> None:
+        for kind in ("pv_surge", "wind_surge"):
+            with self.subTest(kind=kind):
+                payload = dict(event_id="noon", event_type=kind, target="SC",
+                               time_axis="clock_minute", start=600, end=900, magnitude=1.5)
+                record = ScenarioEventRecord.model_validate(payload)
+                self.assertEqual(record.event_type, kind)
+                with self.assertRaises(ValidationError):
+                    ScenarioEvent.model_validate(payload)
+                with self.assertRaises(ValidationError):
+                    SimulationRequest(events=[payload])
 
     def test_load_drop_scales_active_and_reactive_power_together(self) -> None:
         source = build_synthetic_case(steps=8)
@@ -87,46 +54,11 @@ class ScenarioEventTests(unittest.TestCase):
             after.load_q_mvar["YA_B_MAIN"][0], before.load_q_mvar["YA_B_MAIN"][0] * 0.7
         )
 
-    def test_communication_event_overrides_default_outage_window(self) -> None:
-        request = SimulationRequest(
-            name="事件驱动失联",
-            scenario_type=ScenarioType.COMMUNICATION_FAULT,
-            steps=4,
-            events=[
-                ScenarioEvent(
-                    event_id="ya-b-outage",
-                    event_type=EventType.COMMUNICATION_OUTAGE,
-                    target="YA_B",
-                    time_axis=EventTimeAxis.COORDINATION_ITERATION,
-                    start=3,
-                    end=8,
-                    label="YA_B 失联",
-                ),
-                ScenarioEvent(
-                    event_id="packet-loss",
-                    event_type=EventType.COMMUNICATION_PACKET_LOSS,
-                    target="YA_B",
-                    time_axis=EventTimeAxis.COORDINATION_ITERATION,
-                    start=4,
-                    end=9,
-                    magnitude=0.35,
-                    label="区间丢包",
-                ),
-            ],
-        )
-        result = run_simulation(request)
-        self.assertEqual(result.communication.outage_start_iteration, 3)
-        self.assertEqual(result.communication.outage_end_iteration, 8)
-        self.assertEqual(result.communication.loss_start_iteration, 4)
-        self.assertEqual(result.communication.loss_end_iteration, 9)
-        self.assertAlmostEqual(result.communication.loss_probability, 0.35)
-        self.assertGreater(result.communication.outage_dropped, 0)
-
     def test_event_validation_rejects_wrong_time_axis_and_duplicate_ids(self) -> None:
         with self.assertRaises(ValueError):
             ScenarioEvent(
                 event_id="bad",
-                event_type=EventType.PV_SURGE,
+                event_type=EventType.LOAD_SURGE,
                 target="SC",
                 time_axis=EventTimeAxis.COORDINATION_ITERATION,
                 start=1,
@@ -136,7 +68,7 @@ class ScenarioEventTests(unittest.TestCase):
             )
         event = ScenarioEvent(
             event_id="duplicate",
-            event_type=EventType.PV_SURGE,
+            event_type=EventType.LOAD_SURGE,
             target="SC",
             time_axis=EventTimeAxis.CLOCK_MINUTE,
             start=600,

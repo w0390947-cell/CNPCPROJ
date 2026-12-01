@@ -2,12 +2,10 @@
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
-from oilfield_energy.bootstrap.adapters.demo_jobs import DemoJobs
 from oilfield_energy.service import SimulationResult
 from oilfield_energy.web_api import get_simulation_result
 
@@ -31,18 +29,13 @@ def test_http_old_result_read_returns_explicit_conflict():
     raw["metadata"]["schema_version"] = "1.17.0"
 
     class Jobs:
+        def is_local_research(self, _identity):
+            return False
+
         def read_result(self, _identity):
             return json.dumps(raw)
 
     with pytest.raises(HTTPException) as caught:
-        get_simulation_result("historical", Jobs())
+        get_simulation_result("historical", Jobs(), Request({"type": "http", "headers": []}))
     assert caught.value.status_code == 409
     assert "归档" in caught.value.detail
-
-
-def test_demo_result_reader_rejects_old_results_as_expected_failure():
-    raw = json.loads(FIXTURE.read_bytes())
-    raw["metadata"]["schema_version"] = "1.17.0"
-    jobs = SimpleNamespace(manager=SimpleNamespace(read_result=lambda _: json.dumps(raw)))
-    with pytest.raises(RuntimeError, match="archive"):
-        DemoJobs.result(jobs, "historical")

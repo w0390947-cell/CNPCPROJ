@@ -17,11 +17,9 @@ from .model import OptimizationResult
 def compare_results(baseline: OptimizationResult, optimized: OptimizationResult) -> Dict[str, float]:
     base_cost = float(baseline.cluster["economic_cost_cny"])
     opt_cost = float(optimized.cluster["economic_cost_cny"])
-    improvement = 100.0 * (base_cost - opt_cost) / base_cost if base_cost > 0 else float("nan")
     return {
         "baseline_economic_cost_cny": base_cost,
         "optimized_economic_cost_cny": opt_cost,
-        "economic_improvement_percent": improvement,
         "baseline_peak_import_mw": float(baseline.cluster["peak_import_mw"]),
         "optimized_peak_import_mw": float(optimized.cluster["peak_import_mw"]),
     }
@@ -132,13 +130,12 @@ def write_timeseries_csv(
     path: Path,
     case: ProjectCase,
     optimized: OptimizationResult,
-    baseline: OptimizationResult,
     microgrid_names: Sequence[str],
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fields = [
         "time_hour", "price_cny_per_mwh", "microgrid",
-        "p_grid_optimized_mw", "p_grid_baseline_mw", "q_grid_optimized_mvar",
+        "p_grid_optimized_mw", "q_grid_optimized_mvar",
         "power_factor", "wind_available_mw", "wind_used_mw", "pv_available_mw", "pv_used_mw",
         "storage_charge_mw", "storage_discharge_mw", "storage_energy_mwh",
         "svg_q_mvar", "min_voltage_pu", "max_voltage_pu", "loss_mw",
@@ -148,7 +145,6 @@ def write_timeseries_csv(
         writer.writeheader()
         for name in microgrid_names:
             opt = optimized.microgrids[name]
-            base = baseline.microgrids[name]
             voltage = np.asarray(opt["voltage_pu"])
             for t, hour in enumerate(case.time_hours):
                 writer.writerow({
@@ -156,7 +152,6 @@ def write_timeseries_csv(
                     "price_cny_per_mwh": float(case.price_cny_per_mwh[t]),
                     "microgrid": name,
                     "p_grid_optimized_mw": float(opt["p_grid_mw"][t]),
-                    "p_grid_baseline_mw": float(base["p_grid_mw"][t]),
                     "q_grid_optimized_mvar": float(opt["q_grid_mvar"][t]),
                     "power_factor": float(opt["power_factor"][t]),
                     "wind_available_mw": float(opt["wind_available_mw"][t]),

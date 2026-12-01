@@ -12,6 +12,7 @@ dependencies = [
   "scipy>=1.13",
   "matplotlib>=3.8",
   "cvxpy>=1.7",
+  "clarabel>=0.11,<1",
   "osqp>=1.0",
   "pyscipopt>=6.2",
   "threadpoolctl>=3.5,<4",
@@ -34,7 +35,10 @@ oilfield-opt = "oilfield_energy.cli:main"
 oilfield-web = "oilfield_energy.web_api:main"
 oilfield-field = "oilfield_energy.entrypoints.field_dataset:main"
 oilfield-study-inputs = "oilfield_energy.entrypoints.study_inputs:main"
-oilfield-demo = "oilfield_energy.entrypoints.demo:main"
+oilfield-baseline-study = "oilfield_energy.entrypoints.baseline_study:main"
+oilfield-baseline-inputs = "oilfield_energy.entrypoints.baseline_inputs:main"
+oilfield-phase-one = "oilfield_energy.entrypoints.phase_one:main"
+oilfield-experiments = "oilfield_energy.entrypoints.experiments:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -44,3 +48,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "oilfield_energy.bootstrap" = ["assets/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]

@@ -8,27 +8,17 @@ from pathlib import Path
 
 import pytest
 
+from tools.architecture_rules import read_registry
+from tools.architecture_rules import violation as boundary_violation
+
 ROOT = Path(__file__).resolve().parents[2]
+ARCHITECTURE = read_registry(ROOT / "docs/architecture/modules.toml")
 DISPATCH = ROOT / "src/oilfield_energy/modules/dispatch"
-ALLOWED = {"oilfield_energy.modules.dispatch.api", "oilfield_energy.modules.dispatch.contracts"}
+ALLOWED = ARCHITECTURE.public_paths("dispatch")
 
 
 def forbidden_dependency(module: str) -> bool:
-    head = module.split(".")[0]
-    return head in {
-        "pyscipopt",
-        "cvxpy",
-        "scipy",
-        "fastapi",
-        "os",
-        "pathlib",
-        "tests",
-        "tools",
-    } or (
-        module.startswith("oilfield_energy.")
-        and not module.startswith("oilfield_energy.modules.dispatch.")
-        and module not in {"oilfield_energy.kernel.enclosures", "oilfield_energy.kernel.intervals", "oilfield_energy.modules.control.contracts"}
-    )
+    return boundary_violation("oilfield_energy.modules.dispatch.application", module, ARCHITECTURE)
 
 
 def test_new_dispatch_is_solver_and_io_independent():
@@ -56,7 +46,7 @@ def test_legacy_consumers_only_use_dispatch_public_boundary():
 
 @pytest.mark.parametrize(
     "module",
-    ["pyscipopt", "cvxpy", "scipy.optimize", "pathlib", "oilfield_energy.model", "tests.support", "oilfield_energy.modules.control.api"],
+    ["pyscipopt", "cvxpy", "scipy.optimize", "httpx", "oilfield_energy.model", "tests.support", "oilfield_energy.modules.control.api"],
 )
 def test_negative_boundary_examples(module):
     assert forbidden_dependency(module)

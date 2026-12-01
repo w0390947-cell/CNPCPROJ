@@ -522,12 +522,50 @@ class RegionalConvexController:
             constraints.append(matrix @ variables <= self.reactive_rhs)
         if not self.capabilities.storage_enabled:
             constraints.append(self.energy == self.initial_energy)
+        reachability = (
+            self.case.storage_reachability.get(mg.name)
+            if self.capabilities.storage_enabled
+            else None
+        )
         for t in range(T):
+            first_half = (
+                reachability.execution_minutes / 120
+                if reachability is not None
+                else 0.0
+            )
+            if (
+                reachability is not None
+                and t == 0
+                and reachability.initial_power_mw is None
+            ):
+                first_half = 0.0
+            previous = 0.0
+            if first_half:
+                if t:
+                    previous = (
+                        st.eta_charge * self.p_charge[t - 1]
+                        - self.p_discharge[t - 1] / st.eta_discharge
+                    )
+                else:
+                    assert (
+                        reachability is not None
+                        and reachability.initial_power_mw is not None
+                    )
+                    p0 = reachability.initial_power_mw
+                    previous = (
+                        -p0 / st.eta_discharge if p0 >= 0 else -p0 * st.eta_charge
+                    )
+            # Convex reference relaxation; crossing-zero ramps and exclusivity
+            # are independently checked in the physical regional realization.
             constraints.append(
                 self.energy[t + 1]
                 == self.energy[t]
-                + st.eta_charge * self.p_charge[t] * a.dt_hours
-                - self.p_discharge[t] * a.dt_hours / st.eta_discharge
+                + (
+                    st.eta_charge * self.p_charge[t]
+                    - self.p_discharge[t] / st.eta_discharge
+                )
+                * (a.dt_hours - first_half)
+                + first_half * previous
             )
 
         if self.network_enabled:
@@ -792,6 +830,14 @@ class ClusterProjectionController:
                     ),
                 ]
             )
+        self.coordination_cost_expression = (
+            a.cluster_peak_cost_cny_per_mw * self.peak
+            + (
+                a.cluster_ramp_cost_cny_per_mw * cp.norm1(cp.diff(aggregate_p))
+                if T > 1
+                else 0.0
+            )
+        )
         objective = (
             0.5
             * self.config.rho
@@ -799,12 +845,7 @@ class ClusterProjectionController:
                 cp.sum_squares(self.z_p - self.v_p)
                 + cp.sum_squares(self.z_q - self.v_q)
             )
-            + a.cluster_peak_cost_cny_per_mw * self.peak
-            + (
-                a.cluster_ramp_cost_cny_per_mw * cp.norm1(cp.diff(aggregate_p))
-                if T > 1
-                else 0.0
-            )
+            + self.coordination_cost_expression
         )
         self.problem = cp.Problem(cp.Minimize(objective), constraints)
         if not self.problem.is_dpp():

@@ -1,0 +1,216 @@
+.editor {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--science-border);
+  border-radius: var(--science-radius);
+  background: var(--science-subtle);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.65rem;
+}
+
+.chart {
+  min-width: 0;
+  font-size: var(--ui-text-caption);
+}
+
+.emptyChart {
+  box-sizing: border-box;
+  display: grid;
+  min-block-size: 260px;
+  place-items: center;
+  padding: 0.75rem;
+  color: var(--science-muted);
+  text-align: center;
+}
+
+.editControls {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.handle {
+  fill: var(--science-surface);
+  stroke: var(--science-accent);
+  stroke-width: 1.5;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.handle[data-in-range],
+.handle:hover {
+  fill: var(--science-selected);
+}
+
+.handle[data-selected] {
+  fill: var(--science-accent);
+}
+
+.csvControls {
+  margin-top: 0.75rem;
+}
+
+.forecasts {
+  display: grid;
+  gap: 14px;
+  min-inline-size: 0;
+}
+
+.forecastHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: var(--ui-text-compact);
+  color: var(--science-muted);
+}
+
+.viewButtons,
+.groupButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.forecasts :is(.viewButtons, .groupButtons, .objectList) button {
+  margin: 0;
+}
+
+.forecasts
+  :is(.viewButtons, .groupButtons, .objectList)
+  button[aria-pressed='true'] {
+  color: var(--science-accent);
+  border-color: var(--science-accent);
+  background: var(--science-selected);
+}
+
+.forecastWorkspace {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.forecastWorkspace[hidden] {
+  display: none;
+}
+
+.forecastObjects,
+.forecastDetail,
+.curveHeading,
+.csvPreview {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.forecastObjects {
+  padding: 12px;
+  border: 1px solid var(--science-border);
+  border-radius: var(--science-radius);
+  background: var(--science-subtle);
+}
+
+.forecastObjects input {
+  inline-size: 100%;
+}
+
+.forecastDetail {
+  overflow-wrap: anywhere;
+}
+
+.objectList {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  max-block-size: 27rem;
+  overflow: auto;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.objectList button {
+  display: grid;
+  inline-size: 100%;
+  min-inline-size: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.objectList small,
+.curveHeading span,
+.hint {
+  color: var(--science-muted);
+  overflow-wrap: anywhere;
+}
+
+.curveHeading h3,
+.curveHeading span {
+  margin: 0;
+}
+
+.curveHeading span {
+  font-size: var(--ui-text-compact);
+}
+
+.curveData {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(11.5rem, 0.45fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.valueTable,
+.overviewTable {
+  min-inline-size: 0;
+  overflow: auto;
+}
+
+.valueTable {
+  max-block-size: 260px;
+}
+
+.valueTable th {
+  white-space: nowrap;
+}
+
+.valueTable button {
+  margin: 0;
+}
+
+.valueTable tr[aria-current='true'] {
+  background: var(--science-selected);
+}
+
+.csvPreview {
+  align-items: start;
+  justify-items: start;
+}
+
+.csvPreview .valueTable {
+  inline-size: 100%;
+}
+
+@media (max-width: 1000px) {
+  .curveData {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .forecastWorkspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .objectList {
+    max-block-size: 12rem;
+  }
+}

@@ -4,6 +4,7 @@ ADMM and joint network restoration retain distinct reference evidence. Each
 stage applies the same strict regional and joint adoption checks.
 """
 
+from contextlib import nullcontext
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
@@ -13,10 +14,17 @@ from typing import cast
 import numpy as np
 from numpy.typing import NDArray
 
+from .cluster_fleet_evidence import FleetLiveEvidence as FleetLiveEvidence, report_cluster_fleet as report_cluster_fleet
+from oilfield_energy.workflows.cluster_execution.api import FleetClusterWindow as FleetClusterWindow
+from .cluster_fleet_inputs import ClusterFleetProfile as ClusterFleetProfile
+from .cluster_fleet_inputs import execute_cluster_profiles as execute_cluster_profiles
+from .fleet_energy_evidence import cluster_energy_history as cluster_energy_history
+
 from oilfield_energy.ac_consistency import solve_case_ac_consistent
 from oilfield_energy.admm import run_admm_coordination
 from oilfield_energy.analysis import validate_result
 from oilfield_energy.data import ProjectCase
+from oilfield_energy.kernel.observability import ExecutionObserver
 from oilfield_energy.hierarchy_types import (
     ADMMConfig,
     ADMMResult,
@@ -49,7 +57,7 @@ from oilfield_energy.modules.dispatch.contracts import (
     ReserveDeliveryPolicy,
 )
 from oilfield_energy.modules.power_flow.contracts import ClusterPowerFactorPolicy
-from oilfield_energy.modules.studies.contracts import ScenarioEvent
+from oilfield_energy.modules.studies.contracts import DisturbanceSettings, SamplingStepSeconds, ScenarioEvent
 from oilfield_energy.planning_security import build_planning_security_trajectories
 from oilfield_energy.resource_control_contracts import ResourceSchedule
 from oilfield_energy.runtime.parallel import OwnedProcessPool
@@ -73,6 +81,7 @@ from oilfield_energy.workflows.cluster_execution.contracts import (
 from .cluster_recovery import solve_with_reference_recovery
 from .cluster_rolling import RollingClusterEngine, with_storage_reachability
 from .project_dataset import build_synthetic_case, plant_inputs_by_region
+from .simulation_case import capture_cluster_inputs as capture_cluster_inputs
 
 
 def _values(values: np.ndarray) -> tuple[float, ...]:
@@ -161,7 +170,7 @@ def _persistent_plant(case: ProjectCase) -> dict[str, PlantInputs]:
             )
 
         result[mg.name] = PlantInputs(
-            start=datetime(2026, 9, 1, tzinfo=timezone.utc),
+            start=case.profile_start or datetime(2026, 9, 1, tzinfo=timezone.utc),
             step_minutes=1,
             load_p=series(mg.load_p_mw, mg.buses),
             load_q=series(mg.load_q_mvar, mg.buses),
@@ -173,13 +182,9 @@ def _persistent_plant(case: ProjectCase) -> dict[str, PlantInputs]:
 
 def _execution_inputs(
     case: ProjectCase, packaged: bool, events: list[ScenarioEvent]
-) -> tuple[ProjectCase, dict[str, PlantInputs], str]:
+) -> tuple[ProjectCase, dict[str, PlantInputs]]:
     if not packaged:
-        return (
-            case,
-            _persistent_plant(case),
-            "捕获算例持续性场景：日内沿用原预测，分钟输入逐段保持；未模拟预测更新",
-        )
+        return case, _persistent_plant(case)
     intraday = build_synthetic_case(len(case.time_hours), profile_kind="intraday")
     if intraday.dataset_sha256 != case.dataset_sha256:
         raise ValueError("day-ahead and intraday dataset identity differs")
@@ -211,23 +216,24 @@ def _execution_inputs(
     for mg in minute_case.microgrids:
         plants[mg.name] = plants[mg.name].model_copy(
             update={
-                target: tuple(
-                    BusSeries(bus_id=bus, values=_values(values))
-                    for bus, values in getattr(mg, field).items()
-                )
-                for field, target in (
-                    ("load_p_mw", "load_p"),
-                    ("load_q_mvar", "load_q"),
-                    ("wind_available_mw", "wind_available"),
-                    ("pv_available_mw", "pv_available"),
-                )
+                "native_recipe_json": None
+                if any(e.time_axis == "clock_minute" for e in events)
+                else plants[mg.name].native_recipe_json,
+                **{
+                    target: tuple(
+                        BusSeries(bus_id=bus, values=_values(values))
+                        for bus, values in getattr(mg, field).items()
+                    )
+                    for field, target in (
+                        ("load_p_mw", "load_p"),
+                        ("load_q_mvar", "load_q"),
+                        ("wind_available_mw", "wind_available"),
+                        ("pv_available_mw", "pv_available"),
+                    )
+                },
             }
         )
-    return (
-        apply_physical_events(intraday, events),
-        plants,
-        "同版本模拟数据集：日前预测、日内更新与原生一分钟模拟输入；同一事件窗口",
-    )
+    return apply_physical_events(intraday, events), plants
 
 
 def execution_inputs(
@@ -235,8 +241,8 @@ def execution_inputs(
     *,
     packaged: bool,
     events: list[ScenarioEvent],
-) -> tuple[ProjectCase, dict[str, PlantInputs], str]:
-    """Prepare explicitly labeled forecast and plant inputs for either workflow."""
+) -> tuple[ProjectCase, dict[str, PlantInputs]]:
+    """Prepare forecast and plant inputs for either workflow."""
     return _execution_inputs(case, packaged, events)
 
 
@@ -266,9 +272,12 @@ class RegionalPlanRequest:
 
 def realize_regional_plan(
     request: RegionalPlanRequest,
+    *,
+    trace: ExecutionObserver | None = None,
+    trace_source: str = "regional",
 ) -> tuple[RegionalExecution, OptimizationResult | None]:
     """Solve and certify one region without mutating orchestration state."""
-    return _solve_regional_plan(request, diagnostic=False)
+    return _solve_regional_plan(request, diagnostic=False, trace=trace, trace_source=trace_source)
 
 
 def diagnose_regional_reference(
@@ -309,6 +318,8 @@ def _solve_regional_plan(
     request: RegionalPlanRequest,
     *,
     diagnostic: bool,
+    trace: ExecutionObserver | None = None,
+    trace_source: str = "regional",
 ) -> tuple[RegionalExecution, OptimizationResult | None]:
     case, name = request.case, request.name
     targets = (
@@ -336,6 +347,8 @@ def _solve_regional_plan(
         quality_policy=request.policy.computation_quality,
         recovery_policy=request.policy.ac_recovery,
         p_grid_security_floors_mw={name: security[name].effective_floor_mw},
+        trace=trace,
+        trace_source=trace_source,
     )
     if not checked.optimization.success:
         infeasible = checked.stop_reason == "solver_infeasible"
@@ -695,6 +708,7 @@ class ExecutionEngines:
         | None = None,
         rolling_progress: Callable[[RollingProgress], None] | None = None,
         live: Callable[[dict], None] | None = None,
+        trace: ExecutionObserver | None = None,
     ):
         self.case, self.intraday, self.plants = case, intraday, plants
         self.admm: ClusterReference = admm
@@ -725,6 +739,7 @@ class ExecutionEngines:
         self.progress = progress
         self.rolling_progress = rolling_progress
         self.live = live
+        self.trace = trace
         self.loss_calibration = loss_calibration
         self.day_ahead: tuple[RegionalExecution, ...] = ()
         self.rolling: RollingClusterEngine | None = None
@@ -753,7 +768,12 @@ class ExecutionEngines:
             raise RuntimeError("regional plan executor is not open")
         names = [mg.name for mg in case.microgrids]
         requests = [self.plan_request(case, name, admm) for name in names]
-        results = self.plan_pool.map(realize_regional_plan, requests)
+        if self.trace is not None:
+            self.trace.handoff("admm", "regional", "regional_requests")
+        with self.trace.span("regional") if self.trace is not None else nullcontext():
+            results = self.plan_pool.map(realize_regional_plan, requests)
+        if self.trace is not None:
+            self.trace.handoff("regional", "rolling", "regional_plans")
         return dict(zip(names, results, strict=True))
 
     def run_stage(self, stage: ExecutionStageName) -> tuple[RegionalExecution, ...]:
@@ -778,30 +798,33 @@ class ExecutionEngines:
                 candidates: tuple[RegionalNetworkCandidate, ...] = (),
             ) -> ADMMResult:
                 security = build_planning_security_trajectories(self.case)
-                return run_admm_coordination(
-                    replace(
-                        self.case,
-                        cluster_import_limit_mw=self.case.cluster_import_limit_mw
-                        - cluster_import_tracking_margin(
-                            region_count=len(self.case.microgrids),
-                            tracking=self.policy.tracking_limits,
+                if self.trace is not None:
+                    self.trace.handoff("execution", "admm", "model_inputs")
+                with self.trace.span("admm") if self.trace is not None else nullcontext():
+                    return run_admm_coordination(
+                        replace(
+                            self.case,
+                            cluster_import_limit_mw=self.case.cluster_import_limit_mw
+                            - cluster_import_tracking_margin(
+                                region_count=len(self.case.microgrids),
+                                tracking=self.policy.tracking_limits,
+                            ),
+                        )
+                        if self.policy.cluster_safety is not None
+                        else self.case,
+                        storage_enabled=self.storage_enabled,
+                        admm_config=replace(
+                            self.admm_config, aggregate_pf_margin_mvar=margin
                         ),
+                        communication_config=self.communication_config,
+                        loss_calibration=current,
+                        network_candidates={c.region: c for c in candidates}
+                        if candidates
+                        else None,
+                        p_grid_security_floors_mw={
+                            n: s.effective_floor_mw for n, s in security.items()
+                        },
                     )
-                    if self.policy.cluster_safety is not None
-                    else self.case,
-                    storage_enabled=self.storage_enabled,
-                    admm_config=replace(
-                        self.admm_config, aggregate_pf_margin_mvar=margin
-                    ),
-                    communication_config=self.communication_config,
-                    loss_calibration=current,
-                    network_candidates={c.region: c for c in candidates}
-                    if candidates
-                    else None,
-                    p_grid_security_floors_mw={
-                        n: s.effective_floor_mw for n, s in security.items()
-                    },
-                )
 
             # Keep the existing serial day-ahead lifecycle; rolling windows own
             # their process pool. Both stages use the same recovery workflow.
@@ -813,9 +836,14 @@ class ExecutionEngines:
                 ] = {}
                 for mg in case.microgrids:
                     try:
-                        rows[mg.name] = realize_regional_plan(
-                            self.plan_request(case, mg.name, reference)
-                        )
+                        request = self.plan_request(case, mg.name, reference)
+                        if self.trace is not None:
+                            self.trace.handoff("admm", "regional", "regional_requests", region=mg.name)
+                            with self.trace.span("regional", region=mg.name):
+                                rows[mg.name] = realize_regional_plan(request, trace=self.trace)
+                            self.trace.handoff("regional", "execution", "regional_plans", region=mg.name)
+                        else:
+                            rows[mg.name] = realize_regional_plan(request)
                     except (ValueError, RuntimeError, FloatingPointError) as exc:
                         rows[mg.name] = (
                             RegionalExecution(
@@ -905,6 +933,7 @@ class ExecutionEngines:
                 progress=self.progress,
                 rolling_progress=self.rolling_progress,
                 live=self.live,
+                trace=self.trace,
             )
             with OwnedProcessPool(self.policy.regional_plan_workers) as pool:
                 self.plan_pool = pool
@@ -961,12 +990,16 @@ def run_cluster_execution(
     rolling_progress: Callable[[RollingProgress], None] | None = None,
     live: Callable[[dict], None] | None = None,
     policy: ExecutionPolicy | None = None,
+    sample_step_seconds: SamplingStepSeconds | None = None,
+    disturbance: DisturbanceSettings | None = None,
+    regional_plan_workers: int | None = None,
     admm_config: ADMMConfig | None = None,
     communication_config: CommunicationConfig | None = None,
     loss_calibration: Mapping[
         str, CoordinationNetworkCalibration | Mapping[str, np.ndarray]
     ]
     | None = None,
+    trace: ExecutionObserver | None = None,
 ) -> ClusterExecution:
     policy = policy or ExecutionPolicy(
         regional_plan_workers=3,
@@ -979,8 +1012,16 @@ def run_cluster_execution(
         network_coordination=NetworkCoordinationPolicy(),
         storage_reachability=StorageReachabilityPolicy(),
     )
+    workers = policy.regional_plan_workers if regional_plan_workers is None else regional_plan_workers
+    if not 1 <= workers <= 3:
+        raise ValueError("regional planning requires one to three workers")
+    overrides = disturbance.model_dump() if disturbance is not None else {}
+    if sample_step_seconds is not None:
+        overrides["step_seconds"] = sample_step_seconds
     policy = policy.model_copy(
         update={
+            "second_inputs": policy.second_inputs.model_copy(update=overrides),
+            "regional_plan_workers": workers,
             "cluster_power_factor": policy.cluster_power_factor
             or ClusterPowerFactorPolicy(
                 (admm_config or ADMMConfig()).aggregate_pf_target
@@ -996,7 +1037,7 @@ def run_cluster_execution(
             "reactive_tracking_version": "cluster-command-projection-v1",
             "reactive_dynamics_version": "cluster-device-v1",
             "numerical_threads_per_worker": 1
-            if policy.regional_plan_workers > 1
+            if workers > 1
             else None,
         }
     )
@@ -1019,7 +1060,7 @@ def run_cluster_execution(
             )
         }
     )
-    intraday, plants, basis = _execution_inputs(case, packaged_inputs, events)
+    intraday, plants = _execution_inputs(case, packaged_inputs, events)
     engines = ExecutionEngines(
         case,
         intraday,
@@ -1034,6 +1075,7 @@ def run_cluster_execution(
         loss_calibration,
         rolling_progress,
         live,
+        trace=trace,
     )
     result = verify_execution(
         names=tuple(m.name for m in case.microgrids),
@@ -1041,7 +1083,6 @@ def run_cluster_execution(
         converged=admm.converged,
         storage_enabled=storage_enabled,
         policy=policy,
-        input_basis=basis,
         dataset_sha256=case.dataset_sha256,
         run_stage=engines.run_stage,
         progress=progress,

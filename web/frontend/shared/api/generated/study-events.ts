@@ -2,5 +2,6 @@
 export type CommunicationEventExecution = { "window": CommunicationFaultWindow; "status": "executed" | "partially_executed" | "not_reached"; "observed_ticks": Array<number>; "matched_messages": number; "dropped_while_active": number };
 export type CommunicationFaultWindow = { "event_id": string; "kind": "outage" | "packet_loss"; "scope": "region" | "global"; "target": string | null; "start": number; "end": number; "probability": number };
 export type EventTimeAxis = "clock_minute" | "coordination_iteration";
-export type EventType = "pv_surge" | "wind_surge" | "load_drop" | "load_surge" | "communication_packet_loss" | "communication_outage";
-export type ScenarioEvent = { "event_id": string; "event_type": EventType; "target": "SC" | "YA_B" | "YA_C"; "time_axis": EventTimeAxis; "start": number; "end": number; "magnitude"?: number; "label"?: string };
+export type EventType = "load_drop" | "load_surge" | "communication_packet_loss" | "communication_outage";
+export type ScenarioEvent = { "event_id": string; "event_type": "load_surge" | "load_drop"; "target": string; "time_axis": "clock_minute"; "start": number; "end": number; "magnitude"?: number; "label"?: string };
+export type ScenarioEventRecord = { "event_id": string; "event_type": EventType | "pv_surge" | "wind_surge"; "target": string; "time_axis": EventTimeAxis; "start": number; "end": number; "magnitude"?: number; "label"?: string };

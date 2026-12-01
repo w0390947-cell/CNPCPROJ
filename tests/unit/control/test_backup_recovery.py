@@ -26,20 +26,23 @@ def test_stop_at_energy_boundary_is_independent_of_other_resource_fraction(
     command = backup_command_candidates(m, source, target, movement_fraction=fraction)[
         0
     ]
-    transition = certify_device_transition(m, source, command)
+    # Nonzero source power must consume braking energy even with alpha=1.
     assert command.p_mw[1] == 0
-    assert transition.endpoint.energy_mwh == source.energy_mwh
+    with pytest.raises(ValueError, match="energy envelope"):
+        certify_device_transition(m, source, command)
     assert source.p_mw[1].low == sign * 0.2
 
 
 def test_exact_ramp_boundary_does_not_force_an_unnecessary_energy_loss():
     m = model().model_copy(update={"alpha_q": 0.5})
-    source = point_box(TubeState(p_mw=(2, 0.9), q_mvar=(0, 0), energy_mwh=0.2))
+    source = point_box(TubeState(p_mw=(2, 0.9), q_mvar=(0, 0), energy_mwh=0.22))
     command = backup_command_candidates(
         m, source, TubeCommand(p_mw=(0, 0), q_mvar=(0, 0))
     )[0]
     assert command.p_mw[1] == 0
-    assert certify_device_transition(m, source, command).endpoint.energy_mwh.low == 0.2
+    assert certify_device_transition(
+        m, source, command
+    ).endpoint.energy_mwh.low == pytest.approx(0.22 - 0.9 / 120 / 0.8)
 
 
 @pytest.mark.parametrize("sign", (-1, 1))
@@ -74,12 +77,10 @@ def test_energy_needed_after_the_first_braking_step_is_not_ignored(sign):
     )
     target = TubeCommand(p_mw=(0, 0), q_mvar=(0, 0))
     candidates = backup_command_candidates(m, source, target)
-    # 0.5 MW fits this minute (0.0104167 MWh), but 0.5 + 0.25 MW
-    # requires 0.015625 MWh before stopping. No independent witness is offered.
-    # Charging analog: 0.0075 MWh fits, but the full stop needs 0.01125 MWh.
-    assert candidates == backup_command_candidates(
-        m, source, target, independent_pcs=False
-    )
+    # Even the first 0.75 -> 0.5 MW ramp already crosses the energy bound.
+    for candidate in candidates:
+        with pytest.raises(ValueError, match="energy envelope"):
+            certify_device_transition(m, source, candidate)
 
 
 def test_disabled_storage_with_zero_ramp_remains_exactly_zero():

@@ -1,16 +1,24 @@
 """Sparse nominal P/Q dynamics shared by the solver and independent assessment."""
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from fractions import Fraction as F
 from math import cos, pi, sin
 from typing import Literal
+
+from oilfield_energy.modules.resources.api import (
+    linear_power_means,
+    linear_storage_energy,
+    linear_storage_extrema,
+)
+from oilfield_energy.modules.resources.contracts import StorageEnergyParameters, TubeCommand
 
 from .contracts_pq import PQPlanningInput, PQPlanningWitness
 
 Axis = Literal["p", "q", "up", "uq", "dq"]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class PQTerm:
     resource: int
     window: int
@@ -19,24 +27,25 @@ class PQTerm:
     coefficient: float
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class PQRow:
     terms: tuple[PQTerm, ...]
     upper: float
     equality: bool = False
 
 
-def pq_planning_rows(x: PQPlanningInput) -> tuple[PQRow, ...]:
+def iter_pq_planning_rows(x: PQPlanningInput) -> Iterator[PQRow]:
     """Five-minute default is a construction horizon, not a tracking deadline.
 
     Every state and command uses its own minute boundary. Matched P/Q responses
     traverse convex segments; unmatched responses use conservative rectangles.
-    PCS P is held for the entire economic interval, preserving its energy model.
+    All channels follow linear paths between minute nodes; the final node is
+    held for the remainder of each economic interval.
     """
-    rows: list[PQRow] = []
-    h, m = x.transition_minutes, x.planning_minutes
+    if x.version == "single-pq-planning-v2":
+        raise ValueError("historical P/Q witnesses require the archived model")
 
-    def add(terms: list[PQTerm], upper: float, equality: bool = False) -> None:
+    def row(terms: list[PQTerm], upper: float, equality: bool = False) -> PQRow:
         # Substitute the real initial state or the preceding window's endpoint.
         resolved: list[PQTerm] = []
         for term in terms:
@@ -46,12 +55,14 @@ def pq_planning_rows(x: PQPlanningInput) -> tuple[PQRow, ...]:
                     upper -= term.coefficient * values[term.resource]
                     continue
                 term = PQTerm(
-                    term.resource, term.window - 1, h, term.axis, term.coefficient
+                    term.resource, term.window - 1, x.transition(term.window - 1), term.axis, term.coefficient
                 )
             resolved.append(term)
-        rows.append(PQRow(tuple(resolved), upper, equality))
+        return PQRow(tuple(resolved), upper, equality)
 
     for t in range(x.planning_steps):
+        h, m = x.transition(t), x.clock.duration(t)
+        start = x.clock.boundary(t)
         for i, r in enumerate(x.devices.resources):
 
             def term(k: int, axis: Axis, c: float = 1.0) -> PQTerm:
@@ -81,11 +92,11 @@ def pq_planning_rows(x: PQPlanningInput) -> tuple[PQRow, ...]:
                 )
                 for axis, command, alpha in dynamics:
                     zero_active = r.kind in ("wind", "pv") and (
-                        x.p_ceiling_mw[t * m + k][i] == 0
+                        x.p_ceiling_mw[start + k][i] == 0
                         or (
                             k == h
                             and min(
-                                x.p_ceiling_mw[t * m + j][i] for j in range(h, m + 1)
+                                x.p_ceiling_mw[start + j][i] for j in range(h, m + 1)
                             )
                             == 0
                         )
@@ -95,15 +106,15 @@ def pq_planning_rows(x: PQPlanningInput) -> tuple[PQRow, ...]:
                         # A declared zero ceiling fixes this branch: command and
                         # state are zero, but only if the exact device settling
                         # condition permits it. No limiter or capability is relaxed.
-                        add([term(k, axis)], 0, True)
-                        add([term(k, command)], 0, True)
+                        yield row([term(k, axis)], 0, True)
+                        yield row([term(k, command)], 0, True)
                         for sign in (-1, 1):
-                            add(
+                            yield row(
                                 [term(k - 1, axis, sign * (1 - alpha))],
                                 x.settling_utilization * x.devices.settling_resolution,
                             )
                         continue
-                    add(
+                    yield row(
                         [
                             term(k, axis),
                             term(k - 1, axis, -(1 - alpha)),
@@ -113,72 +124,66 @@ def pq_planning_rows(x: PQPlanningInput) -> tuple[PQRow, ...]:
                         True,
                     )
                 boundaries: tuple[tuple[Axis, int], ...] = (
-                    ("up", t * m + k - 1),
-                    ("p", t * m + k),
+                    ("up", start + k - 1),
+                    ("p", start + k),
                 )
                 for axis, minute in boundaries:
-                    add([term(k, axis)], x.p_ceiling_mw[minute][i])
-                    add([term(k, axis, -1)], -r.p.low)
-                add(
+                    yield row([term(k, axis)], x.p_ceiling_mw[minute][i])
+                    yield row([term(k, axis, -1)], -r.p.low)
+                yield row(
                     [term(k, "p"), term(k - 1, "p", -1)],
                     x.ramp_utilization * r.ramp_p_mw,
                 )
-                add(
+                yield row(
                     [term(k, "p", -1), term(k - 1, "p")],
                     x.ramp_utilization * r.ramp_p_mw,
                 )
-                add([term(k, "q"), term(k - 1, "q", -1), term(k, "dq", -1)], 0)
-                add([term(k, "q", -1), term(k - 1, "q"), term(k, "dq", -1)], 0)
+                yield row([term(k, "q"), term(k - 1, "q", -1), term(k, "dq", -1)], 0)
+                yield row([term(k, "q", -1), term(k - 1, "q"), term(k, "dq", -1)], 0)
                 for a, b, limit in facets:
-                    add([term(k, "up", a), term(k, "uq", b)], limit)
-                    add([term(k, "p", a), term(k, "q", b)], limit)
-                    if r.alpha_p != x.devices.alpha_q:
-                        add([term(k - 1, "p", a), term(k, "q", b)], limit)
-                        add([term(k, "p", a), term(k - 1, "q", b)], limit)
-                if r.kind == "storage":
-                    add([term(k, "p"), term(h, "p", -1)], 0, True)
+                    yield row([term(k, "up", a), term(k, "uq", b)], limit)
+                    yield row([term(k, "p", a), term(k, "q", b)], limit)
             # The endpoint is held over the remainder; all future minute caps,
             # including the next interval boundary, must therefore allow it.
-            add(
+            yield row(
                 [term(h, "p")],
-                min(x.p_ceiling_mw[t * m + k][i] for k in range(h, m + 1)),
+                min(x.p_ceiling_mw[start + k][i] for k in range(h, m + 1)),
             )
             for a, b, limit in facets:
-                add(
+                yield row(
                     [term(h, "p", a), term(h, "q", b / (1 - x.reserve_fraction))], limit
                 )
         for k in range(1, h + 1):
-            add(
+            yield row(
                 [PQTerm(i, t, k, "dq", 1) for i in range(len(x.devices.resources))],
                 x.ramp_utilization * x.devices.aggregate_q_ramp_mvar,
             )
-    return tuple(rows)
 
 
-def pq_witness_violation(w: PQPlanningWitness) -> float:
-    """Reconstruct nominal states, then evaluate all rows independently of SCIP.
+def pq_planning_rows(x: PQPlanningInput) -> tuple[PQRow, ...]:
+    return tuple(iter_pq_planning_rows(x))
 
-    This is nominal dynamics evidence, never a robust AC or tracking certificate.
-    """
+
+def nominal_pq_nodes(w: PQPlanningWitness) -> tuple[tuple[TubeCommand, ...], ...]:
+    """Minute boundary states for each nominal transition, including its observed start."""
     x = w.inputs
-    values: dict[tuple[int, int, int, Axis], float] = {}
-    endpoint_residual = 0.0
     ps, qs = x.initial.p_mw, x.initial.q_mvar
+    periods = []
     for t, commands in enumerate(w.commands):
+        nodes = [TubeCommand(p_mw=ps, q_mvar=qs)]
         for k, command in enumerate(commands, 1):
-
             def response(
                 i: int, source: float, u: float, alpha: float, reactive: bool
             ) -> float:
                 r = x.devices.resources[i]
                 z = (1 - F(alpha)) * F(source) + F(alpha) * F(u)
                 zero = r.kind in ("wind", "pv") and (
-                    x.p_ceiling_mw[t * x.planning_minutes + k][i] == 0
+                    x.p_ceiling_mw[x.clock.boundary(t) + k][i] == 0
                     or (
-                        k == x.transition_minutes
+                        k == x.transition(t)
                         and min(
-                            x.p_ceiling_mw[t * x.planning_minutes + j][i]
-                            for j in range(x.transition_minutes, x.planning_minutes + 1)
+                            x.p_ceiling_mw[x.clock.boundary(t) + j][i]
+                            for j in range(x.transition(t), x.clock.duration(t) + 1)
                         )
                         == 0
                     )
@@ -202,6 +207,28 @@ def pq_witness_violation(w: PQPlanningWitness) -> float:
                 response(i, q, u, x.devices.alpha_q, True)
                 for i, (q, u) in enumerate(zip(qs, command.q_mvar, strict=True))
             )
+            nodes.append(TubeCommand(p_mw=next_p, q_mvar=next_q))
+            ps, qs = next_p, next_q
+        periods.append(tuple(nodes))
+        ps, qs = w.endpoints[t].p_mw, w.endpoints[t].q_mvar
+    return tuple(periods)
+
+
+def pq_witness_violation(w: PQPlanningWitness) -> float:
+    """Reconstruct nominal states, then evaluate all rows independently of SCIP.
+
+    This is nominal dynamics evidence, never a robust AC or tracking certificate.
+    """
+    x = w.inputs
+    values: dict[tuple[int, int, int, Axis], float] = {}
+    endpoint_residual = 0.0
+    states = nominal_pq_nodes(w)
+    ps, qs = x.initial.p_mw, x.initial.q_mvar
+    for t, commands in enumerate(w.commands):
+        for k, command in enumerate(commands, 1):
+
+            node = states[t][k]
+            next_p, next_q = node.p_mw, node.q_mvar
             for i in range(len(ps)):
                 axes: tuple[tuple[Axis, float], ...] = (
                     ("p", next_p[i]),
@@ -215,28 +242,86 @@ def pq_witness_violation(w: PQPlanningWitness) -> float:
             ps, qs = next_p, next_q
         endpoint = w.endpoints[t]
         endpoint_residual = max(
-            endpoint_residual,
-            *(abs(a - b) for a, b in zip(ps, endpoint.p_mw, strict=True)),
-            *(abs(a - b) for a, b in zip(qs, endpoint.q_mvar, strict=True)),
+            (
+                endpoint_residual,
+                *(abs(a - b) for a, b in zip(ps, endpoint.p_mw, strict=True)),
+                *(abs(a - b) for a, b in zip(qs, endpoint.q_mvar, strict=True)),
+            )
         )
         for i in range(len(ps)):
             # Endpoint equality is independently checked against the recurrence.
-            values[i, t, x.transition_minutes, "p"] = endpoint.p_mw[i]
-            values[i, t, x.transition_minutes, "q"] = endpoint.q_mvar[i]
+            values[i, t, x.transition(t), "p"] = endpoint.p_mw[i]
+            values[i, t, x.transition(t), "q"] = endpoint.q_mvar[i]
         ps, qs = endpoint.p_mw, endpoint.q_mvar
-    return max(
-        0.0,
-        endpoint_residual,
-        *(
-            abs(delta) if row.equality else delta
-            for row in pq_planning_rows(x)
-            for delta in [
-                sum(
-                    term.coefficient
-                    * values[term.resource, term.window, term.step, term.axis]
-                    for term in row.terms
+    violation = endpoint_residual
+    for row in iter_pq_planning_rows(x):
+        delta = sum(
+            term.coefficient * values[term.resource, term.window, term.step, term.axis]
+            for term in row.terms
+        ) - row.upper
+        violation = max(violation, abs(delta) if row.equality else delta)
+    return violation
+
+
+
+@dataclass(frozen=True)
+class NominalStorageReplay:
+    energy_mwh: tuple[float, ...]
+    throughput_mwh: float
+    minute_energy_mwh: tuple[float, ...]
+
+
+def replay_pq_storage(
+    witness: PQPlanningWitness, *, tolerance_mwh: float
+) -> dict[str, NominalStorageReplay]:
+    """Replay every PCS over each minute segment and the subsequent hold."""
+    x = witness.inputs
+    indices = {r.resource_id: i for i, r in enumerate(x.devices.resources)}
+    result = {}
+    for store in x.storages:
+        key = store.resource_id
+        i = indices[key]
+        params = StorageEnergyParameters(
+            x.devices.step_minutes, store.eta_charge, store.eta_discharge
+        )
+        energy = F(x.initial_energy_mwh[key])
+        previous = F(x.initial.p_mw[i])
+        alpha = F(x.devices.resources[i].alpha_p)
+        trajectory = [float(energy)]
+        minute_energy = [float(energy)]
+        throughput = F(0)
+
+        def advance(a: F, b: F, parameters: StorageEnergyParameters) -> None:
+            nonlocal energy, throughput
+            lo, hi = linear_storage_extrema(a, b, parameters)
+            if energy + lo < F(store.energy_mwh.low) - F(
+                tolerance_mwh
+            ) or energy + hi > F(store.energy_mwh.high) + F(tolerance_mwh):
+                raise ValueError("joint P/Q PCS energy leaves its bounds: " + key)
+            energy += linear_storage_energy(a, b, parameters)
+            throughput += (
+                sum(linear_power_means(a, b)) * F(parameters.step_minutes) / 60
+            )
+
+        for t, (commands, endpoint) in enumerate(zip(witness.commands, witness.endpoints, strict=True)):
+            for command in commands:
+                current = (1 - alpha) * previous + alpha * F(command.p_mw[i])
+                advance(previous, current, params)
+                minute_energy.append(float(energy))
+                previous = current
+            previous = F(endpoint.p_mw[i])
+            hold = x.clock.duration(t) - len(commands)
+            if hold:
+                start = energy
+                delta = linear_storage_energy(previous, previous, params)
+                advance(
+                    previous,
+                    previous,
+                    StorageEnergyParameters(
+                        hold, params.eta_charge, params.eta_discharge
+                    ),
                 )
-                - row.upper
-            ]
-        ),
-    )
+                minute_energy.extend(float(start + k * delta) for k in range(1, hold + 1))
+            trajectory.append(float(energy))
+        result[key] = NominalStorageReplay(tuple(trajectory), float(throughput), tuple(minute_energy))
+    return result

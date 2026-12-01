@@ -26,8 +26,8 @@ function load(url) {
   );
   return mod.exports;
 }
-const { appendEvent } = load(new URL('./live.ts', import.meta.url));
-const { recoveryTasks } = load(new URL('./model.ts', import.meta.url));
+const { appendEvent } = load(new URL('../cluster-coordination/run-live.ts', import.meta.url));
+const { recoveryTasks } = load(new URL('../cluster-coordination/run-model.ts', import.meta.url));
 const { validate } = load(
   new URL('../../shared/api/schema.ts', import.meta.url),
 );
@@ -147,7 +147,7 @@ test(
     };
     validate(study, schema);
     s = appendEvent(s, study);
-    assert.equal(s.inputs.scenario, result.patent2_evidence.inputs.scenario);
+    assert.equal(s.example.scenario, result.patent2_evidence.inputs.scenario);
     const initial = {
       kind: 'cluster_initial',
       sequence: 2,

@@ -71,7 +71,7 @@ def main() -> None:
         SimulationRequest(steps=2), input_case=window_case(case, 0, 2, energy, energy)
     )
     e = result.single_execution
-    assert result.metadata.schema_version == "2.0.0"
+    assert result.metadata.schema_version == "4.0.0"
     assert "group_control" not in result.model_dump()
     assert e is not None and e.unified is not None
     assert e.completed_minutes == 30 and e.status == "passed"

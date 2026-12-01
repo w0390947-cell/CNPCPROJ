@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import TYPE_CHECKING, Dict, List
 
 import numpy as np
@@ -237,6 +238,11 @@ class ProjectCase:
     storage_window_targets: dict[str, StorageWindowTarget] = field(default_factory=dict)
     joint_pq_plans: dict[str, PQPlanningInput] = field(default_factory=dict)
 
+    @property
+    def profile_start(self) -> datetime | None:
+        """Captured study subtypes may supply a source time origin."""
+        return None
+
     def __post_init__(self) -> None:
         grids = {mg.name: mg for mg in self.microgrids}
         if set(self.joint_pq_plans) - set(grids):
@@ -253,7 +259,10 @@ class ProjectCase:
                     atol=1e-10,
                 )
                 or self.reactive_plans.get(name)
-                or item.initial.energy_mwh != grids[name].storage.e_initial_mwh
+                or item.initial_energy_mwh != {
+                    grids[name].resource_id("storage", grids[name].storage.bus):
+                        grids[name].storage.e_initial_mwh
+                }
             ):
                 raise ValueError(
                     "joint P/Q input must bind the exact window and replace fixed-P rows"

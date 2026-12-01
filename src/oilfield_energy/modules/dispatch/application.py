@@ -10,14 +10,6 @@ from .domain import combined_cost, operating_cost, renewable_balance
 POWER_ROUNDOFF_MW = 2e-5
 
 
-def assess_single_economic_requirement(baseline_cost_cny: float, selected_cost_cny: float) -> tuple[float, bool]:
-    """Agreed planned comprehensive-cost comparison against no-storage optimization."""
-    if not all(isfinite(v) for v in (baseline_cost_cny, selected_cost_cny)) or baseline_cost_cny <= 0:
-        raise ValueError("the agreed economic comparison requires a finite positive baseline cost")
-    improvement = 100*(baseline_cost_cny-selected_cost_cny)/baseline_cost_cny
-    return improvement, improvement >= 10.0
-
-
 def single_planning_power_factor(pf_min: float, tangent_fraction: float) -> float:
     """Proposal headroom only; the independent AC certificate decides acceptance."""
     if not 0 < pf_min <= 1 or not 0 < tangent_fraction <= 1:

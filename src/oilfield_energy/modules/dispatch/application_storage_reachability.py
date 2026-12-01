@@ -1,12 +1,21 @@
 """Held actual storage power with a bounded inverse first-step command.
 
 See docs/modeling/Storage_Reachability.md. The first execution substep reaches
-P(t); later substeps hold it. Energy therefore uses the same P(t) over the whole
-planning interval. This is a conservative inner envelope, not a reachable set
+P(t); later substeps hold it. The first substep is a linear ramp and its signed energy integral is
+included before the remaining hold. This is a conservative inner envelope, not a reachable set
 for all possible substep trajectories or safety/feedback arbitration.
 """
 
+from fractions import Fraction as F
 from math import exp, isfinite
+
+from oilfield_energy.modules.resources.api import (
+    linear_storage_energy,
+    linear_storage_extrema,
+)
+from oilfield_energy.modules.resources.contracts import (
+    StorageEnergyParameters,
+)
 
 from .contracts import (
     StorageReachabilityEvidence,
@@ -15,10 +24,18 @@ from .contracts import (
 )
 
 
+def _require_current_policy(inputs: StorageReachabilityInput) -> None:
+    if inputs.policy.version != "storage-reachability-v2":
+        raise ValueError(
+            "historical storage reachability policy cannot be used for a new calculation"
+        )
+
+
 def storage_reachability_rows(
     inputs: StorageReachabilityInput,
 ) -> tuple[StorageReachabilityRow, ...]:
     """Pure affine rows, shared by the convex, MILP and MISOCP adapters."""
+    _require_current_policy(inputs)
     # Match the existing device engine's coefficient, including rounding.
     # Inputs whose coefficient rounds to zero are explicitly unsupported.
     alpha = 1.0 - exp(-inputs.execution_minutes / inputs.time_constant_minutes)
@@ -55,6 +72,7 @@ def assess_storage_reachability(
     The checker does not reuse optimizer rows. Convex simultaneous charge and
     discharge cannot acquire an energy certificate from this net-power replay.
     """
+    _require_current_policy(inputs)
     if (
         len(p_mw) != inputs.steps
         or len(energy_mwh) != inputs.steps + 1
@@ -68,6 +86,9 @@ def assess_storage_reachability(
     energy_error = abs(energy_mwh[0] - inputs.initial_energy_mwh)
     commands: list[float] = []
     expected = inputs.initial_energy_mwh
+    integral_model = StorageEnergyParameters(
+        inputs.execution_minutes, inputs.eta_charge, inputs.eta_discharge
+    )
     for t, power in enumerate(p_mw):
         command = previous + (power - previous) / alpha
         if not isfinite(command):
@@ -82,10 +103,21 @@ def assess_storage_reachability(
             abs(response - power),
             abs(power - previous) - ramp,
         )
-        expected += (
-            inputs.planning_minutes
+        first = float(linear_storage_energy(F(previous), F(power), integral_model))
+        lo, hi = linear_storage_extrema(F(previous), F(power), integral_model)
+        energy_error = max(
+            energy_error,
+            inputs.minimum_energy_mwh - expected - float(lo),
+            expected + float(hi) - inputs.maximum_energy_mwh,
+        )
+        expected += first + (
+            (inputs.planning_minutes - inputs.execution_minutes)
             / 60
-            * (-power / inputs.eta_discharge if power >= 0 else -power * inputs.eta_charge)
+            * (
+                -power / inputs.eta_discharge
+                if power >= 0
+                else -power * inputs.eta_charge
+            )
         )
         energy_error = max(energy_error, abs(expected - energy_mwh[t + 1]))
         commands.append(command)

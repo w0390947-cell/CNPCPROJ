@@ -1,0 +1,4 @@
+schema_version = 1
+exceptions = []
+# No new exceptions have been approved by this migration candidate.
+# Existing differences are facts in debt-baseline.toml, not approval to add debt.

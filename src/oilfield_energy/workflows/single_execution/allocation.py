@@ -2,13 +2,14 @@
 
 from oilfield_energy.modules.control.api import (
     balance_policy_command,
-    execute_tube_command,
 )
-from oilfield_energy.modules.control.contracts import (
-    TubeBox,
+from oilfield_energy.modules.resources.api import (
+    execute_tube_command,
+    midpoint_state,
+)
+from oilfield_energy.modules.resources.contracts import (
     TubeCommand,
-    TubeDeviceModel,
-    TubeState,
+    DeviceModel,
 )
 
 from .contracts_unified import UnifiedDomain, UnifiedPlanCertificate
@@ -16,18 +17,19 @@ from .network import device_model_at, forecast_at
 
 
 def allocation_options(
-    domain: UnifiedDomain, preferred: tuple[int, int]
-) -> tuple[tuple[int, int, bool, bool], ...]:
+    domain: UnifiedDomain, preferred: tuple[int | None, int | None]
+) -> tuple[tuple[int | None, int | None, bool, bool], ...]:
     """Dynamic local, shared, constant-envelope, then alternate regulators."""
     p, q = preferred
     options = [(p, q, False, True), (p, q, True, True), (p, q, False, False)]
     resources = domain.devices.resources
-    for i, r in enumerate(resources):
-        if r.p.high <= r.p.low:
-            continue
-        for j, s in enumerate(resources):
-            if s.q.high > s.q.low and (i, j) != preferred:
-                options.append((i, j, False, True))
+    active = tuple(i for i, r in enumerate(resources) if r.p.high > r.p.low) or (None,)
+    reactive = tuple(i for i, r in enumerate(resources) if r.q.high > r.q.low) or (
+        None,
+    )
+    options.extend(
+        (i, j, False, True) for i in active for j in reactive if (i, j) != preferred
+    )
     return tuple(options[: domain.research.allocation_search_budget])
 
 
@@ -57,10 +59,10 @@ def _sum_projection(
 
 
 def allocate_goal(
-    model: TubeDeviceModel,
+    model: DeviceModel,
     goal: TubeCommand,
     totals: tuple[float, float],
-    preferred: tuple[int, int],
+    preferred: tuple[int | None, int | None],
     shared: bool,
 ) -> TubeCommand:
     axes: list[tuple[float, ...]] = []
@@ -79,7 +81,7 @@ def allocate_goal(
         current = [
             min(hi, max(lo, x)) for x, lo, hi in zip(values, lows, highs, strict=True)
         ]
-        if not shared:
+        if not shared and regulator is not None:
             current[regulator] = min(
                 highs[regulator],
                 max(
@@ -87,14 +89,17 @@ def allocate_goal(
                     total - sum(x for i, x in enumerate(current) if i != regulator),
                 ),
             )
-        if shared or abs(sum(current) - total) > 1e-10:
+        if regulator is not None and (shared or abs(sum(current) - total) > 1e-10):
             current = _sum_projection(current, lows, highs, total)
         axes.append(tuple(current))
     return TubeCommand(p_mw=axes[0], q_mvar=axes[1])
 
 
 def participation(
-    model: TubeDeviceModel, base: TubeCommand, preferred: tuple[int, int], shared: bool
+    model: DeviceModel,
+    base: TubeCommand,
+    preferred: tuple[int | None, int | None],
+    shared: bool,
 ) -> tuple[tuple[float, ...], tuple[float, ...]]:
     axes: list[tuple[float, ...]] = []
     for reactive, values, regulator in (
@@ -110,13 +115,13 @@ def participation(
                     margin, max(0.0, r.q_over_p * base.p_mw[len(scores)] - abs(x))
                 )
             scores.append(margin if shared else 0.0)
-        if not any(scores):
+        if regulator is not None and not any(scores):
             scores[regulator] = 1.0
         axes.append(tuple(scores))
     return axes[0], axes[1]
 
 
-def future_model(domain: UnifiedDomain, step: int, end: int) -> TubeDeviceModel:
+def future_model(domain: UnifiedDomain, step: int, end: int) -> DeviceModel:
     """Backward braking envelope for declining renewable availability.
 
     This is only a P construction bound; coupled P/Q and the complete safe tail
@@ -124,20 +129,26 @@ def future_model(domain: UnifiedDomain, step: int, end: int) -> TubeDeviceModel:
     """
     model = device_model_at(domain, step)
     resources = list(model.resources)
-    for i, r in enumerate(resources):
-        if r.kind not in ("wind", "pv"):
-            continue
-        bound = device_model_at(domain, end).resources[i].p.high
-        for k in range(end - 1, step - 1, -1):
-            cap = device_model_at(domain, k).resources[i].p.high
+    renewables = [i for i, r in enumerate(resources) if r.kind in ("wind", "pv")]
+    if not renewables:
+        return model
+    last = model if end == step else device_model_at(domain, end)
+    bounds = {i: last.resources[i].p.high for i in renewables}
+    for k in range(end - 1, step - 1, -1):
+        current = model if k == step else device_model_at(domain, k)
+        for i in renewables:
+            r, bound = resources[i], bounds[i]
+            cap = current.resources[i].p.high
             decay = (
                 max(bound, model.settling_resolution) / (1 - r.alpha_p)
                 if r.alpha_p < 1
                 else cap
             )
-            bound = min(cap, bound + 0.98 * r.ramp_p_mw, decay)
+            bounds[i] = min(cap, bound + 0.98 * r.ramp_p_mw, decay)
+    for i in renewables:
+        r = resources[i]
         resources[i] = r.model_copy(
-            update={"p": r.p.model_copy(update={"high": bound})}
+            update={"p": r.p.model_copy(update={"high": bounds[i]})}
         )
     return model.model_copy(update={"resources": tuple(resources)})
 
@@ -147,12 +158,7 @@ def intervention_score(
 ) -> float:
     """Squared command intervention on each resource's declared MVA base."""
     assert plan.tracking is not None
-    box: TubeBox = plan.initial
-    state = TubeState(
-        p_mw=tuple((x.low + x.high) / 2 for x in box.p_mw),
-        q_mvar=tuple((x.low + x.high) / 2 for x in box.q_mvar),
-        energy_mwh=(box.energy_mwh.low + box.energy_mwh.high) / 2,
-    )
+    state = midpoint_state(plan.initial)
     score = 0.0
     for offset, policy in enumerate(plan.tracking.policies):
         k = plan.start_step + offset

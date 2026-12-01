@@ -1,0 +1,245 @@
+"""Independent endpoint and dispatch totals on a two-member, lossless cluster."""
+
+from dataclasses import replace
+from datetime import datetime
+
+import pytest
+
+from oilfield_energy.bootstrap.adapters import cluster_fleet
+from oilfield_energy.bootstrap.adapters.cluster_fleet_evidence import _tracking_check
+from oilfield_energy.bootstrap.adapters.cluster_fleet_inputs import ClusterFleetProfile
+from oilfield_energy.bootstrap.adapters.inventory_fleet import (
+    InventoryBaseline,
+    prepare_inventory_baseline,
+)
+from oilfield_energy.bootstrap.adapters.single_fleet_input import FleetProfile
+from oilfield_energy.modules.dispatch.contracts import IntervalNoSolution
+from oilfield_energy.modules.power_flow.contracts import PowerInterval
+from oilfield_energy.modules.studies.contracts import RenewableExecutionEvent
+from oilfield_energy.service import ResearchSimulationRequest, run_simulation
+from oilfield_energy.workflows.cluster_execution.api import replay_cluster_safety
+from oilfield_energy.workflows.research_case.contracts_inventory import NetworkInventory
+from tests.support.network_inventory import catalog
+
+
+def scenario(
+    *, pv_trip: bool, event_interval: tuple[int, int] = (60, 180)
+) -> ClusterFleetProfile:
+    source = catalog()
+    profiles = []
+    for region in source["regions"]:
+        region["resources"] = region["resources"][:1] if pv_trip else []
+        if region["resources"]:
+            region["resources"][0]["capacity"] = 1000
+    baseline = InventoryBaseline(datetime.fromisoformat("2026-11-25T11:00:00+08:00"))
+    for region in NetworkInventory.model_validate(source).regions:
+        nodes, study = prepare_inventory_baseline(region, baseline)
+        demand = (1.0,) * 4 if pv_trip else (1.0, 2.0, 1.0, 1.0)
+        study = study.model_copy(
+            update={
+                "p_load_mw": tuple((p,) for p in demand),
+                "q_load_mvar": ((0.0,),) * 4,
+            }
+        )
+        events = ()
+        if study.pv:
+            events = (
+                RenewableExecutionEvent(
+                    event_id="trip",
+                    event_type="pv_drop",
+                    target=region.id,
+                    device_id=study.pv[0].id,
+                    start_second=event_interval[0],
+                    end_second=event_interval[1],
+                    magnitude=0.0,
+                ),
+            )
+        profiles.append(
+            (
+                region.id.upper(),
+                FleetProfile(study, nodes, "0" * 64, execution_events=events),
+            )
+        )
+    return ClusterFleetProfile(tuple(profiles), 10, 0.95, None, "0" * 64)
+
+
+@pytest.mark.parametrize("pv_trip", [False, True])
+def test_safe_trajectory_records_actual_tracking_error(pv_trip):
+    request = ResearchSimulationRequest(
+        scenario_type="cluster_coordination",
+        region="A",
+        steps=4,
+        sample_step_seconds=10,
+        disturbance={"load_fraction": 0, "renewable_fraction": 0},
+    )
+    result = run_simulation(request, input_case=scenario(pv_trip=pv_trip))
+    execution = result.cluster_execution
+    assert not result.executive_summary.overall_passed
+    assert not execution.safety.failure
+    assert replay_cluster_safety(execution.safety) == 60
+    check = next(
+        c for c in result.validation_items if c.code == "P_TRACKING" and c.scope == "A"
+    )
+    assert check.assessment_status == "violated"
+    assert check.actual == pytest.approx(0.25 if pv_trip else 1.0)
+    assert check.limit == pytest.approx(0.05)
+    assert any(step.forecast_excursion for step in execution.safety.steps) is pv_trip
+
+
+def test_subminute_event_is_recorded_even_when_both_boundary_observations_are_nominal():
+    profile = scenario(pv_trip=True, event_interval=(20, 40))
+    request = ResearchSimulationRequest(
+        scenario_type="cluster_coordination",
+        region="A",
+        steps=4,
+        sample_step_seconds=10,
+        disturbance={"load_fraction": 0, "renewable_fraction": 0},
+    )
+    safety = run_simulation(request, input_case=profile).cluster_execution.safety
+    assert safety.steps[0].forecast_excursion
+    assert safety.steps[0].external_continuation == "certified"
+    assert replay_cluster_safety(safety) == 60
+
+
+def test_direct_run_rejects_an_event_that_would_disappear_between_samples():
+    request = ResearchSimulationRequest(
+        scenario_type="cluster_coordination",
+        region="A",
+        steps=4,
+        sample_step_seconds=10,
+    )
+    with pytest.raises(ValueError, match="采样网格"):
+        run_simulation(
+            request, input_case=scenario(pv_trip=True, event_interval=(21, 24))
+        )
+
+
+def test_budget_exhaustion_retains_every_attempt_and_does_not_claim_an_ac_check(
+    monkeypatch,
+):
+    def exhausted(*args, **kwargs):
+        raise IntervalNoSolution("timelimit")
+
+    monkeypatch.setattr(cluster_fleet, "solve_cluster_intervals", exhausted)
+    request = ResearchSimulationRequest(
+        scenario_type="cluster_coordination",
+        region="A",
+        steps=4,
+        sample_step_seconds=10,
+        solver={"quality_policy": "quality-first-v1"},
+        disturbance={"load_fraction": 0, "renewable_fraction": 0},
+    )
+    result = run_simulation(request, input_case=scenario(pv_trip=False))
+    quality = result.computation_quality.reference_optimizations["optimized"][0]
+    assert quality.status == "budget_exhausted"
+    assert (
+        tuple(a.budget_seconds for a in quality.attempts)
+        == result.computation_quality.policy.solve_seconds
+    )
+    assert all(
+        not a.feasible and a.solver_status == "timelimit" for a in quality.attempts
+    )
+    assert all(
+        w.optimization_quality["cluster"] == (quality,)
+        for w in result.cluster_execution.rolling_updates
+    )
+    check = next(c for c in result.validation_items if c.code == "JOINT_FORECAST_AC")
+    assert check.assessment_status == "not_computed"
+    assert len(result.cluster_execution.safety.steps) == 60
+
+
+def test_feasible_window_with_unproven_quality_remains_viewable(monkeypatch):
+    original = cluster_fleet.solve_cluster_intervals
+
+    def feasible_without_gap(*args, **kwargs):
+        solution = original(*args, **kwargs)
+        return replace(
+            solution,
+            regions={
+                name: replace(region, status="userinterrupt", relative_gap=None)
+                for name, region in solution.regions.items()
+            },
+        )
+
+    monkeypatch.setattr(cluster_fleet, "solve_cluster_intervals", feasible_without_gap)
+    request = ResearchSimulationRequest(
+        scenario_type="cluster_coordination",
+        region="A",
+        steps=4,
+        sample_step_seconds=10,
+        solver={"quality_policy": "quality-first-v1"},
+        disturbance={"load_fraction": 0, "renewable_fraction": 0},
+    )
+    result = run_simulation(request, input_case=scenario(pv_trip=False))
+    assert (
+        result.computation_quality.reference_optimizations["optimized"][0].status
+        == "stopped"
+    )
+    intraday = next(
+        stage for stage in result.cluster_execution.stages if stage.stage == "intraday"
+    )
+    assert intraday.status == "unknown"
+    assert len(result.cluster_execution.safety.steps) == 60
+
+
+@pytest.mark.parametrize("price", [0.0, 500.0])
+def test_cluster_honors_the_declared_terminal_storage_band(price):
+    pack = catalog()
+    device = next(
+        item for item in pack["regions"][0]["resources"] if item["kind"] == "storage"
+    )
+    device["capacity"] = 0.01
+    pack["regions"][0]["resources"] = [device]
+    baseline = InventoryBaseline(datetime.fromisoformat("2026-11-25T11:00:00+08:00"))
+    profiles = []
+    for region in NetworkInventory.model_validate(pack).regions:
+        nodes, study = prepare_inventory_baseline(region, baseline)
+        study = study.model_copy(
+            update={
+                "storage": tuple(
+                    pcs.model_copy(update={"terminal_mwh": 1.02})
+                    for pcs in study.storage
+                ),
+                "purchase_price": (price,) * 4,
+                "terminal_energy_tolerance_mwh": 0.03,
+                "p_load_mw": ((1.0,),) * 4,
+                "q_load_mvar": ((0.0,),) * 4,
+            }
+        )
+        profiles.append((region.id.upper(), FleetProfile(study, nodes, "0" * 64)))
+    request = ResearchSimulationRequest(
+        scenario_type="cluster_coordination",
+        region="A",
+        steps=4,
+        sample_step_seconds=10,
+        disturbance={"load_fraction": 0, "renewable_fraction": 0},
+    )
+    result = run_simulation(
+        request,
+        input_case=ClusterFleetProfile(tuple(profiles), 10, 0.95, None, "0" * 64),
+    )
+    check = next(
+        c
+        for c in result.validation_items
+        if c.code == f"STORAGE_TERMINAL_ENERGY:{device['id']}"
+    )
+    assert check.assessment_status == "passed"
+    assert 0.0 < check.actual <= check.limit == pytest.approx(0.03)
+    assert replay_cluster_safety(result.cluster_execution.safety) == 60
+    if price:
+        assert "期末储能" in result.cluster_execution.safety.steps[-1].reason
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "complete", "status"),
+    [
+        (0.97, 1.03, True, "passed"),
+        (0.97, 1.03, False, "unknown"),
+        (1.02, 1.06, True, "unknown"),
+        (0.90, 0.94, False, "violated"),
+    ],
+)
+def test_tracking_compares_the_whole_certified_interval(low, high, complete, status):
+    samples = [(1, PowerInterval(low=low, high=high), 1.0)]
+    check = _tracking_check("P", samples, complete, 0.05, 1e-8, "MW")
+    assert check.status == status

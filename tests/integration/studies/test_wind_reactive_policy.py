@@ -5,32 +5,19 @@ from dataclasses import replace
 
 import pytest
 
-from oilfield_energy.bootstrap.adapters.demo_case import (
-    build_bundle,
-    case_from_bundle,
-    decode_bundle,
-    encode,
-)
 from oilfield_energy.bootstrap.adapters.project_dataset import build_synthetic_case, load_dataset
 from oilfield_energy.bootstrap.adapters.simulation_case import make_case
 from oilfield_energy.modules.studies.api import generate_inputs
 from oilfield_energy.modules.studies.contracts import StudySpec
 
 
-def test_default_regions_and_demo_use_explicit_source_policies():
+def test_default_regions_use_explicit_source_policies():
     case = build_synthetic_case(4)
-    bundle = decode_bundle(build_bundle().model_dump_json().encode())
-    restored = case_from_bundle(bundle, 4)
-    for original, captured in zip(case.microgrids, restored.microgrids, strict=True):
-        expected = 0.30 if original.name == "SC" else 0.333
-        assert set(original.wind_q_abs_over_p_max.values()) == {expected}
-        assert original.wind_reactive_policy == captured.wind_reactive_policy
-        assert original.wind_q_abs_max_mvar == captured.wind_q_abs_max_mvar
-        assert original.wind_capacity_provenance == captured.wind_capacity_provenance
-        for device in bundle.devices:
-            if device.region == original.name and device.kind == "wind":
-                assert device.q_abs_over_p_max == expected
-                assert device.q_max_mvar == original.wind_q_abs_max_mvar[device.bus_id]
+    for microgrid in case.microgrids:
+        expected = 0.30 if microgrid.name == "SC" else 0.333
+        assert set(microgrid.wind_q_abs_over_p_max.values()) == {expected}
+        assert microgrid.wind_q_abs_max_mvar
+        assert microgrid.wind_capacity_provenance
 
 
 def test_v2_requires_policy_and_capacity_provenance():
@@ -56,10 +43,6 @@ def test_policy_cannot_be_widened_by_a_downstream_parameter_override():
     sc = build_synthetic_case(4).microgrids[0]
     with pytest.raises(ValueError, match="exceeds the selected policy"):
         replace(sc, wind_q_abs_over_p_max={bus: 0.333 for bus in sc.wind_capacity_mw})
-    payload = json.loads(build_bundle().model_dump_json())
-    payload["devices"][0]["q_abs_over_p_max"] = 0.333
-    with pytest.raises(ValueError, match="wind device capability"):
-        decode_bundle(encode(payload))
 
 
 def test_historical_v1_recipe_retains_its_original_ratio_and_no_new_rating_constraint():
@@ -77,20 +60,3 @@ def test_historical_v1_recipe_retains_its_original_ratio_and_no_new_rating_const
     assert mg.wind_reactive_policy is None
     assert mg.wind_q_abs_max_mvar is None
     assert all(ratio == pytest.approx(0.328) for ratio in mg.wind_q_abs_over_p_max.values())
-
-
-def test_old_captured_bundle_does_not_acquire_new_policy_when_decoded():
-    payload = json.loads(build_bundle().model_dump_json())
-    for mg in payload["case"]["microgrids"]:
-        for key in ("wind_reactive_policy", "wind_q_abs_max_mvar", "wind_capacity_provenance"):
-            mg.pop(key)
-        mg["wind_q_abs_over_p_max"] = {bus: 0.328 for bus in mg["wind_capacity_mw"]}
-    for device in payload["devices"]:
-        if device["kind"] == "wind":
-            device["q_abs_over_p_max"] = 0.328
-    payload["case"]["dataset_revision"] = "historical-v1"
-    bundle = decode_bundle(encode(payload))
-    case = case_from_bundle(bundle, 4)
-    assert case.dataset_revision == "historical-v1"
-    assert all(m.wind_reactive_policy is None for m in case.microgrids)
-    assert all(set(m.wind_q_abs_over_p_max.values()) == {0.328} for m in case.microgrids)

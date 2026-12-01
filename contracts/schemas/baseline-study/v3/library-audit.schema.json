@@ -1,0 +1,1558 @@
+{
+  "$defs": {
+    "ACBoxCertificate": {
+      "additionalProperties": false,
+      "description": "Bounds imply existence and uniqueness only inside the recorded voltage discs.",
+      "properties": {
+        "model": {
+          "default": "radial-ac-disc-v1",
+          "enum": [
+            "radial-ac-disc-v1",
+            "radial-ac-disc-v2"
+          ],
+          "title": "Model",
+          "type": "string"
+        },
+        "slack_voltage_input_pu": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "certified": {
+          "title": "Certified",
+          "type": "boolean"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "voltage_center": {
+          "default": [],
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Voltage Center",
+          "type": "array"
+        },
+        "voltage_radius_pu": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Voltage Radius Pu"
+        },
+        "contraction_upper": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Contraction Upper"
+        },
+        "high_voltage_uniqueness_upper": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "High Voltage Uniqueness Upper"
+        },
+        "voltage_bounds": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Voltage Bounds",
+          "type": "array"
+        },
+        "branch_mva_upper": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "Branch Mva Upper",
+          "type": "array"
+        },
+        "branch_current_pu_bounds": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Branch Current Pu Bounds",
+          "type": "array"
+        },
+        "pcc_p_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pcc_q_mvar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "balance_scope": {
+          "default": "independent_bus_box",
+          "enum": [
+            "independent_bus_box",
+            "aggregate_constrained_box"
+          ],
+          "title": "Balance Scope",
+          "type": "string"
+        },
+        "aggregate_p_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "aggregate_q_mvar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "certified"
+      ],
+      "title": "ACBoxCertificate",
+      "type": "object"
+    },
+    "ClusterContinuation": {
+      "additionalProperties": false,
+      "properties": {
+        "context_id": {
+          "title": "Context Id",
+          "type": "string"
+        },
+        "start_minute": {
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "initial": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Initial",
+          "type": "array"
+        },
+        "commands": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/TubeCommand"
+            },
+            "type": "array"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/JointPathCertificate"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "terminal": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Terminal",
+          "type": "array"
+        },
+        "terminal_commands": {
+          "items": {
+            "$ref": "#/$defs/TubeCommand"
+          },
+          "title": "Terminal Commands",
+          "type": "array"
+        },
+        "terminal_proof_digest": {
+          "title": "Terminal Proof Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "context_id",
+        "start_minute",
+        "initial",
+        "commands",
+        "steps",
+        "terminal",
+        "terminal_commands",
+        "terminal_proof_digest"
+      ],
+      "title": "ClusterContinuation",
+      "type": "object"
+    },
+    "ClusterForecast": {
+      "additionalProperties": false,
+      "properties": {
+        "load_p_mw": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Load P Mw",
+          "type": "array"
+        },
+        "load_q_mvar": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Load Q Mvar",
+          "type": "array"
+        },
+        "available_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Available Mw",
+          "type": "array"
+        }
+      },
+      "required": [
+        "load_p_mw",
+        "load_q_mvar",
+        "available_mw"
+      ],
+      "title": "ClusterForecast",
+      "type": "object"
+    },
+    "ClusterReserveEvent": {
+      "additionalProperties": false,
+      "description": "Acceptance binds a full call envelope to its pre-certified return.",
+      "properties": {
+        "number": {
+          "minimum": 1,
+          "title": "Number",
+          "type": "integer"
+        },
+        "start_minute": {
+          "minimum": 0,
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "end_minute": {
+          "exclusiveMinimum": 0,
+          "title": "End Minute",
+          "type": "integer"
+        },
+        "certificate": {
+          "$ref": "#/$defs/ReserveClusterCertificate"
+        },
+        "successor": {
+          "$ref": "#/$defs/ClusterContinuation"
+        }
+      },
+      "required": [
+        "number",
+        "start_minute",
+        "end_minute",
+        "certificate",
+        "successor"
+      ],
+      "title": "ClusterReserveEvent",
+      "type": "object"
+    },
+    "DeadlineProof": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "full_event": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterReserveEvent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ablated_event": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReserveTrial"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "task_id",
+        "verdict"
+      ],
+      "title": "DeadlineProof",
+      "type": "object"
+    },
+    "DeadlineTask": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "minLength": 1,
+          "title": "Task Id",
+          "type": "string"
+        },
+        "region": {
+          "minLength": 1,
+          "title": "Region",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "up",
+            "down"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "released_minute": {
+          "minimum": 0,
+          "title": "Released Minute",
+          "type": "integer"
+        },
+        "deadline_minute": {
+          "minimum": 0,
+          "title": "Deadline Minute",
+          "type": "integer"
+        },
+        "required_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Required Mw",
+          "type": "number"
+        },
+        "replaces_task_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replaces Task Id"
+        }
+      },
+      "required": [
+        "task_id",
+        "region",
+        "direction",
+        "released_minute",
+        "deadline_minute",
+        "required_mw"
+      ],
+      "title": "DeadlineTask",
+      "type": "object"
+    },
+    "EnvelopeBranch": {
+      "additionalProperties": false,
+      "properties": {
+        "parent": {
+          "minimum": 0,
+          "title": "Parent",
+          "type": "integer"
+        },
+        "child": {
+          "minimum": 0,
+          "title": "Child",
+          "type": "integer"
+        },
+        "r_pu": {
+          "minimum": 0,
+          "title": "R Pu",
+          "type": "number"
+        },
+        "x_pu": {
+          "minimum": 0,
+          "title": "X Pu",
+          "type": "number"
+        },
+        "tap": {
+          "exclusiveMinimum": 0,
+          "title": "Tap",
+          "type": "number"
+        },
+        "rating_mva": {
+          "exclusiveMinimum": 0,
+          "title": "Rating Mva",
+          "type": "number"
+        }
+      },
+      "required": [
+        "parent",
+        "child",
+        "r_pu",
+        "x_pu",
+        "tap",
+        "rating_mva"
+      ],
+      "title": "EnvelopeBranch",
+      "type": "object"
+    },
+    "ForecastRelease": {
+      "additionalProperties": false,
+      "properties": {
+        "release_id": {
+          "minLength": 1,
+          "title": "Release Id",
+          "type": "string"
+        },
+        "minute": {
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "load_fraction": {
+          "maximum": 0.025,
+          "minimum": -0.025,
+          "title": "Load Fraction",
+          "type": "number"
+        }
+      },
+      "required": [
+        "release_id",
+        "minute",
+        "load_fraction"
+      ],
+      "title": "ForecastRelease",
+      "type": "object"
+    },
+    "Frame": {
+      "additionalProperties": false,
+      "properties": {
+        "minute": {
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "states": {
+          "items": {
+            "$ref": "#/$defs/TubeState"
+          },
+          "title": "States",
+          "type": "array"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/DeadlineTask"
+          },
+          "title": "Tasks",
+          "type": "array"
+        },
+        "observed": {
+          "items": {
+            "$ref": "#/$defs/ClusterForecast"
+          },
+          "title": "Observed",
+          "type": "array"
+        },
+        "forecast_release": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ForecastRelease"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "minute",
+        "states",
+        "tasks",
+        "observed"
+      ],
+      "title": "Frame",
+      "type": "object"
+    },
+    "Interval": {
+      "additionalProperties": false,
+      "properties": {
+        "low": {
+          "title": "Low",
+          "type": "number"
+        },
+        "high": {
+          "title": "High",
+          "type": "number"
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "Interval",
+      "type": "object"
+    },
+    "JointPathCertificate": {
+      "additionalProperties": false,
+      "properties": {
+        "minute": {
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "endpoints": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Endpoints",
+          "type": "array"
+        },
+        "paths": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Paths",
+          "type": "array"
+        },
+        "networks": {
+          "items": {
+            "$ref": "#/$defs/ACBoxCertificate"
+          },
+          "title": "Networks",
+          "type": "array"
+        },
+        "pcc_p_mw": {
+          "$ref": "#/$defs/Interval"
+        },
+        "pcc_q_mvar": {
+          "$ref": "#/$defs/Interval"
+        }
+      },
+      "required": [
+        "minute",
+        "endpoints",
+        "paths",
+        "networks",
+        "pcc_p_mw",
+        "pcc_q_mvar"
+      ],
+      "title": "JointPathCertificate",
+      "type": "object"
+    },
+    "PrefixAudit": {
+      "additionalProperties": false,
+      "properties": {
+        "prefix_id": {
+          "title": "Prefix Id",
+          "type": "string"
+        },
+        "prefix": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/TubeCommand"
+            },
+            "type": "array"
+          },
+          "title": "Prefix",
+          "type": "array"
+        },
+        "physical": {
+          "default": "not_checked",
+          "enum": [
+            "passed",
+            "unknown",
+            "not_checked"
+          ],
+          "title": "Physical",
+          "type": "string"
+        },
+        "basic_tasks": {
+          "default": "not_checked",
+          "enum": [
+            "passed",
+            "unknown",
+            "not_checked"
+          ],
+          "title": "Basic Tasks",
+          "type": "string"
+        },
+        "full_tasks": {
+          "default": "not_checked",
+          "enum": [
+            "passed",
+            "unknown",
+            "not_checked"
+          ],
+          "title": "Full Tasks",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "objective_upper_cny": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Objective Upper Cny"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrialPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "basic_proofs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DeadlineProof"
+          },
+          "title": "Basic Proofs",
+          "type": "array"
+        },
+        "full_proofs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DeadlineProof"
+          },
+          "title": "Full Proofs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "prefix_id",
+        "prefix"
+      ],
+      "title": "PrefixAudit",
+      "type": "object"
+    },
+    "RadialEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "slack_voltage_bounds_pu": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "network_id": {
+          "minLength": 1,
+          "title": "Network Id",
+          "type": "string"
+        },
+        "buses": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Buses",
+          "type": "array"
+        },
+        "branches": {
+          "items": {
+            "$ref": "#/$defs/EnvelopeBranch"
+          },
+          "title": "Branches",
+          "type": "array"
+        },
+        "slack": {
+          "minimum": 0,
+          "title": "Slack",
+          "type": "integer"
+        },
+        "base_mva": {
+          "exclusiveMinimum": 0,
+          "title": "Base Mva",
+          "type": "number"
+        },
+        "slack_voltage_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Slack Voltage Pu",
+          "type": "number"
+        },
+        "shunt_q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Shunt Q Mvar",
+          "type": "array"
+        },
+        "voltage_min_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Voltage Min Pu",
+          "type": "number"
+        },
+        "voltage_max_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Voltage Max Pu",
+          "type": "number"
+        },
+        "pcc_min_mw": {
+          "minimum": 0,
+          "title": "Pcc Min Mw",
+          "type": "number"
+        },
+        "pcc_max_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Pcc Max Mw",
+          "type": "number"
+        },
+        "pf_min": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Pf Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "network_id",
+        "buses",
+        "branches",
+        "slack",
+        "base_mva",
+        "slack_voltage_pu",
+        "shunt_q_mvar",
+        "voltage_min_pu",
+        "voltage_max_pu",
+        "pcc_min_mw",
+        "pcc_max_mw",
+        "pf_min"
+      ],
+      "title": "RadialEnvelope",
+      "type": "object"
+    },
+    "ReserveClusterCertificate": {
+      "additionalProperties": false,
+      "properties": {
+        "start_minute": {
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "certified",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "regions": {
+          "items": {
+            "$ref": "#/$defs/ReserveServiceCertificate"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "import_upper_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Import Upper Mw"
+        },
+        "import_limit_mw": {
+          "title": "Import Limit Mw",
+          "type": "number"
+        },
+        "pf_target": {
+          "title": "Pf Target",
+          "type": "number"
+        }
+      },
+      "required": [
+        "start_minute",
+        "status",
+        "regions",
+        "import_limit_mw",
+        "pf_target"
+      ],
+      "title": "ReserveClusterCertificate",
+      "type": "object"
+    },
+    "ReserveDeliveryPolicy": {
+      "additionalProperties": false,
+      "description": "One-minute causal sampled service; see Reserve_Recovery_Delivery.md.",
+      "properties": {
+        "version": {
+          "const": "reserve-delivery-box-v1",
+          "default": "reserve-delivery-box-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "response_minutes": {
+          "const": 1,
+          "default": 1,
+          "title": "Response Minutes",
+          "type": "integer"
+        },
+        "activation_slew_fraction_per_minute": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Activation Slew Fraction Per Minute",
+          "type": "number"
+        },
+        "pcc_tolerance_mw": {
+          "default": 1e-05,
+          "exclusiveMinimum": 0,
+          "maximum": 0.001,
+          "title": "Pcc Tolerance Mw",
+          "type": "number"
+        },
+        "response_roundoff_mw": {
+          "default": 1e-09,
+          "exclusiveMinimum": 0,
+          "maximum": 1e-06,
+          "title": "Response Roundoff Mw",
+          "type": "number"
+        },
+        "correction_rounds": {
+          "default": 2,
+          "maximum": 4,
+          "minimum": 0,
+          "title": "Correction Rounds",
+          "type": "integer"
+        },
+        "source": {
+          "default": "研究要求：一分钟内响应；并非现场核定值",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "title": "ReserveDeliveryPolicy",
+      "type": "object"
+    },
+    "ReserveResourceBox": {
+      "additionalProperties": false,
+      "properties": {
+        "resource_id": {
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "p_mw": {
+          "$ref": "#/$defs/Interval"
+        },
+        "q_mvar": {
+          "$ref": "#/$defs/Interval"
+        },
+        "s_mva": {
+          "exclusiveMinimum": 0,
+          "title": "S Mva",
+          "type": "number"
+        },
+        "q_over_p": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Q Over P"
+        }
+      },
+      "required": [
+        "resource_id",
+        "p_mw",
+        "q_mvar",
+        "s_mva"
+      ],
+      "title": "ReserveResourceBox",
+      "type": "object"
+    },
+    "ReserveServiceCertificate": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "const": "reserve-delivery-box-v1",
+          "default": "reserve-delivery-box-v1",
+          "title": "Model",
+          "type": "string"
+        },
+        "inputs": {
+          "$ref": "#/$defs/ReserveServiceInput"
+        },
+        "status": {
+          "enum": [
+            "certified",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "storage_power_mw": {
+          "$ref": "#/$defs/Interval"
+        },
+        "energy_mwh": {
+          "$ref": "#/$defs/Interval"
+        },
+        "command_mw": {
+          "$ref": "#/$defs/Interval"
+        },
+        "maximum_change_mw": {
+          "minimum": 0,
+          "title": "Maximum Change Mw",
+          "type": "number"
+        },
+        "network": {
+          "$ref": "#/$defs/ACBoxCertificate"
+        },
+        "nominal_network": {
+          "$ref": "#/$defs/ACBoxCertificate"
+        },
+        "up_endpoint": {
+          "$ref": "#/$defs/ACBoxCertificate"
+        },
+        "down_endpoint": {
+          "$ref": "#/$defs/ACBoxCertificate"
+        }
+      },
+      "required": [
+        "inputs",
+        "status",
+        "storage_power_mw",
+        "energy_mwh",
+        "command_mw",
+        "maximum_change_mw",
+        "network",
+        "nominal_network",
+        "up_endpoint",
+        "down_endpoint"
+      ],
+      "title": "ReserveServiceCertificate",
+      "type": "object"
+    },
+    "ReserveServiceInput": {
+      "additionalProperties": false,
+      "properties": {
+        "region": {
+          "title": "Region",
+          "type": "string"
+        },
+        "start_minute": {
+          "minimum": 0,
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "support_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Support Minutes",
+          "type": "integer"
+        },
+        "policy": {
+          "$ref": "#/$defs/ReserveDeliveryPolicy"
+        },
+        "network": {
+          "$ref": "#/$defs/RadialEnvelope"
+        },
+        "demand_p_mw": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Demand P Mw",
+          "type": "array"
+        },
+        "demand_q_mvar": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Demand Q Mvar",
+          "type": "array"
+        },
+        "storage_bus": {
+          "minimum": 0,
+          "title": "Storage Bus",
+          "type": "integer"
+        },
+        "baseline_power_mw": {
+          "$ref": "#/$defs/Interval"
+        },
+        "initial_power_mw": {
+          "title": "Initial Power Mw",
+          "type": "number"
+        },
+        "initial_energy_mwh": {
+          "title": "Initial Energy Mwh",
+          "type": "number"
+        },
+        "initial_energy_bounds_mwh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "minimum_energy_mwh": {
+          "title": "Minimum Energy Mwh",
+          "type": "number"
+        },
+        "maximum_energy_mwh": {
+          "title": "Maximum Energy Mwh",
+          "type": "number"
+        },
+        "maximum_power_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Maximum Power Mw",
+          "type": "number"
+        },
+        "storage_s_mva": {
+          "exclusiveMinimum": 0,
+          "title": "Storage S Mva",
+          "type": "number"
+        },
+        "storage_q_mvar": {
+          "$ref": "#/$defs/Interval"
+        },
+        "eta_charge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Charge",
+          "type": "number"
+        },
+        "eta_discharge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Discharge",
+          "type": "number"
+        },
+        "response_alpha": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Response Alpha",
+          "type": "number"
+        },
+        "ramp_mw_per_minute": {
+          "minimum": 0,
+          "title": "Ramp Mw Per Minute",
+          "type": "number"
+        },
+        "required_mw": {
+          "minimum": 0,
+          "title": "Required Mw",
+          "type": "number"
+        },
+        "activation_headroom_mw": {
+          "minimum": 0,
+          "title": "Activation Headroom Mw",
+          "type": "number"
+        },
+        "context_id": {
+          "minLength": 1,
+          "title": "Context Id",
+          "type": "string"
+        },
+        "other_resources": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ReserveResourceBox"
+          },
+          "title": "Other Resources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "region",
+        "start_minute",
+        "support_minutes",
+        "policy",
+        "network",
+        "demand_p_mw",
+        "demand_q_mvar",
+        "storage_bus",
+        "baseline_power_mw",
+        "initial_power_mw",
+        "initial_energy_mwh",
+        "minimum_energy_mwh",
+        "maximum_energy_mwh",
+        "maximum_power_mw",
+        "storage_s_mva",
+        "storage_q_mvar",
+        "eta_charge",
+        "eta_discharge",
+        "response_alpha",
+        "ramp_mw_per_minute",
+        "required_mw",
+        "activation_headroom_mw",
+        "context_id"
+      ],
+      "title": "ReserveServiceInput",
+      "type": "object"
+    },
+    "ReserveTrial": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "enum": [
+            "A2-E",
+            "A2-N",
+            "A2-EN"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "start_minute": {
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "end_minute": {
+          "title": "End Minute",
+          "type": "integer"
+        },
+        "certificate": {
+          "$ref": "#/$defs/ReserveClusterCertificate"
+        },
+        "successor": {
+          "$ref": "#/$defs/TrialPath"
+        }
+      },
+      "required": [
+        "scope",
+        "start_minute",
+        "end_minute",
+        "certificate",
+        "successor"
+      ],
+      "title": "ReserveTrial",
+      "type": "object"
+    },
+    "TrialPath": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "default": "full",
+          "enum": [
+            "full",
+            "A2-E",
+            "A2-N",
+            "A2-EN"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "context_id": {
+          "title": "Context Id",
+          "type": "string"
+        },
+        "start_minute": {
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "initial": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Initial",
+          "type": "array"
+        },
+        "commands": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/TubeCommand"
+            },
+            "type": "array"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/TrialStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "terminal": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Terminal",
+          "type": "array"
+        },
+        "terminal_commands": {
+          "items": {
+            "$ref": "#/$defs/TubeCommand"
+          },
+          "title": "Terminal Commands",
+          "type": "array"
+        },
+        "terminal_proof_digest": {
+          "title": "Terminal Proof Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "context_id",
+        "start_minute",
+        "initial",
+        "commands",
+        "steps",
+        "terminal",
+        "terminal_commands",
+        "terminal_proof_digest"
+      ],
+      "title": "TrialPath",
+      "type": "object"
+    },
+    "TrialStep": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "default": "full",
+          "enum": [
+            "full",
+            "A2-E",
+            "A2-N",
+            "A2-EN"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "minute": {
+          "title": "Minute",
+          "type": "integer"
+        },
+        "endpoints": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Endpoints",
+          "type": "array"
+        },
+        "paths": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Paths",
+          "type": "array"
+        },
+        "networks": {
+          "items": {
+            "$ref": "#/$defs/ACBoxCertificate"
+          },
+          "title": "Networks",
+          "type": "array"
+        },
+        "start_networks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ACBoxCertificate"
+          },
+          "title": "Start Networks",
+          "type": "array"
+        },
+        "pcc_p_mw": {
+          "$ref": "#/$defs/Interval"
+        },
+        "pcc_q_mvar": {
+          "$ref": "#/$defs/Interval"
+        }
+      },
+      "required": [
+        "minute",
+        "endpoints",
+        "paths",
+        "networks",
+        "pcc_p_mw",
+        "pcc_q_mvar"
+      ],
+      "title": "TrialStep",
+      "type": "object"
+    },
+    "TubeBox": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        },
+        "energy_mwh": {
+          "$ref": "#/$defs/Interval"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar",
+        "energy_mwh"
+      ],
+      "title": "TubeBox",
+      "type": "object"
+    },
+    "TubeCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar"
+      ],
+      "title": "TubeCommand",
+      "type": "object"
+    },
+    "TubeState": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        },
+        "energy_mwh": {
+          "title": "Energy Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar",
+        "energy_mwh"
+      ],
+      "title": "TubeState",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "common-library-audit-v1",
+      "default": "common-library-audit-v1",
+      "title": "Version",
+      "type": "string"
+    },
+    "scope": {
+      "const": "explicit_prefix_common_state_no_candidate",
+      "default": "explicit_prefix_common_state_no_candidate",
+      "title": "Scope",
+      "type": "string"
+    },
+    "input_sha256": {
+      "title": "Input Sha256",
+      "type": "string"
+    },
+    "frame": {
+      "$ref": "#/$defs/Frame"
+    },
+    "frame_sha256": {
+      "title": "Frame Sha256",
+      "type": "string"
+    },
+    "prefixes_sha256": {
+      "title": "Prefixes Sha256",
+      "type": "string"
+    },
+    "budget_seconds": {
+      "exclusiveMinimum": 0,
+      "title": "Budget Seconds",
+      "type": "number"
+    },
+    "elapsed_seconds": {
+      "minimum": 0,
+      "title": "Elapsed Seconds",
+      "type": "number"
+    },
+    "exhausted": {
+      "title": "Exhausted",
+      "type": "boolean"
+    },
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/PrefixAudit"
+      },
+      "title": "Entries",
+      "type": "array"
+    },
+    "best_physical_upper_cny": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Best Physical Upper Cny"
+    },
+    "best_basic_upper_cny": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Best Basic Upper Cny"
+    },
+    "best_full_upper_cny": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Best Full Upper Cny"
+    },
+    "publication_ready": {
+      "const": false,
+      "default": false,
+      "title": "Publication Ready",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "input_sha256",
+    "frame",
+    "frame_sha256",
+    "prefixes_sha256",
+    "budget_seconds",
+    "elapsed_seconds",
+    "exhausted",
+    "entries"
+  ],
+  "title": "LibraryAudit",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.baseline_study.contracts.LibraryAudit; do not edit."
+}

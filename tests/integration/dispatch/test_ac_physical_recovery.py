@@ -125,7 +125,6 @@ def test_regional_adoption_preserves_explicit_unproven_economics(monkeypatch, al
             converged=True,
             storage_enabled=True,
             policy=ExecutionPolicy(),
-            input_basis="synthetic plan evidence only",
             dataset_sha256=None,
             run_stage=lambda stage: (e,) if stage == "day_ahead" else (),
             progress=lambda _: None,

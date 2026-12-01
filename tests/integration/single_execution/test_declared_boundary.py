@@ -1,5 +1,7 @@
 """The public service uses the proof supervisor and a real MISOCP proposal source."""
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -12,7 +14,9 @@ from oilfield_energy.data import (
 )
 from oilfield_energy.modules.control.contracts import TubeState
 from oilfield_energy.modules.power_flow.contracts import PowerInterval as I
-from oilfield_energy.service import SimulationRequest, SimulationResult, run_simulation
+from oilfield_energy.service import (
+    SimulationRequest, SimulationResult, preview_single_initial, run_simulation,
+)
 from oilfield_energy.workflows.single_execution.api import verify_unified_execution
 from oilfield_energy.workflows.single_execution.contracts import (
     BoundedBusLoad,
@@ -60,12 +64,13 @@ def study():
             BoundedBusLoad(bus="pcc", p_mw=I(low=0, high=0), q_mvar=I(low=0, high=0)),
             BoundedBusLoad(
                 bus="load",
-                p_mw=I(low=2.999, high=3.001),
+                # The 3 MW captured profile carries the normal ±0.2% disturbance.
+                p_mw=I(low=3.0 * (1 - 0.002), high=3.0 * (1 + 0.002)),
                 q_mvar=I(low=0.299, high=0.301),
             ),
         ),
         generation=(
-            FirmGeneration(resource_id="SC:wind:load", minimum_available_mw=1.5),
+            FirmGeneration(resource_id="SC:wind:load", minimum_available_mw=1.5 * (1 - 0.01)),
         ),
         target_p_mw=2.0040595683,
         target_q_mvar=0.2081191366,
@@ -89,20 +94,47 @@ def result(live_events):
     )
 
 
-def test_declared_boundary_uses_the_only_formal_executor(result):
+def test_declared_boundary_uses_the_only_formal_executor(result, live_events):
     e = result.single_execution
     u = e.unified
     assert e.version == "single-execution-v9"
     assert u.status == "passed" and u.tracking_status == "passed"
     assert e.status == "passed" and e.completed_minutes == 30
     assert e.initialization == "declared_actual_state"
-    assert u.domain.bound_source == study()[1].source
+    assert "bound_source" not in u.domain.model_dump(mode="json")
+    assert u.domain.forecasts[0].loads == study()[1].loads
+    case, boundary = study()
+    preview = preview_single_initial(
+        SimulationRequest(steps=2, single_boundary=boundary),
+        replace(case, dataset_sha256="c" * 64),
+    )
+    assert preview.initial == u.initial
+    assert preview.initial_network == e.initial_network
+    assert e.initial_network.observation == u.steps[0].observed
+    assert e.initial_network.certificate.branch_current_pu_bounds
+    (sending_power,) = e.initial_network.branch_sending_p_mw_bounds
+    assert sending_power.low > 0
+    initial_event = next(event for event in live_events if event["kind"] == "initial")
+    assert initial_event["initial_network"] == e.initial_network.model_dump(mode="json")
     assert u.economic_proposals[1].initial == u.steps[14].after
     assert (
         SimulationResult.model_validate_json(result.model_dump_json()).single_execution
         == e
     )
     verify_unified_execution(u)
+
+
+def test_declared_wind_floor_above_realized_start_stops_before_first_command():
+    case, boundary = study()
+    boundary = boundary.model_copy(update={
+        "generation": (FirmGeneration(resource_id="SC:wind:load", minimum_available_mw=1.5),)
+    })
+    result = run_simulation(
+        SimulationRequest(steps=2, single_boundary=boundary), input_case=case
+    )
+    run = result.single_execution.unified
+    assert run.status == "assumption_violated" and not run.steps
+    assert "renewable availability" in run.reason
 
 
 def test_live_records_match_committed_final_execution(result, live_events):
@@ -113,7 +145,7 @@ def test_live_records_match_committed_final_execution(result, live_events):
     cycles = [event for event in live_events if event["kind"] == "cycle"]
     assert [event["minute"] for event in cycles] == list(range(1, 31))
     for event, row in zip(cycles, result.single_execution.unified.steps):
-        assert event["row"] == row.model_dump(mode="json", exclude={"cycle_evidence", "observed"})
+        assert event["row"] == row.model_dump(mode="json", exclude={"cycle_evidence"})
         assert len(event["voltage"]) == 2
     assert [event["minute"] for event in live_events if event["kind"] == "phase"] == [0, 15]
 
@@ -126,10 +158,10 @@ def test_real_entry_recertifies_the_same_target_when_the_next_optimizer_fails(
     case, settings = study()
     original = adapter.SingleNumericalPorts.propose
 
-    def proposal(self, step, state):
+    def proposal(self, step, state, stop):
         if step == 15:
             raise RuntimeError("solver time limit without a new incumbent")
-        return original(self, step, state)
+        return original(self, step, state, stop)
 
     monkeypatch.setattr(adapter.SingleNumericalPorts, "propose", proposal)
     r = run_simulation(
@@ -138,6 +170,9 @@ def test_real_entry_recertifies_the_same_target_when_the_next_optimizer_fails(
     u = r.single_execution.unified
     assert u.status == "passed" and len(u.steps) == 30
     assert "time limit" in u.steps[15].proposal_reason
+    failed = u.planning_windows[1]
+    assert (failed.start_minute, failed.end_minute, failed.status) == (15, 30, "unavailable")
+    assert "time limit" in failed.reason and all(p.start_step != 15 for p in u.economic_proposals)
     assert u.tracking_status == "passed"
     assert u.steps[15].plan_index == u.steps[14].plan_index + 1
     assert u.target_admissions[1].origin == "retained"

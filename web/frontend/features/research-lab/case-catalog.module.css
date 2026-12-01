@@ -1,0 +1,178 @@
+.layout {
+  container: case-catalog / inline-size;
+  display: grid;
+  gap: 1rem;
+}
+
+.card,
+.creation {
+  min-inline-size: 0;
+  border: 1px solid var(--science-border);
+  border-radius: var(--science-radius);
+  background: var(--science-surface);
+}
+
+.card {
+  padding: clamp(0.875rem, 2vw, 1.25rem);
+  background: var(--science-subtle);
+}
+
+.newCases,
+.openRow,
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem 1rem;
+}
+
+.newCases {
+  align-items: start;
+  gap: 1rem;
+}
+
+.layout .creation > summary {
+  padding: 0.875rem 1rem;
+  border-radius: var(--science-radius);
+  color: var(--science-text);
+  font-size: var(--ui-text-body);
+  font-weight: 650;
+}
+
+.creation > summary::marker {
+  color: var(--science-accent);
+}
+
+.creation > summary:hover {
+  background: var(--science-subtle);
+}
+
+.creation[open] > summary {
+  border-block-end: 1px solid var(--science-border);
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.body {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.steps {
+  display: grid;
+  gap: 1rem;
+}
+
+.steps > section + section {
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--science-border);
+}
+
+.layout .steps h3 {
+  margin: 0 0 0.5rem;
+  font-size: var(--ui-text-control);
+  font-weight: 650;
+}
+
+.layout .field {
+  display: grid;
+  align-content: start;
+  min-inline-size: 0;
+  margin: 0;
+  gap: 0.375rem;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.layout .field > label {
+  margin: 0;
+}
+
+.layout .field :is(input, select) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  font-weight: 400;
+}
+
+.layout .field select {
+  text-overflow: ellipsis;
+}
+
+.layout .field input[aria-invalid='true'] {
+  border-color: var(--science-danger);
+}
+
+.layout .field small {
+  display: inline;
+  margin-inline-start: 0.5rem;
+  font-weight: 400;
+}
+
+.layout .hint,
+.layout .status,
+.layout .error {
+  color: var(--science-muted);
+  font-size: var(--ui-text-compact);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.layout .hint,
+.layout .error {
+  margin: 0;
+}
+
+.layout .status {
+  margin: 0.5rem 0 0;
+}
+
+.layout .status:empty {
+  margin: 0;
+}
+
+.steps .hint + .fields {
+  margin-block-start: 0.625rem;
+}
+
+.layout button {
+  margin: 0;
+}
+
+.layout :is(.card, .body) button:disabled {
+  background: var(--science-subtle);
+  border-color: var(--science-border);
+  color: var(--science-muted);
+}
+
+.layout .error {
+  color: var(--science-danger);
+}
+
+.layout .field .error {
+  padding: 0;
+  background: transparent;
+}
+
+.body > button {
+  justify-self: start;
+}
+
+@container case-catalog (min-width: 32rem) {
+  .openRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+}
+
+@container case-catalog (min-width: 44rem) {
+  .newCases {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container case-catalog (min-width: 58rem) {
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

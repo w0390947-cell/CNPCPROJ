@@ -1,0 +1,85 @@
+.network {
+  min-width: 0;
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.embedded {
+  margin-top: 0;
+}
+
+section.conditions {
+  border-top: 0;
+}
+
+.embedded .evidence {
+  display: grid;
+  gap: 8px;
+}
+
+.network p {
+  margin: 0;
+  color: var(--science-muted);
+  font-size: 0.875rem;
+}
+
+.evidence,
+.evidence label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.evidence,
+.evidence label {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.evidence p {
+  overflow-wrap: anywhere;
+}
+
+.evidence select {
+  max-width: 100%;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--science-border);
+  border-radius: var(--science-radius);
+  color: var(--science-text);
+  background: var(--science-surface);
+  font: inherit;
+}
+
+.annotations {
+  pointer-events: none;
+  color: var(--science-accent);
+}
+
+.annotations text {
+  fill: var(--science-text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.annotations .device {
+  fill: var(--science-muted);
+  font-size: 9px;
+}
+
+.activity {
+  fill: var(--science-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .activity {
+    animation: evidence-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes evidence-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}

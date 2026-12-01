@@ -3,17 +3,24 @@
 from math import acos, tan
 from typing import Literal
 
-from oilfield_energy.modules.control.api import point_box
-from oilfield_energy.modules.control.contracts import TubeCommand, TubeState
+from oilfield_energy.modules.resources.api import (
+    point_box,
+)
+from oilfield_energy.modules.resources.contracts import (
+    TubeCommand,
+    DeviceState,
+    MultiDeviceModel,
+)
 
 from .contracts_unified import TargetAdmission, UnifiedDomain, UnifiedPlanCertificate
 from .economics import admitted_policy_cost
+from .standby_tracking import standby_target
 from .tracking import certify_tracking_target, total_load, tracking_goals
 
 
 def admit_tracking_target(
     domain: UnifiedDomain,
-    state: TubeState,
+    state: DeviceState,
     start: int,
     end: int,
     requested: tuple[float, float],
@@ -35,6 +42,8 @@ def admit_tracking_target(
         q_reference = (
             domain.devices.resources[q_reg].q.high
             * domain.research.reactive_regulator_reference_fraction
+            if q_reg is not None
+            else 0.0
         )
         q = max(
             requested[1],
@@ -58,15 +67,16 @@ def admit_tracking_target(
         )
         task = domain.energy_task
         if task is not None and start < task.deadline_step:
-            storage = next(r for r in domain.devices.resources if r.kind == "storage")
-            error = state.energy_mwh - (task.energy_mwh.low + task.energy_mwh.high) / 2
+            power = 0.0
             hours = (task.deadline_step - start) * domain.devices.step_minutes / 60
-            power = (
-                error * domain.devices.eta_discharge / hours
-                if error >= 0
-                else error / domain.devices.eta_charge / hours
-            )
-            power = min(storage.p.high, max(storage.p.low, power))
+            for t in domain.energy_tasks:
+                storage = next(r for r in domain.devices.resources if r.kind == "storage" and
+                               t.resource_id in (None, r.resource_id))
+                error = t.measured_energy(state) - (t.energy_mwh.low + t.energy_mwh.high) / 2
+                converter = (next(s for s in domain.devices.storages if s.resource_id == storage.resource_id)
+                             if isinstance(domain.devices, MultiDeviceModel) else domain.devices)
+                movement = error * converter.eta_discharge / hours if error >= 0 else error / converter.eta_charge / hours
+                power += min(storage.p.high, max(storage.p.low, movement))
             demand = sum(
                 (total_load(domain, k, False).low + total_load(domain, k, False).high)
                 / 2
@@ -119,8 +129,11 @@ def admit_tracking_target(
     outcomes: list[Literal["certified", "construction_unproven"]] = []
     reasons: list[str] = []
     candidates: list[tuple[int, UnifiedPlanCertificate]] = []
+    standby = None
     reason = "target admission did not obtain a robust witness"
     for target in targets:
+        if target in attempted:
+            continue
         attempted.append(target)
         deadline = (
             previous_deadline
@@ -144,6 +157,26 @@ def admit_tracking_target(
             costs.append(None)
             outcomes.append("construction_unproven")
             reasons.append(reason)
+            if target == requested and isinstance(domain.devices, MultiDeviceModel):
+                standby = standby_target(domain, state, start, end, requested, nominal,
+                                         previous_target, previous_deadline, require_task, allow_alternate=origin == "economic")
+            if standby is not None:
+                tracking = standby.tracking
+                assert tracking is not None
+                pair = (tracking.target_p_mw, tracking.target_q_mvar)
+                if pair == target or target == targets[-1] or domain.additional_energy_tasks:
+                    cost = admitted_policy_cost(domain, standby)
+                    if pair in attempted:
+                        index = attempted.index(pair)
+                        costs[index], outcomes[index], reasons[index] = cost, "certified", ""
+                    else:
+                        index = len(attempted)
+                        attempted.append(pair)
+                        costs.append(cost)
+                        outcomes.append("certified")
+                        reasons.append("")
+                    candidates.append((index, standby))
+                    break
         else:
             costs.append(cost)
             outcomes.append("certified")

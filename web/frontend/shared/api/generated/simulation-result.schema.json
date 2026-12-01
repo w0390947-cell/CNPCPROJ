@@ -733,6 +733,63 @@
       "title": "BusSeries",
       "type": "object"
     },
+    "CapabilityIntervention": {
+      "additionalProperties": false,
+      "properties": {
+        "cause": {
+          "enum": [
+            "availability",
+            "limited_recovery",
+            "reactive_capability"
+          ],
+          "title": "Cause",
+          "type": "string"
+        },
+        "elapsed_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "resource_id": {
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "nominal_p_mw": {
+          "title": "Nominal P Mw",
+          "type": "number"
+        },
+        "actual_p_mw": {
+          "title": "Actual P Mw",
+          "type": "number"
+        },
+        "available_mw": {
+          "title": "Available Mw",
+          "type": "number"
+        },
+        "forced_drop_mw": {
+          "minimum": 0,
+          "title": "Forced Drop Mw",
+          "type": "number"
+        },
+        "forced_q_change_mvar": {
+          "minimum": 0,
+          "title": "Forced Q Change Mvar",
+          "type": "number"
+        }
+      },
+      "required": [
+        "cause",
+        "elapsed_seconds",
+        "resource_id",
+        "nominal_p_mw",
+        "actual_p_mw",
+        "available_mw",
+        "forced_drop_mw",
+        "forced_q_change_mvar"
+      ],
+      "title": "CapabilityIntervention",
+      "type": "object"
+    },
     "ClusterContinuation": {
       "additionalProperties": false,
       "properties": {
@@ -746,7 +803,14 @@
         },
         "initial": {
           "items": {
-            "$ref": "#/$defs/TubeBox"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TubeBox"
+              },
+              {
+                "$ref": "#/$defs/MultiDeviceBox"
+              }
+            ]
           },
           "title": "Initial",
           "type": "array"
@@ -770,7 +834,14 @@
         },
         "terminal": {
           "items": {
-            "$ref": "#/$defs/TubeBox"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TubeBox"
+              },
+              {
+                "$ref": "#/$defs/MultiDeviceBox"
+              }
+            ]
           },
           "title": "Terminal",
           "type": "array"
@@ -812,7 +883,8 @@
                 "cluster-rolling-v3",
                 "cluster-rolling-v4",
                 "cluster-rolling-v5",
-                "cluster-rolling-v6"
+                "cluster-rolling-v6",
+                "fleet-joint-interval-v1"
               ],
               "type": "string"
             },
@@ -847,8 +919,16 @@
           "$ref": "#/$defs/ExecutionPolicy"
         },
         "input_basis": {
-          "title": "Input Basis",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Basis"
         },
         "dataset_sha256": {
           "anyOf": [
@@ -950,7 +1030,6 @@
         "status",
         "storage_enabled",
         "policy",
-        "input_basis",
         "stages"
       ],
       "title": "ClusterExecution",
@@ -1062,6 +1141,170 @@
         "reason"
       ],
       "title": "ClusterImportAssessment",
+      "type": "object"
+    },
+    "ClusterInputBranch": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "parent": {
+          "title": "Parent",
+          "type": "string"
+        },
+        "child": {
+          "title": "Child",
+          "type": "string"
+        },
+        "r_pu": {
+          "title": "R Pu",
+          "type": "number"
+        },
+        "x_pu": {
+          "title": "X Pu",
+          "type": "number"
+        },
+        "s_max_mva": {
+          "title": "S Max Mva",
+          "type": "number"
+        },
+        "tap_ratio": {
+          "title": "Tap Ratio",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "parent",
+        "child",
+        "r_pu",
+        "x_pu",
+        "s_max_mva",
+        "tap_ratio"
+      ],
+      "title": "ClusterInputBranch",
+      "type": "object"
+    },
+    "ClusterInputRegion": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "buses": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Buses",
+          "type": "array"
+        },
+        "branches": {
+          "items": {
+            "$ref": "#/$defs/ClusterInputBranch"
+          },
+          "title": "Branches",
+          "type": "array"
+        },
+        "initial_energy_mwh": {
+          "title": "Initial Energy Mwh",
+          "type": "number"
+        },
+        "minimum_energy_mwh": {
+          "title": "Minimum Energy Mwh",
+          "type": "number"
+        },
+        "maximum_energy_mwh": {
+          "title": "Maximum Energy Mwh",
+          "type": "number"
+        },
+        "storage_power_mw": {
+          "title": "Storage Power Mw",
+          "type": "number"
+        },
+        "eta_charge": {
+          "title": "Eta Charge",
+          "type": "number"
+        },
+        "eta_discharge": {
+          "title": "Eta Discharge",
+          "type": "number"
+        },
+        "load_p_mw": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Load P Mw",
+          "type": "object"
+        },
+        "load_q_mvar": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Load Q Mvar",
+          "type": "object"
+        },
+        "wind_available_mw": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Wind Available Mw",
+          "type": "object"
+        },
+        "pv_available_mw": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Pv Available Mw",
+          "type": "object"
+        },
+        "initial_p_mw": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Initial P Mw",
+          "type": "object"
+        },
+        "initial_q_mvar": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Initial Q Mvar",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "buses",
+        "branches",
+        "initial_energy_mwh",
+        "minimum_energy_mwh",
+        "maximum_energy_mwh",
+        "storage_power_mw",
+        "eta_charge",
+        "eta_discharge",
+        "load_p_mw",
+        "load_q_mvar",
+        "wind_available_mw",
+        "pv_available_mw",
+        "initial_p_mw",
+        "initial_q_mvar"
+      ],
+      "title": "ClusterInputRegion",
       "type": "object"
     },
     "ClusterPowerFactorAssessment": {
@@ -1191,6 +1434,17 @@
     "ClusterRegionDomain": {
       "additionalProperties": false,
       "properties": {
+        "startup": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StartupAssessment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "region": {
           "title": "Region",
           "type": "string"
@@ -1199,7 +1453,15 @@
           "$ref": "#/$defs/RadialEnvelope"
         },
         "devices": {
-          "$ref": "#/$defs/TubeDeviceModel"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeDeviceModel"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceModel"
+            }
+          ],
+          "title": "Devices"
         },
         "forecasts": {
           "items": {
@@ -1209,7 +1471,15 @@
           "type": "array"
         },
         "initial": {
-          "$ref": "#/$defs/TubeState"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeState"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceState"
+            }
+          ],
+          "title": "Initial"
         },
         "required_reserve_mw": {
           "minimum": 0,
@@ -1270,6 +1540,78 @@
       "title": "ClusterReserveEvent",
       "type": "object"
     },
+    "ClusterRunInputs": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start"
+        },
+        "dataset_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dataset Sha256"
+        },
+        "duration_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Duration Minutes",
+          "type": "number"
+        },
+        "interval_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Interval Minutes",
+          "type": "number"
+        },
+        "price_cny_per_mwh": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Price Cny Per Mwh",
+          "type": "array"
+        },
+        "cluster_limit_mw": {
+          "title": "Cluster Limit Mw",
+          "type": "number"
+        },
+        "planning_pf_min": {
+          "title": "Planning Pf Min",
+          "type": "number"
+        },
+        "regions": {
+          "items": {
+            "$ref": "#/$defs/ClusterInputRegion"
+          },
+          "title": "Regions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "duration_minutes",
+        "interval_minutes",
+        "price_cny_per_mwh",
+        "cluster_limit_mw",
+        "planning_pf_min",
+        "regions"
+      ],
+      "title": "ClusterRunInputs",
+      "type": "object"
+    },
     "ClusterSafetyDomain": {
       "additionalProperties": false,
       "properties": {
@@ -1319,6 +1661,14 @@
         "context_id": {
           "title": "Context Id",
           "type": "string"
+        },
+        "device_command_events": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DeviceCommandEvent"
+          },
+          "title": "Device Command Events",
+          "type": "array"
         }
       },
       "required": [
@@ -1371,6 +1721,21 @@
           },
           "title": "Reserve Events",
           "type": "array"
+        },
+        "task_history": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ReserveRecoveryTask"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task History"
         },
         "failure": {
           "default": "",
@@ -1427,6 +1792,11 @@
           "title": "Within Minute",
           "type": "string"
         },
+        "replay_external_excursions": {
+          "default": false,
+          "title": "Replay External Excursions",
+          "type": "boolean"
+        },
         "device_intersample": {
           "const": "linear_all_channels",
           "default": "linear_all_channels",
@@ -1460,6 +1830,19 @@
     "ClusterSafetyStep": {
       "additionalProperties": false,
       "properties": {
+        "forecast_excursion": {
+          "default": false,
+          "title": "Forecast Excursion",
+          "type": "boolean"
+        },
+        "actual_reserve_delivery": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ReserveDeliveryObservation"
+          },
+          "title": "Actual Reserve Delivery",
+          "type": "array"
+        },
         "minute": {
           "title": "Minute",
           "type": "integer"
@@ -1469,7 +1852,8 @@
             "economic",
             "backup",
             "terminal",
-            "reserve"
+            "reserve",
+            "scheduled_command"
           ],
           "title": "Source",
           "type": "string"
@@ -1481,14 +1865,28 @@
         },
         "before": {
           "items": {
-            "$ref": "#/$defs/TubeState"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TubeState"
+              },
+              {
+                "$ref": "#/$defs/MultiDeviceState"
+              }
+            ]
           },
           "title": "Before",
           "type": "array"
         },
         "after": {
           "items": {
-            "$ref": "#/$defs/TubeState"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TubeState"
+              },
+              {
+                "$ref": "#/$defs/MultiDeviceState"
+              }
+            ]
           },
           "title": "After",
           "type": "array"
@@ -1528,6 +1926,72 @@
           },
           "title": "Activation",
           "type": "array"
+        },
+        "simulation": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ExecutionTrace"
+          },
+          "title": "Simulation",
+          "type": "array"
+        },
+        "external_continuation": {
+          "default": "not_required",
+          "enum": [
+            "not_required",
+            "certified",
+            "unproven"
+          ],
+          "title": "External Continuation",
+          "type": "string"
+        },
+        "external_failure": {
+          "default": "",
+          "title": "External Failure",
+          "type": "string"
+        },
+        "device_command_receipts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DeviceCommandReceipt"
+          },
+          "title": "Device Command Receipts",
+          "type": "array"
+        },
+        "command_base_proposal": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/TubeCommand"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command Base Proposal"
+        },
+        "command_energy_bounds": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "title": "Command Energy Bounds",
+          "type": "object"
         }
       },
       "required": [
@@ -1844,6 +2308,7 @@
     },
     "CommunicationSummary": {
       "additionalProperties": false,
+      "description": "Transport metrics and optional evidence from retired simulation archives.",
       "properties": {
         "sent": {
           "title": "Sent",
@@ -2032,6 +2497,13 @@
             "$ref": "#/$defs/ACRecoveryEvidence"
           },
           "title": "Reference Ac Recovery",
+          "type": "object"
+        },
+        "rolling_optimizations": {
+          "additionalProperties": {
+            "$ref": "#/$defs/OptimizationQuality"
+          },
+          "title": "Rolling Optimizations",
           "type": "object"
         }
       },
@@ -2721,6 +3193,241 @@
       "title": "DeviceCheckpoint",
       "type": "object"
     },
+    "DeviceCommandEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "event_type": {
+          "const": "device_pq_command",
+          "title": "Event Type",
+          "type": "string"
+        },
+        "event_id": {
+          "maxLength": 48,
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:\\-]{0,95}$",
+          "title": "Device Id",
+          "type": "string"
+        },
+        "start_minute": {
+          "exclusiveMaximum": 1440,
+          "minimum": 0,
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "validity_minutes": {
+          "exclusiveMinimum": 0,
+          "maximum": 1440,
+          "title": "Validity Minutes",
+          "type": "integer"
+        },
+        "p_mw": {
+          "title": "P Mw",
+          "type": "number"
+        },
+        "q_mvar": {
+          "title": "Q Mvar",
+          "type": "number"
+        }
+      },
+      "required": [
+        "event_type",
+        "event_id",
+        "target",
+        "device_id",
+        "start_minute",
+        "validity_minutes",
+        "p_mw",
+        "q_mvar"
+      ],
+      "title": "DeviceCommandEvent",
+      "type": "object"
+    },
+    "DeviceCommandReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/DeviceCommandEvent"
+        },
+        "accepted": {
+          "title": "Accepted",
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "executing",
+            "reached",
+            "rejected",
+            "expired",
+            "unconfirmed",
+            "released_early"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "applied_p_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Applied P Mw"
+        },
+        "applied_q_mvar": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Applied Q Mvar"
+        },
+        "actual_p_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actual P Mw"
+        },
+        "actual_q_mvar": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actual Q Mvar"
+        }
+      },
+      "required": [
+        "request",
+        "accepted",
+        "status",
+        "reason"
+      ],
+      "title": "DeviceCommandReceipt",
+      "type": "object"
+    },
+    "DevicePathSample": {
+      "additionalProperties": false,
+      "properties": {
+        "elapsed_seconds": {
+          "minimum": 0,
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "state": {
+          "$ref": "#/$defs/TubeState"
+        }
+      },
+      "required": [
+        "elapsed_seconds",
+        "state"
+      ],
+      "title": "DevicePathSample",
+      "type": "object"
+    },
+    "DevicePathTrace": {
+      "additionalProperties": false,
+      "properties": {
+        "response_model": {
+          "default": "cluster-device-v1",
+          "enum": [
+            "cluster-device-v1",
+            "availability-limited-v1"
+          ],
+          "title": "Response Model",
+          "type": "string"
+        },
+        "interventions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CapabilityIntervention"
+          },
+          "title": "Interventions",
+          "type": "array"
+        },
+        "step_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Step Seconds",
+          "type": "number"
+        },
+        "duration_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Duration Seconds",
+          "type": "number"
+        },
+        "samples": {
+          "items": {
+            "$ref": "#/$defs/DevicePathSample"
+          },
+          "title": "Samples",
+          "type": "array"
+        },
+        "minimum_energy_mwh": {
+          "title": "Minimum Energy Mwh",
+          "type": "number"
+        },
+        "maximum_energy_mwh": {
+          "title": "Maximum Energy Mwh",
+          "type": "number"
+        },
+        "zero_crossing_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Zero Crossing Seconds"
+        },
+        "endpoint_energy_error_mwh": {
+          "minimum": 0,
+          "title": "Endpoint Energy Error Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "step_seconds",
+        "duration_seconds",
+        "samples",
+        "minimum_energy_mwh",
+        "maximum_energy_mwh",
+        "endpoint_energy_error_mwh"
+      ],
+      "title": "DevicePathTrace",
+      "type": "object"
+    },
     "DispatchCapabilities": {
       "description": "One dispatch request's device participation, not physical nameplate data.\n\nDisabled storage provides neither active nor reactive support, matching\nexisting central solvers. Its initial energy is held fixed.",
       "properties": {
@@ -2737,6 +3444,40 @@
         }
       },
       "title": "DispatchCapabilities",
+      "type": "object"
+    },
+    "DisturbanceSettings": {
+      "additionalProperties": false,
+      "description": "Parameters of the execution-time disturbance, separate from case forecast seeds.",
+      "properties": {
+        "seed": {
+          "default": 20261110,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "correlation_seconds": {
+          "default": 30,
+          "minimum": 1,
+          "title": "Correlation Seconds",
+          "type": "integer"
+        },
+        "load_fraction": {
+          "default": 0.002,
+          "maximum": 0.2,
+          "minimum": 0,
+          "title": "Load Fraction",
+          "type": "number"
+        },
+        "renewable_fraction": {
+          "default": 0.01,
+          "maximum": 0.5,
+          "minimum": 0,
+          "title": "Renewable Fraction",
+          "type": "number"
+        }
+      },
+      "title": "DisturbanceSettings",
       "type": "object"
     },
     "DynamicTrackingAssessment": {
@@ -2986,6 +3727,11 @@
           "minimum": 0,
           "title": "Discharge Limit Mw",
           "type": "number"
+        },
+        "brake": {
+          "default": false,
+          "title": "Brake",
+          "type": "boolean"
         }
       },
       "required": [
@@ -3052,8 +3798,6 @@
     },
     "EventType": {
       "enum": [
-        "pv_surge",
-        "wind_surge",
         "load_drop",
         "load_surge",
         "communication_packet_loss",
@@ -3130,6 +3874,9 @@
       "additionalProperties": false,
       "description": "Offline study tolerances, NOT customer-approved operating setpoints.",
       "properties": {
+        "second_inputs": {
+          "$ref": "#/$defs/SecondInputPolicy"
+        },
         "p_tracking_tolerance_mw": {
           "default": 0.05,
           "exclusiveMinimum": 0,
@@ -3334,7 +4081,11 @@
         "single_execution_version": {
           "anyOf": [
             {
-              "const": "unified-single-v7",
+              "enum": [
+                "unified-single-v7",
+                "unified-single-v8",
+                "unified-single-v9"
+              ],
               "type": "string"
             },
             {
@@ -3488,6 +4239,115 @@
       "title": "ExecutionStage",
       "type": "object"
     },
+    "ExecutionTrace": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "default": "linear-subcycle-v1",
+          "enum": [
+            "linear-subcycle-v1",
+            "external-subcycle-v2",
+            "external-subcycle-v3"
+          ],
+          "title": "Version",
+          "type": "string"
+        },
+        "external": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExternalCycle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "failure": {
+          "default": "",
+          "title": "Failure",
+          "type": "string"
+        },
+        "interval_certified": {
+          "default": [],
+          "items": {
+            "type": "boolean"
+          },
+          "title": "Interval Certified",
+          "type": "array"
+        },
+        "interval_network": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SampledNetworkMetrics"
+          },
+          "title": "Interval Network",
+          "type": "array"
+        },
+        "context_id": {
+          "title": "Context Id",
+          "type": "string"
+        },
+        "start_seconds": {
+          "minimum": 0,
+          "title": "Start Seconds",
+          "type": "number"
+        },
+        "method": {
+          "const": "analytic_linear_segments",
+          "default": "analytic_linear_segments",
+          "title": "Method",
+          "type": "string"
+        },
+        "disturbance": {
+          "default": "control_cycle_zero_order_hold",
+          "enum": [
+            "control_cycle_zero_order_hold",
+            "native_second_linear",
+            "sampled_linear"
+          ],
+          "title": "Disturbance",
+          "type": "string"
+        },
+        "device": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DevicePathTrace"
+            },
+            {
+              "$ref": "#/$defs/MultiDevicePathTrace"
+            }
+          ],
+          "title": "Device"
+        },
+        "network": {
+          "items": {
+            "$ref": "#/$defs/SampledNetworkMetrics"
+          },
+          "title": "Network",
+          "type": "array"
+        },
+        "closing_network": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SampledNetworkMetrics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "context_id",
+        "start_seconds",
+        "device",
+        "network"
+      ],
+      "title": "ExecutionTrace",
+      "type": "object"
+    },
     "ExecutiveSummary": {
       "additionalProperties": false,
       "properties": {
@@ -3495,57 +4355,89 @@
           "title": "Overall Passed",
           "type": "boolean"
         },
+        "assessment_status": {
+          "anyOf": [
+            {
+              "const": "not_applicable",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When not applicable, overall_passed is false and carries no verdict.",
+          "title": "Assessment Status"
+        },
         "headline": {
           "title": "Headline",
           "type": "string"
         },
-        "economic_improvement_percent": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Economic Improvement Percent"
-        },
-        "baseline_economic_cost_cny": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Baseline Economic Cost Cny"
-        },
         "optimized_economic_cost_cny": {
-          "title": "Optimized Economic Cost Cny",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Optimized Economic Cost Cny"
         },
         "optimized_peak_import_mw": {
-          "title": "Optimized Peak Import Mw",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Optimized Peak Import Mw"
         },
         "total_active_loss_mwh": {
-          "title": "Total Active Loss Mwh",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Active Loss Mwh"
         },
         "minimum_power_factor": {
-          "title": "Minimum Power Factor",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum Power Factor"
         },
         "minimum_voltage_pu": {
-          "title": "Minimum Voltage Pu",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum Voltage Pu"
         },
         "maximum_voltage_pu": {
-          "title": "Maximum Voltage Pu",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Voltage Pu"
         }
       },
       "required": [
@@ -3559,6 +4451,176 @@
         "maximum_voltage_pu"
       ],
       "title": "ExecutiveSummary",
+      "type": "object"
+    },
+    "ExternalCycle": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "default": "external-cycle-v1",
+          "enum": [
+            "external-cycle-v1",
+            "external-cycle-v2"
+          ],
+          "title": "Version",
+          "type": "string"
+        },
+        "start_second": {
+          "minimum": 0,
+          "title": "Start Second",
+          "type": "integer"
+        },
+        "bus_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Bus Ids",
+          "type": "array"
+        },
+        "resource_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Resource Ids",
+          "type": "array"
+        },
+        "policy": {
+          "$ref": "#/$defs/SecondInputPolicy"
+        },
+        "source": {
+          "enum": [
+            "native_recipe",
+            "captured_profile_with_native_variation"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "source_sha256": {
+          "title": "Source Sha256",
+          "type": "string"
+        },
+        "samples": {
+          "items": {
+            "$ref": "#/$defs/ExternalSample"
+          },
+          "title": "Samples",
+          "type": "array"
+        },
+        "closing_load": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExternalLoad"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "event_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Event Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "start_second",
+        "bus_ids",
+        "resource_ids",
+        "policy",
+        "source",
+        "source_sha256",
+        "samples"
+      ],
+      "title": "ExternalCycle",
+      "type": "object"
+    },
+    "ExternalLoad": {
+      "additionalProperties": false,
+      "properties": {
+        "load_p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Load P Mw",
+          "type": "array"
+        },
+        "load_q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Load Q Mvar",
+          "type": "array"
+        }
+      },
+      "required": [
+        "load_p_mw",
+        "load_q_mvar"
+      ],
+      "title": "ExternalLoad",
+      "type": "object"
+    },
+    "ExternalSample": {
+      "additionalProperties": false,
+      "properties": {
+        "load_p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Load P Mw",
+          "type": "array"
+        },
+        "load_q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Load Q Mvar",
+          "type": "array"
+        },
+        "available_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Available Mw",
+          "type": "array"
+        }
+      },
+      "required": [
+        "load_p_mw",
+        "load_q_mvar",
+        "available_mw"
+      ],
+      "title": "ExternalSample",
+      "type": "object"
+    },
+    "FiniteBackup": {
+      "additionalProperties": false,
+      "description": "Candidate commands indexed by absolute simulation minute, including the last cycle.",
+      "properties": {
+        "commands": {
+          "items": {
+            "$ref": "#/$defs/TubeCommand"
+          },
+          "minItems": 1,
+          "title": "Commands",
+          "type": "array"
+        },
+        "checkpoints": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/StorageEnergyCheckpoint"
+          },
+          "title": "Checkpoints",
+          "type": "array"
+        }
+      },
+      "required": [
+        "commands"
+      ],
+      "title": "FiniteBackup",
       "type": "object"
     },
     "FirmGeneration": {
@@ -3609,6 +4671,77 @@
       "title": "FixedShuntReference",
       "type": "object"
     },
+    "FleetCheckpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "minute": {
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "storage_energy_by_id_mwh": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Storage Energy By Id Mwh",
+          "type": "object"
+        },
+        "reactive_power_mvar": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Reactive Power Mvar",
+          "type": "object"
+        },
+        "active_power_mw": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Active Power Mw",
+          "type": "object"
+        }
+      },
+      "required": [
+        "minute",
+        "storage_energy_by_id_mwh",
+        "reactive_power_mvar",
+        "active_power_mw"
+      ],
+      "title": "FleetCheckpoint",
+      "type": "object"
+    },
+    "ForecastExcursion": {
+      "additionalProperties": false,
+      "properties": {
+        "second": {
+          "minimum": 0,
+          "title": "Second",
+          "type": "integer"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        },
+        "constraint": {
+          "enum": [
+            "boundary_load",
+            "boundary_availability",
+            "minute_load",
+            "endpoint_load_change",
+            "minute_availability"
+          ],
+          "title": "Constraint",
+          "type": "string"
+        }
+      },
+      "required": [
+        "second",
+        "subject",
+        "constraint"
+      ],
+      "title": "ForecastExcursion",
+      "type": "object"
+    },
     "HardTaskAssessment": {
       "additionalProperties": false,
       "properties": {
@@ -3648,6 +4781,60 @@
         "outcome"
       ],
       "title": "HardTaskAssessment",
+      "type": "object"
+    },
+    "InitialBranch": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "branch_kind": {
+          "enum": [
+            "line",
+            "transformer"
+          ],
+          "title": "Branch Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "branch_kind"
+      ],
+      "title": "InitialBranch",
+      "type": "object"
+    },
+    "InitialSources": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "enum": [
+            "measured",
+            "specified",
+            "computed",
+            "equipment"
+          ],
+          "title": "P Mw",
+          "type": "string"
+        },
+        "q_mvar": {
+          "enum": [
+            "measured",
+            "specified",
+            "computed",
+            "equipment"
+          ],
+          "title": "Q Mvar",
+          "type": "string"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar"
+      ],
+      "title": "InitialSources",
       "type": "object"
     },
     "Interval": {
@@ -3844,14 +5031,28 @@
         },
         "endpoints": {
           "items": {
-            "$ref": "#/$defs/TubeBox"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TubeBox"
+              },
+              {
+                "$ref": "#/$defs/MultiDeviceBox"
+              }
+            ]
           },
           "title": "Endpoints",
           "type": "array"
         },
         "paths": {
           "items": {
-            "$ref": "#/$defs/TubeBox"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TubeBox"
+              },
+              {
+                "$ref": "#/$defs/MultiDeviceBox"
+              }
+            ]
           },
           "title": "Paths",
           "type": "array"
@@ -3879,6 +5080,52 @@
         "pcc_q_mvar"
       ],
       "title": "JointPathCertificate",
+      "type": "object"
+    },
+    "LocalPvDecision": {
+      "properties": {
+        "before_import_mw": {
+          "title": "Before Import Mw",
+          "type": "number"
+        },
+        "risk_mw": {
+          "title": "Risk Mw",
+          "type": "number"
+        },
+        "safety_mw": {
+          "title": "Safety Mw",
+          "type": "number"
+        },
+        "restore_mw": {
+          "title": "Restore Mw",
+          "type": "number"
+        },
+        "cap_mw": {
+          "title": "Cap Mw",
+          "type": "number"
+        },
+        "action": {
+          "enum": [
+            "follow",
+            "hold",
+            "debounce",
+            "curtail",
+            "emergency",
+            "restore"
+          ],
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "before_import_mw",
+        "risk_mw",
+        "safety_mw",
+        "restore_mw",
+        "cap_mw",
+        "action"
+      ],
+      "title": "LocalPvDecision",
       "type": "object"
     },
     "MinuteReserveObservation": {
@@ -4011,6 +5258,234 @@
       "title": "MinuteReserveObservation",
       "type": "object"
     },
+    "MultiDeviceBox": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        },
+        "storage_energy_mwh": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Storage Energy Mwh",
+          "type": "object"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar",
+        "storage_energy_mwh"
+      ],
+      "title": "MultiDeviceBox",
+      "type": "object"
+    },
+    "MultiDeviceModel": {
+      "additionalProperties": false,
+      "description": "Minute response with an explicit energy axis, including an empty axis.",
+      "properties": {
+        "version": {
+          "const": "unified-multi-device-v1",
+          "default": "unified-multi-device-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/TubeResource"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "alpha_q": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Alpha Q",
+          "type": "number"
+        },
+        "aggregate_q_ramp_mvar": {
+          "minimum": 0,
+          "title": "Aggregate Q Ramp Mvar",
+          "type": "number"
+        },
+        "step_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Step Minutes",
+          "type": "number"
+        },
+        "storages": {
+          "items": {
+            "$ref": "#/$defs/TubeStorage"
+          },
+          "title": "Storages",
+          "type": "array"
+        },
+        "context_id": {
+          "minLength": 1,
+          "title": "Context Id",
+          "type": "string"
+        },
+        "settling_resolution": {
+          "default": 0.0001,
+          "exclusiveMinimum": 0,
+          "maximum": 0.001,
+          "title": "Settling Resolution",
+          "type": "number"
+        }
+      },
+      "required": [
+        "resources",
+        "alpha_q",
+        "aggregate_q_ramp_mvar",
+        "step_minutes",
+        "storages",
+        "context_id"
+      ],
+      "title": "MultiDeviceModel",
+      "type": "object"
+    },
+    "MultiDevicePathSample": {
+      "additionalProperties": false,
+      "properties": {
+        "elapsed_seconds": {
+          "minimum": 0,
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "state": {
+          "$ref": "#/$defs/MultiDeviceState"
+        }
+      },
+      "required": [
+        "elapsed_seconds",
+        "state"
+      ],
+      "title": "MultiDevicePathSample",
+      "type": "object"
+    },
+    "MultiDevicePathTrace": {
+      "additionalProperties": false,
+      "properties": {
+        "response_model": {
+          "default": "unified-multi-device-v1",
+          "enum": [
+            "unified-multi-device-v1",
+            "availability-limited-v1"
+          ],
+          "title": "Response Model",
+          "type": "string"
+        },
+        "interventions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CapabilityIntervention"
+          },
+          "title": "Interventions",
+          "type": "array"
+        },
+        "step_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Step Seconds",
+          "type": "number"
+        },
+        "duration_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Duration Seconds",
+          "type": "number"
+        },
+        "samples": {
+          "items": {
+            "$ref": "#/$defs/MultiDevicePathSample"
+          },
+          "title": "Samples",
+          "type": "array"
+        },
+        "storage": {
+          "additionalProperties": {
+            "$ref": "#/$defs/StoragePathEvidence"
+          },
+          "title": "Storage",
+          "type": "object"
+        }
+      },
+      "required": [
+        "step_seconds",
+        "duration_seconds",
+        "samples",
+        "storage"
+      ],
+      "title": "MultiDevicePathTrace",
+      "type": "object"
+    },
+    "MultiDeviceState": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        },
+        "storage_energy_mwh": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Storage Energy Mwh",
+          "type": "object"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar",
+        "storage_energy_mwh"
+      ],
+      "title": "MultiDeviceState",
+      "type": "object"
+    },
+    "MultiDeviceTransition": {
+      "additionalProperties": false,
+      "properties": {
+        "initial": {
+          "$ref": "#/$defs/MultiDeviceBox"
+        },
+        "command": {
+          "$ref": "#/$defs/TubeCommand"
+        },
+        "endpoint": {
+          "$ref": "#/$defs/MultiDeviceBox"
+        },
+        "path": {
+          "$ref": "#/$defs/MultiDeviceBox"
+        }
+      },
+      "required": [
+        "initial",
+        "command",
+        "endpoint",
+        "path"
+      ],
+      "title": "MultiDeviceTransition",
+      "type": "object"
+    },
     "NetworkCandidatePolicy": {
       "additionalProperties": false,
       "description": "Finite whole-trajectory search; no convex-hull or completeness claim.",
@@ -4131,6 +5606,260 @@
       "title": "NetworkCoordinationPolicy",
       "type": "object"
     },
+    "OperatingEvidence": {
+      "properties": {
+        "start": {
+          "title": "Start",
+          "type": "string"
+        },
+        "requested_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Requested Minutes",
+          "type": "integer"
+        },
+        "sample_seconds": {
+          "title": "Sample Seconds",
+          "type": "integer"
+        },
+        "assumptions": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "title": "Assumptions",
+          "type": "object"
+        },
+        "regions": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/OperatingMinute"
+            },
+            "type": "array"
+          },
+          "title": "Regions",
+          "type": "object"
+        },
+        "peak_import_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Peak Import Mw"
+        },
+        "minimum_pf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum Pf"
+        },
+        "joint_violation_minutes": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Joint Violation Minutes",
+          "type": "array"
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Failure"
+        },
+        "limits_by_region": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RegionalOperatingLimits"
+          },
+          "title": "Limits By Region",
+          "type": "object"
+        },
+        "cluster_pcc_limits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OperatingPccLimits"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "start",
+        "requested_minutes",
+        "sample_seconds",
+        "assumptions",
+        "regions",
+        "peak_import_mw",
+        "minimum_pf",
+        "joint_violation_minutes",
+        "failure"
+      ],
+      "title": "OperatingEvidence",
+      "type": "object"
+    },
+    "OperatingMinute": {
+      "properties": {
+        "decision": {
+          "$ref": "#/$defs/LocalPvDecision"
+        },
+        "load_mw": {
+          "title": "Load Mw",
+          "type": "number"
+        },
+        "pcc_mw": {
+          "title": "Pcc Mw",
+          "type": "number"
+        },
+        "pv_available_mw": {
+          "title": "Pv Available Mw",
+          "type": "number"
+        },
+        "pv_used_mw": {
+          "title": "Pv Used Mw",
+          "type": "number"
+        },
+        "wind_mw": {
+          "title": "Wind Mw",
+          "type": "number"
+        },
+        "svg_mvar": {
+          "title": "Svg Mvar",
+          "type": "number"
+        },
+        "svg_power_factor": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SvgPowerFactorEvidence"
+          },
+          "title": "Svg Power Factor",
+          "type": "object"
+        },
+        "storage_mwh": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Storage Mwh",
+          "type": "object"
+        },
+        "storage_target_mw": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Storage Target Mw",
+          "type": "object"
+        },
+        "device_p_mw": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Device P Mw",
+          "type": "object"
+        },
+        "device_q_mvar": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Device Q Mvar",
+          "type": "object"
+        },
+        "purchased_mwh": {
+          "title": "Purchased Mwh",
+          "type": "number"
+        },
+        "purchase_cost_cny": {
+          "title": "Purchase Cost Cny",
+          "type": "number"
+        },
+        "throughput_cost_cny": {
+          "title": "Throughput Cost Cny",
+          "type": "number"
+        },
+        "loss_mwh": {
+          "title": "Loss Mwh",
+          "type": "number"
+        },
+        "min_voltage_pu": {
+          "title": "Min Voltage Pu",
+          "type": "number"
+        },
+        "max_voltage_pu": {
+          "title": "Max Voltage Pu",
+          "type": "number"
+        },
+        "max_loading_pu": {
+          "title": "Max Loading Pu",
+          "type": "number"
+        },
+        "min_pf": {
+          "title": "Min Pf",
+          "type": "number"
+        },
+        "violations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Violations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "decision",
+        "load_mw",
+        "pcc_mw",
+        "pv_available_mw",
+        "pv_used_mw",
+        "wind_mw",
+        "svg_mvar",
+        "storage_mwh",
+        "device_p_mw",
+        "device_q_mvar",
+        "purchased_mwh",
+        "purchase_cost_cny",
+        "throughput_cost_cny",
+        "loss_mwh",
+        "min_voltage_pu",
+        "max_voltage_pu",
+        "max_loading_pu",
+        "min_pf",
+        "violations"
+      ],
+      "title": "OperatingMinute",
+      "type": "object"
+    },
+    "OperatingPccLimits": {
+      "properties": {
+        "max_import_mw": {
+          "title": "Max Import Mw",
+          "type": "number"
+        },
+        "min_power_factor": {
+          "title": "Min Power Factor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "max_import_mw",
+        "min_power_factor"
+      ],
+      "title": "OperatingPccLimits",
+      "type": "object"
+    },
     "OptimizationAttempt": {
       "additionalProperties": false,
       "properties": {
@@ -4171,6 +5900,47 @@
           ],
           "default": null,
           "title": "Relative Gap"
+        },
+        "model_lower_bound_cny": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Lower Bound Cny"
+        },
+        "model_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Digest"
+        },
+        "budget_exhausted": {
+          "default": false,
+          "title": "Budget Exhausted",
+          "type": "boolean"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
         }
       },
       "required": [
@@ -4225,8 +5995,12 @@
       "additionalProperties": false,
       "properties": {
         "version": {
-          "const": "single-pq-planning-v2",
-          "default": "single-pq-planning-v2",
+          "default": "single-pq-planning-v3",
+          "enum": [
+            "single-pq-planning-v2",
+            "single-pq-planning-v3",
+            "single-pq-planning-v4"
+          ],
           "title": "Version",
           "type": "string"
         },
@@ -4237,10 +6011,26 @@
           "type": "integer"
         },
         "devices": {
-          "$ref": "#/$defs/TubeDeviceModel"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeDeviceModel"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceModel"
+            }
+          ],
+          "title": "Devices"
         },
         "initial": {
-          "$ref": "#/$defs/TubeState"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeState"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceState"
+            }
+          ],
+          "title": "Initial"
         },
         "planning_steps": {
           "exclusiveMinimum": 0,
@@ -4255,6 +6045,12 @@
         "transition_minutes": {
           "exclusiveMinimum": 0,
           "title": "Transition Minutes",
+          "type": "integer"
+        },
+        "elapsed_first": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Elapsed First",
           "type": "integer"
         },
         "p_ceiling_mw": {
@@ -4622,6 +6418,18 @@
           "title": "Schema Version",
           "type": "string"
         },
+        "native_recipe_json": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Native Recipe Json"
+        },
         "start": {
           "format": "date-time",
           "title": "Start",
@@ -4679,10 +6487,26 @@
           "$ref": "#/$defs/TubeCommand"
         },
         "predicted_endpoint": {
-          "$ref": "#/$defs/TubeState"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeState"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceState"
+            }
+          ],
+          "title": "Predicted Endpoint"
         },
         "transition": {
-          "$ref": "#/$defs/TubeTransition"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeTransition"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceTransition"
+            }
+          ],
+          "title": "Transition"
         },
         "path_network": {
           "$ref": "#/$defs/ACBoxCertificate"
@@ -4691,7 +6515,15 @@
           "$ref": "#/$defs/ACBoxCertificate"
         },
         "expected_next": {
-          "$ref": "#/$defs/TubeBox"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeBox"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceBox"
+            }
+          ],
+          "title": "Expected Next"
         },
         "feedback_policy": {
           "title": "Feedback Policy",
@@ -4916,12 +6748,6 @@
           ],
           "title": "Realization Status",
           "type": "string"
-        },
-        "formal_ten_percent_requirement_certified": {
-          "const": false,
-          "default": false,
-          "title": "Formal Ten Percent Requirement Certified",
-          "type": "boolean"
         }
       },
       "required": [
@@ -5071,6 +6897,14 @@
     "RegionalExecution": {
       "additionalProperties": false,
       "properties": {
+        "nominal_commands": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TubeCommand"
+          },
+          "title": "Nominal Commands",
+          "type": "array"
+        },
         "region": {
           "title": "Region",
           "type": "string"
@@ -5101,6 +6935,43 @@
           ],
           "default": null,
           "title": "Solver Stop Reason"
+        },
+        "solver_relative_gap": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Solver Relative Gap"
+        },
+        "solver_objective_cny": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Solver Objective Cny"
+        },
+        "solver_lower_bound_cny": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Solver Lower Bound Cny"
         },
         "optimization_quality": {
           "default": [],
@@ -5237,6 +7108,24 @@
           "title": "Storage Energy Mwh",
           "type": "array"
         },
+        "storage_energy_by_id_mwh": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Storage Energy By Id Mwh"
+        },
         "storage_reachability": {
           "anyOf": [
             {
@@ -5345,6 +7234,39 @@
         "calibration"
       ],
       "title": "RegionalNetworkCandidate",
+      "type": "object"
+    },
+    "RegionalOperatingLimits": {
+      "properties": {
+        "max_import_mw": {
+          "title": "Max Import Mw",
+          "type": "number"
+        },
+        "min_power_factor": {
+          "title": "Min Power Factor",
+          "type": "number"
+        },
+        "min_import_mw": {
+          "title": "Min Import Mw",
+          "type": "number"
+        },
+        "min_voltage_pu": {
+          "title": "Min Voltage Pu",
+          "type": "number"
+        },
+        "max_voltage_pu": {
+          "title": "Max Voltage Pu",
+          "type": "number"
+        }
+      },
+      "required": [
+        "max_import_mw",
+        "min_power_factor",
+        "min_import_mw",
+        "min_voltage_pu",
+        "max_voltage_pu"
+      ],
+      "title": "RegionalOperatingLimits",
       "type": "object"
     },
     "RegionalPlanSnapshot": {
@@ -5658,6 +7580,33 @@
       "title": "RenewableAccounting",
       "type": "object"
     },
+    "ResearchRunIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "simulation_id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Simulation Id",
+          "type": "string"
+        },
+        "case_id": {
+          "pattern": "^(?:[a-f0-9]{32}|[a-f0-9]{64})$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "case_revision": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Case Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "simulation_id",
+        "case_id",
+        "case_revision"
+      ],
+      "title": "ResearchRunIdentity",
+      "type": "object"
+    },
     "ReserveActivationCommand": {
       "additionalProperties": false,
       "properties": {
@@ -5754,6 +7703,64 @@
         "pf_target"
       ],
       "title": "ReserveClusterCertificate",
+      "type": "object"
+    },
+    "ReserveDeliveryObservation": {
+      "additionalProperties": false,
+      "description": "Realised endpoint service, distinct from the activation proposal.",
+      "properties": {
+        "requested_pcc_up_mw": {
+          "title": "Requested Pcc Up Mw",
+          "type": "number"
+        },
+        "baseline_pcc_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "actual_pcc_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delivered_up_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "certified": {
+          "title": "Certified",
+          "type": "boolean"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requested_pcc_up_mw",
+        "baseline_pcc_mw",
+        "actual_pcc_mw",
+        "delivered_up_mw",
+        "certified",
+        "reason"
+      ],
+      "title": "ReserveDeliveryObservation",
       "type": "object"
     },
     "ReserveDeliveryPolicy": {
@@ -6240,6 +8247,86 @@
       "title": "ReserveTargetAdjustment",
       "type": "object"
     },
+    "RollingPlanningWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "start_minute": {
+          "minimum": 0,
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "end_minute": {
+          "exclusiveMinimum": 0,
+          "title": "End Minute",
+          "type": "integer"
+        },
+        "configured_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Configured Minutes",
+          "type": "integer"
+        },
+        "storage_deadline_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Storage Deadline Minute"
+        },
+        "source": {
+          "enum": [
+            "rolling",
+            "reference"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "planning",
+            "available",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "execution_end_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Execution End Minute"
+        },
+        "admission_note": {
+          "default": "",
+          "title": "Admission Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start_minute",
+        "end_minute",
+        "configured_minutes",
+        "source",
+        "status"
+      ],
+      "title": "RollingPlanningWindow",
+      "type": "object"
+    },
     "RollingUpdate": {
       "additionalProperties": false,
       "description": "Information available before adoption, plus post-execution energy evidence.",
@@ -6536,6 +8623,73 @@
       "title": "RollingUpdate",
       "type": "object"
     },
+    "SampledNetworkMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "elapsed_seconds": {
+          "minimum": 0,
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "status": {
+          "enum": [
+            "certified",
+            "unproven"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "pcc_p_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pcc_q_mvar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "voltage_bounds_pu": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Voltage Bounds Pu",
+          "type": "array"
+        },
+        "branch_mva_upper": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Branch Mva Upper",
+          "type": "array"
+        }
+      },
+      "required": [
+        "elapsed_seconds",
+        "status",
+        "reason",
+        "pcc_p_mw",
+        "pcc_q_mvar",
+        "voltage_bounds_pu",
+        "branch_mva_upper"
+      ],
+      "title": "SampledNetworkMetrics",
+      "type": "object"
+    },
     "ScenarioEventRecord": {
       "additionalProperties": false,
       "description": "Stored event description; reading evidence does not authorize execution.",
@@ -6547,14 +8701,22 @@
           "type": "string"
         },
         "event_type": {
-          "$ref": "#/$defs/EventType"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventType"
+            },
+            {
+              "enum": [
+                "pv_surge",
+                "wind_surge"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Event Type"
         },
         "target": {
-          "enum": [
-            "SC",
-            "YA_B",
-            "YA_C"
-          ],
+          "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
           "title": "Target",
           "type": "string"
         },
@@ -6600,17 +8762,77 @@
     "ScenarioType": {
       "enum": [
         "single_microgrid",
-        "cluster_coordination",
-        "communication_fault"
+        "cluster_coordination"
       ],
       "title": "ScenarioType",
       "type": "string"
+    },
+    "SecondInputPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "default": 20261110,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "correlation_seconds": {
+          "default": 30,
+          "minimum": 1,
+          "title": "Correlation Seconds",
+          "type": "integer"
+        },
+        "load_fraction": {
+          "default": 0.002,
+          "maximum": 0.2,
+          "minimum": 0,
+          "title": "Load Fraction",
+          "type": "number"
+        },
+        "renewable_fraction": {
+          "default": 0.01,
+          "maximum": 0.5,
+          "minimum": 0,
+          "title": "Renewable Fraction",
+          "type": "number"
+        },
+        "version": {
+          "const": "native-second-input-v1",
+          "default": "native-second-input-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "step_seconds": {
+          "default": 1,
+          "enum": [
+            1,
+            5,
+            10
+          ],
+          "title": "Step Seconds",
+          "type": "integer"
+        },
+        "common_fraction": {
+          "default": 0.4,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Common Fraction",
+          "type": "number"
+        },
+        "source": {
+          "default": "Synthetic research sensitivity parameters; not field calibrated",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "title": "SecondInputPolicy",
+      "type": "object"
     },
     "SimulationMetadata": {
       "additionalProperties": false,
       "properties": {
         "schema_version": {
-          "default": "2.0.0",
+          "default": "4.0.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -6630,7 +8852,16 @@
           "type": "string"
         },
         "scenario_type": {
-          "$ref": "#/$defs/ScenarioType"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScenarioType"
+            },
+            {
+              "const": "communication_fault",
+              "type": "string"
+            }
+          ],
+          "title": "Scenario Type"
         },
         "region": {
           "title": "Region",
@@ -6645,7 +8876,16 @@
           "type": "number"
         },
         "formulation": {
-          "$ref": "#/$defs/SolverFormulation"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SolverFormulation"
+            },
+            {
+              "const": "local_operating_rules",
+              "type": "string"
+            }
+          ],
+          "title": "Formulation"
         },
         "dataset_id": {
           "anyOf": [
@@ -6694,6 +8934,17 @@
           ],
           "default": null,
           "title": "Profile Kind"
+        },
+        "research_run": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResearchRunIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -6734,19 +8985,46 @@
           "default": null,
           "title": "Patent2 Case"
         },
-        "scenario_type": {
-          "$ref": "#/$defs/ScenarioType",
-          "default": "single_microgrid"
-        },
         "region": {
           "default": "SC",
-          "enum": [
-            "SC",
-            "YA_B",
-            "YA_C"
-          ],
+          "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
           "title": "Region",
           "type": "string"
+        },
+        "sample_step_seconds": {
+          "default": 1,
+          "enum": [
+            1,
+            5,
+            10
+          ],
+          "title": "Sample Step Seconds",
+          "type": "integer"
+        },
+        "disturbance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DisturbanceSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "regional_plan_workers": {
+          "anyOf": [
+            {
+              "maximum": 3,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Regional Plan Workers"
         },
         "steps": {
           "default": 8,
@@ -6770,52 +9048,6 @@
           "title": "Admm Max Iterations",
           "type": "integer"
         },
-        "communication_loss_probability": {
-          "default": 0.05,
-          "maximum": 1.0,
-          "minimum": 0.0,
-          "title": "Communication Loss Probability",
-          "type": "number"
-        },
-        "communication_max_delay_iterations": {
-          "default": 2,
-          "maximum": 20,
-          "minimum": 0,
-          "title": "Communication Max Delay Iterations",
-          "type": "integer"
-        },
-        "communication_outage_region": {
-          "default": "YA_B",
-          "enum": [
-            "SC",
-            "YA_B",
-            "YA_C"
-          ],
-          "title": "Communication Outage Region",
-          "type": "string"
-        },
-        "communication_outage_start_iteration": {
-          "default": 12,
-          "maximum": 1000,
-          "minimum": 1,
-          "title": "Communication Outage Start Iteration",
-          "type": "integer"
-        },
-        "communication_outage_end_iteration": {
-          "default": 22,
-          "maximum": 1000,
-          "minimum": 1,
-          "title": "Communication Outage End Iteration",
-          "type": "integer"
-        },
-        "events": {
-          "items": {
-            "$ref": "#/$defs/ScenarioEventRecord"
-          },
-          "maxItems": 20,
-          "title": "Events",
-          "type": "array"
-        },
         "single_boundary": {
           "anyOf": [
             {
@@ -6837,6 +9069,100 @@
             }
           ],
           "default": null
+        },
+        "scenario_type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScenarioType"
+            },
+            {
+              "const": "communication_fault",
+              "type": "string"
+            }
+          ],
+          "default": "single_microgrid",
+          "title": "Scenario Type"
+        },
+        "communication_loss_probability": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Communication Loss Probability"
+        },
+        "communication_max_delay_iterations": {
+          "anyOf": [
+            {
+              "maximum": 20,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Communication Max Delay Iterations"
+        },
+        "communication_outage_region": {
+          "anyOf": [
+            {
+              "enum": [
+                "SC",
+                "YA_B",
+                "YA_C"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Communication Outage Region"
+        },
+        "communication_outage_start_iteration": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Communication Outage Start Iteration"
+        },
+        "communication_outage_end_iteration": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Communication Outage End Iteration"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/ScenarioEventRecord"
+          },
+          "maxItems": 20,
+          "title": "Events",
+          "type": "array"
         }
       },
       "title": "SimulationRequestRecord",
@@ -6912,7 +9238,15 @@
           "type": "integer"
         },
         "initial": {
-          "$ref": "#/$defs/TubeState"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeState"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceState"
+            }
+          ],
+          "title": "Initial"
         },
         "command": {
           "anyOf": [
@@ -7016,14 +9350,24 @@
           "$ref": "#/$defs/ExecutionPolicy"
         },
         "input_basis": {
-          "title": "Input Basis",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Basis"
         },
         "initialization": {
           "default": "declared_safe_state",
           "enum": [
             "declared_actual_state",
-            "declared_safe_state"
+            "declared_safe_state",
+            "computed_state",
+            "mixed_state"
           ],
           "title": "Initialization",
           "type": "string"
@@ -7040,6 +9384,21 @@
               "$ref": "#/$defs/DeviceCheckpoint"
             },
             {
+              "$ref": "#/$defs/FleetCheckpoint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Initial State"
+        },
+        "initial_network": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SingleInitialNetwork"
+            },
+            {
               "type": "null"
             }
           ],
@@ -7051,10 +9410,14 @@
               "$ref": "#/$defs/DeviceCheckpoint"
             },
             {
+              "$ref": "#/$defs/FleetCheckpoint"
+            },
+            {
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "title": "Last Completed State"
         },
         "total_minutes": {
           "exclusiveMinimum": 0,
@@ -7099,6 +9462,51 @@
             }
           ],
           "default": null
+        },
+        "resource_labels": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resource Labels"
+        },
+        "profile_assumptions": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Profile Assumptions"
+        },
+        "storage_terminal_targets_mwh": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Storage Terminal Targets Mwh"
         }
       },
       "required": [
@@ -7107,7 +9515,6 @@
         "status",
         "storage_enabled",
         "policy",
-        "input_basis",
         "total_minutes"
       ],
       "title": "SingleExecution",
@@ -7136,6 +9543,74 @@
         "generation"
       ],
       "title": "SingleForecastEnvelope",
+      "type": "object"
+    },
+    "SingleInitialNetwork": {
+      "additionalProperties": false,
+      "properties": {
+        "startup": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StartupAssessment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        },
+        "observation": {
+          "$ref": "#/$defs/SingleForecastEnvelope"
+        },
+        "branches": {
+          "items": {
+            "$ref": "#/$defs/InitialBranch"
+          },
+          "title": "Branches",
+          "type": "array"
+        },
+        "certificate": {
+          "$ref": "#/$defs/ACBoxCertificate"
+        },
+        "branch_sending_p_mw_bounds": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Interval"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch Sending P Mw Bounds"
+        },
+        "active_loss_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "start",
+        "observation",
+        "branches",
+        "certificate"
+      ],
+      "title": "SingleInitialNetwork",
       "type": "object"
     },
     "SingleInputRecord": {
@@ -7326,6 +9801,11 @@
           "title": "Forecast Interpolation",
           "type": "string"
         },
+        "track_outgoing_load_envelope": {
+          "default": false,
+          "title": "Track Outgoing Load Envelope",
+          "type": "boolean"
+        },
         "storage_tracking_reserve_mwh": {
           "default": 0.002,
           "minimum": 0,
@@ -7372,10 +9852,18 @@
           "type": "string"
         },
         "within_step_disturbance": {
-          "const": "zero_order_hold",
           "default": "zero_order_hold",
+          "enum": [
+            "zero_order_hold",
+            "bounded_load_change"
+          ],
           "title": "Within Step Disturbance",
           "type": "string"
+        },
+        "recertify_forecast_excursions": {
+          "default": false,
+          "title": "Recertify Forecast Excursions",
+          "type": "boolean"
         }
       },
       "title": "SingleResearchPolicy",
@@ -7399,7 +9887,7 @@
         "time_limit_seconds": {
           "default": 60.0,
           "exclusiveMinimum": 0.0,
-          "maximum": 1800.0,
+          "maximum": 1800,
           "title": "Time Limit Seconds",
           "type": "number"
         },
@@ -7415,9 +9903,271 @@
           ],
           "default": null,
           "title": "Quality Policy"
+        },
+        "single_solve_seconds": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 1800,
+                  "type": "number"
+                },
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 1800,
+                  "type": "number"
+                },
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 1800,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Three strictly increasing time limits in seconds for single-microgrid optimization.",
+          "title": "Single Solve Seconds"
         }
       },
       "title": "SolverOptions",
+      "type": "object"
+    },
+    "StartupAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "sources": {
+          "additionalProperties": {
+            "$ref": "#/$defs/InitialSources"
+          },
+          "title": "Sources",
+          "type": "object"
+        },
+        "proposal_method": {
+          "default": "",
+          "title": "Proposal Method",
+          "type": "string"
+        },
+        "search_settings": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {},
+          "title": "Search Settings",
+          "type": "object"
+        },
+        "certified": {
+          "title": "Certified",
+          "type": "boolean"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "pcc_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pcc_mvar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "sources",
+        "certified"
+      ],
+      "title": "StartupAssessment",
+      "type": "object"
+    },
+    "StorageEnergyCheckpoint": {
+      "properties": {
+        "storage_id": {
+          "title": "Storage Id",
+          "type": "string"
+        },
+        "minute": {
+          "title": "Minute",
+          "type": "integer"
+        },
+        "low_mwh": {
+          "title": "Low Mwh",
+          "type": "number"
+        },
+        "high_mwh": {
+          "title": "High Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "storage_id",
+        "minute",
+        "low_mwh",
+        "high_mwh"
+      ],
+      "title": "StorageEnergyCheckpoint",
+      "type": "object"
+    },
+    "StorageEnergyEventResult": {
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "region": {
+          "title": "Region",
+          "type": "string"
+        },
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "device_name": {
+          "title": "Device Name",
+          "type": "string"
+        },
+        "deadline_minute": {
+          "title": "Deadline Minute",
+          "type": "integer"
+        },
+        "target_mwh": {
+          "title": "Target Mwh",
+          "type": "number"
+        },
+        "tolerance_mwh": {
+          "title": "Tolerance Mwh",
+          "type": "number"
+        },
+        "actual_mwh": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Actual Mwh"
+        },
+        "status": {
+          "enum": [
+            "met",
+            "missed",
+            "pending"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "region",
+        "device_id",
+        "device_name",
+        "deadline_minute",
+        "target_mwh",
+        "tolerance_mwh",
+        "actual_mwh",
+        "status"
+      ],
+      "title": "StorageEnergyEventResult",
+      "type": "object"
+    },
+    "StoragePathEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "minimum_energy_mwh": {
+          "title": "Minimum Energy Mwh",
+          "type": "number"
+        },
+        "maximum_energy_mwh": {
+          "title": "Maximum Energy Mwh",
+          "type": "number"
+        },
+        "zero_crossing_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Zero Crossing Seconds"
+        },
+        "endpoint_energy_error_mwh": {
+          "minimum": 0,
+          "title": "Endpoint Energy Error Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "minimum_energy_mwh",
+        "maximum_energy_mwh",
+        "endpoint_energy_error_mwh"
+      ],
+      "title": "StoragePathEvidence",
+      "type": "object"
+    },
+    "StoragePlanScope": {
+      "additionalProperties": false,
+      "properties": {
+        "last_deadline_minute": {
+          "exclusiveMinimum": 0,
+          "title": "Last Deadline Minute",
+          "type": "integer"
+        },
+        "external_pcc_target": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "External Pcc Target"
+        }
+      },
+      "required": [
+        "last_deadline_minute"
+      ],
+      "title": "StoragePlanScope",
       "type": "object"
     },
     "StorageReachabilityEvidence": {
@@ -7425,8 +10175,11 @@
       "description": "Nominal command witness, not a certificate that feedback follows it.",
       "properties": {
         "version": {
-          "const": "storage-reachability-v1",
-          "default": "storage-reachability-v1",
+          "default": "storage-reachability-v2",
+          "enum": [
+            "storage-reachability-v1",
+            "storage-reachability-v2"
+          ],
           "title": "Version",
           "type": "string"
         },
@@ -7601,11 +10354,14 @@
     },
     "StorageReachabilityPolicy": {
       "additionalProperties": false,
-      "description": "Nominal held-response inner envelope; not disturbance/override immunity.",
+      "description": "Current ramp-then-hold policy and its archived predecessor.",
       "properties": {
         "version": {
-          "const": "storage-reachability-v1",
-          "default": "storage-reachability-v1",
+          "default": "storage-reachability-v2",
+          "enum": [
+            "storage-reachability-v1",
+            "storage-reachability-v2"
+          ],
           "title": "Version",
           "type": "string"
         },
@@ -7686,6 +10442,94 @@
         }
       },
       "title": "StorageReservePolicy",
+      "type": "object"
+    },
+    "SvgPowerFactorEvidence": {
+      "properties": {
+        "target": {
+          "title": "Target",
+          "type": "number"
+        },
+        "meter": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Meter"
+        },
+        "meter_source": {
+          "enum": [
+            "transformer",
+            "equivalent",
+            "unavailable"
+          ],
+          "title": "Meter Source",
+          "type": "string"
+        },
+        "meter_p_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Meter P Mw"
+        },
+        "meter_q_mvar": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Meter Q Mvar"
+        },
+        "power_factor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Power Factor"
+        },
+        "output_mvar": {
+          "title": "Output Mvar",
+          "type": "number"
+        },
+        "status": {
+          "enum": [
+            "met",
+            "limited",
+            "not_met",
+            "unmeasured",
+            "no_load"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "meter",
+        "meter_source",
+        "meter_p_mw",
+        "meter_q_mvar",
+        "power_factor",
+        "output_mvar",
+        "status"
+      ],
+      "title": "SvgPowerFactorEvidence",
       "type": "object"
     },
     "TargetAdmission": {
@@ -7862,6 +10706,17 @@
           "title": "Construction",
           "type": "integer"
         },
+        "standby_goal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeCommand"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "allocation_trials": {
           "default": [],
           "items": {
@@ -7879,7 +10734,14 @@
         },
         "tubes": {
           "items": {
-            "$ref": "#/$defs/TubeBox"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TubeBox"
+              },
+              {
+                "$ref": "#/$defs/MultiDeviceBox"
+              }
+            ]
           },
           "title": "Tubes",
           "type": "array"
@@ -7948,13 +10810,27 @@
         },
         "tubes": {
           "items": {
-            "$ref": "#/$defs/TubeBox"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TubeBox"
+              },
+              {
+                "$ref": "#/$defs/MultiDeviceBox"
+              }
+            ]
           },
           "title": "Tubes",
           "type": "array"
         },
         "deadline_energy_mwh": {
           "$ref": "#/$defs/Interval"
+        },
+        "additional_deadline_energy_mwh": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Additional Deadline Energy Mwh",
+          "type": "object"
         }
       },
       "required": [
@@ -7986,6 +10862,19 @@
           "minLength": 1,
           "title": "Source",
           "type": "string"
+        },
+        "resource_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resource Id"
         }
       },
       "required": [
@@ -8015,18 +10904,6 @@
         "load_mvar": {
           "title": "Load Mvar",
           "type": "number"
-        },
-        "p_grid_baseline_mw": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "P Grid Baseline Mw"
         },
         "p_grid_optimized_mw": {
           "title": "P Grid Optimized Mw",
@@ -8176,6 +11053,19 @@
           "default": 1.0,
           "title": "Tap Ratio",
           "type": "number"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Region"
         }
       },
       "required": [
@@ -8210,6 +11100,19 @@
           ],
           "title": "Kind",
           "type": "string"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Region"
         }
       },
       "required": [
@@ -8509,7 +11412,7 @@
       "additionalProperties": false,
       "properties": {
         "version": {
-          "default": "unified-device-v1",
+          "default": "cluster-device-v1",
           "enum": [
             "unified-device-v1",
             "cluster-device-v1"
@@ -8683,6 +11586,39 @@
       "title": "TubeState",
       "type": "object"
     },
+    "TubeStorage": {
+      "additionalProperties": false,
+      "properties": {
+        "resource_id": {
+          "minLength": 1,
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "energy_mwh": {
+          "$ref": "#/$defs/Interval"
+        },
+        "eta_charge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Charge",
+          "type": "number"
+        },
+        "eta_discharge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Discharge",
+          "type": "number"
+        }
+      },
+      "required": [
+        "resource_id",
+        "energy_mwh",
+        "eta_charge",
+        "eta_discharge"
+      ],
+      "title": "TubeStorage",
+      "type": "object"
+    },
     "TubeTransition": {
       "additionalProperties": false,
       "properties": {
@@ -8712,8 +11648,12 @@
       "additionalProperties": false,
       "properties": {
         "version": {
-          "const": "unified-single-v7",
-          "default": "unified-single-v7",
+          "default": "unified-single-v8",
+          "enum": [
+            "unified-single-v7",
+            "unified-single-v8",
+            "unified-single-v9"
+          ],
           "title": "Version",
           "type": "string"
         },
@@ -8721,16 +11661,31 @@
           "$ref": "#/$defs/SingleResearchPolicy"
         },
         "bound_source": {
-          "default": "Explicit research domain",
-          "minLength": 1,
-          "title": "Bound Source",
-          "type": "string"
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bound Source"
         },
         "network": {
           "$ref": "#/$defs/RadialEnvelope"
         },
         "devices": {
-          "$ref": "#/$defs/TubeDeviceModel"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeDeviceModel"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceModel"
+            }
+          ],
+          "title": "Devices"
         },
         "forecasts": {
           "items": {
@@ -8739,8 +11694,41 @@
           "title": "Forecasts",
           "type": "array"
         },
+        "load_changes": {
+          "default": [],
+          "items": {
+            "items": {
+              "$ref": "#/$defs/BoundedBusLoad"
+            },
+            "type": "array"
+          },
+          "title": "Load Changes",
+          "type": "array"
+        },
         "terminal_command": {
           "$ref": "#/$defs/TubeCommand"
+        },
+        "finite_backup": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FiniteBackup"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "command_energy_schedule": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FiniteBackup"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "p_band_mw": {
           "exclusiveMinimum": 0,
@@ -8772,6 +11760,14 @@
           ],
           "default": null
         },
+        "additional_energy_tasks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TerminalEnergyTask"
+          },
+          "title": "Additional Energy Tasks",
+          "type": "array"
+        },
         "economic_prices_cny_per_mwh": {
           "default": [],
           "items": {
@@ -8784,6 +11780,30 @@
           "anyOf": [
             {
               "$ref": "#/$defs/CostRates"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "device_command_events": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DeviceCommandEvent"
+          },
+          "title": "Device Command Events",
+          "type": "array"
+        },
+        "replan_on_command_release": {
+          "default": false,
+          "title": "Replan On Command Release",
+          "type": "boolean"
+        },
+        "storage_plan_scope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StoragePlanScope"
             },
             {
               "type": "null"
@@ -8810,8 +11830,12 @@
       "additionalProperties": false,
       "properties": {
         "version": {
-          "const": "unified-single-v7",
-          "default": "unified-single-v7",
+          "default": "unified-single-v8",
+          "enum": [
+            "unified-single-v7",
+            "unified-single-v8",
+            "unified-single-v9"
+          ],
           "title": "Version",
           "type": "string"
         },
@@ -8819,7 +11843,15 @@
           "$ref": "#/$defs/UnifiedDomain"
         },
         "initial": {
-          "$ref": "#/$defs/TubeState"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeState"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceState"
+            }
+          ],
+          "title": "Initial"
         },
         "status": {
           "enum": [
@@ -8870,7 +11902,8 @@
           "enum": [
             "passed",
             "violated",
-            "not_assessed"
+            "not_assessed",
+            "not_applicable"
           ],
           "title": "Tracking Status",
           "type": "string"
@@ -8889,6 +11922,14 @@
           "title": "Economic Proposals",
           "type": "array"
         },
+        "planning_windows": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RollingPlanningWindow"
+          },
+          "title": "Planning Windows",
+          "type": "array"
+        },
         "target_admissions": {
           "default": [],
           "items": {
@@ -8902,10 +11943,16 @@
           "enum": [
             "passed",
             "rejected",
-            "not_assessed"
+            "not_assessed",
+            "not_applicable"
           ],
           "title": "Target Admission Status",
           "type": "string"
+        },
+        "assess_all_windows": {
+          "default": false,
+          "title": "Assess All Windows",
+          "type": "boolean"
         },
         "hard_task": {
           "$ref": "#/$defs/HardTaskAssessment",
@@ -8937,7 +11984,15 @@
           "type": "integer"
         },
         "initial": {
-          "$ref": "#/$defs/TubeBox"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeBox"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceBox"
+            }
+          ],
+          "title": "Initial"
         },
         "commands": {
           "items": {
@@ -8947,7 +12002,15 @@
           "type": "array"
         },
         "terminal": {
-          "$ref": "#/$defs/TubeBox"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeBox"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceBox"
+            }
+          ],
+          "title": "Terminal"
         },
         "network_proof_digest": {
           "title": "Network Proof Digest",
@@ -9000,10 +12063,26 @@
           "type": "integer"
         },
         "before": {
-          "$ref": "#/$defs/TubeState"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeState"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceState"
+            }
+          ],
+          "title": "Before"
         },
         "after": {
-          "$ref": "#/$defs/TubeState"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TubeState"
+            },
+            {
+              "$ref": "#/$defs/MultiDeviceState"
+            }
+          ],
+          "title": "After"
         },
         "command": {
           "$ref": "#/$defs/TubeCommand"
@@ -9034,7 +12113,8 @@
             "economic",
             "retained_feedback",
             "backup",
-            "terminal"
+            "terminal",
+            "scheduled_command"
           ],
           "title": "Disposition",
           "type": "string"
@@ -9068,14 +12148,40 @@
           "type": "integer"
         },
         "pcc_p_mw": {
-          "$ref": "#/$defs/Interval"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "pcc_q_mvar": {
-          "$ref": "#/$defs/Interval"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "tracking_certified": {
           "title": "Tracking Certified",
           "type": "boolean"
+        },
+        "tracking_committed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tracking Committed"
         },
         "cycle_evidence": {
           "anyOf": [
@@ -9087,6 +12193,68 @@
             }
           ],
           "default": null
+        },
+        "simulation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionTrace"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "external_continuation": {
+          "default": "not_required",
+          "enum": [
+            "not_required",
+            "certified",
+            "unproven"
+          ],
+          "title": "External Continuation",
+          "type": "string"
+        },
+        "external_failure": {
+          "default": "",
+          "title": "External Failure",
+          "type": "string"
+        },
+        "first_forecast_excursion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ForecastExcursion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "device_command_receipts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DeviceCommandReceipt"
+          },
+          "title": "Device Command Receipts",
+          "type": "array"
+        },
+        "command_energy_bounds": {
+          "additionalProperties": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Command Energy Bounds",
+          "type": "object"
         }
       },
       "required": [
@@ -9211,7 +12379,8 @@
                 "passed",
                 "violated",
                 "unknown",
-                "not_computed"
+                "not_computed",
+                "not_applicable"
               ],
               "type": "string"
             },
@@ -9236,10 +12405,47 @@
   },
   "additionalProperties": false,
   "properties": {
+    "local_operation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OperatingEvidence"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "storage_energy_event_results": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/StorageEnergyEventResult"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Storage Energy Event Results"
+    },
     "patent2_evidence": {
       "anyOf": [
         {
           "$ref": "#/$defs/Patent2Evidence"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "cluster_inputs": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ClusterRunInputs"
         },
         {
           "type": "null"

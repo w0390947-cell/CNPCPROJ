@@ -1,0 +1,360 @@
+{
+  "$defs": {
+    "ExperimentFault": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "candidate_unavailable",
+            "decision_timeout",
+            "adverse_candidate"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "start_minute": {
+          "minimum": 0,
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "end_minute": {
+          "exclusiveMinimum": 0,
+          "title": "End Minute",
+          "type": "integer"
+        },
+        "commands": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/TubeCommand"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commands"
+        }
+      },
+      "required": [
+        "kind",
+        "start_minute",
+        "end_minute"
+      ],
+      "title": "ExperimentFault",
+      "type": "object"
+    },
+    "ForecastRelease": {
+      "additionalProperties": false,
+      "properties": {
+        "release_id": {
+          "minLength": 1,
+          "title": "Release Id",
+          "type": "string"
+        },
+        "minute": {
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "load_fraction": {
+          "maximum": 0.025,
+          "minimum": -0.025,
+          "title": "Load Fraction",
+          "type": "number"
+        }
+      },
+      "required": [
+        "release_id",
+        "minute",
+        "load_fraction"
+      ],
+      "title": "ForecastRelease",
+      "type": "object"
+    },
+    "ScenarioSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "experiment": {
+          "enum": [
+            "E1",
+            "E2",
+            "E3",
+            "E4",
+            "E5"
+          ],
+          "title": "Experiment",
+          "type": "string"
+        },
+        "execution_minutes": {
+          "title": "Execution Minutes",
+          "type": "integer"
+        },
+        "source_minutes": {
+          "title": "Source Minutes",
+          "type": "integer"
+        },
+        "deadline_minute": {
+          "default": 15,
+          "title": "Deadline Minute",
+          "type": "integer"
+        },
+        "update_minutes": {
+          "default": 15,
+          "title": "Update Minutes",
+          "type": "integer"
+        },
+        "low_energy": {
+          "default": true,
+          "title": "Low Energy",
+          "type": "boolean"
+        },
+        "branch_limit_mva": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch Limit Mva"
+        },
+        "cluster_limit_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cluster Limit Mw"
+        },
+        "releases": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ForecastRelease"
+          },
+          "title": "Releases",
+          "type": "array"
+        },
+        "faults": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ExperimentFault"
+          },
+          "title": "Faults",
+          "type": "array"
+        },
+        "added_task": {
+          "default": false,
+          "title": "Added Task",
+          "type": "boolean"
+        },
+        "enhanced_task": {
+          "default": false,
+          "title": "Enhanced Task",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "case_id",
+        "experiment",
+        "execution_minutes",
+        "source_minutes"
+      ],
+      "title": "ScenarioSpec",
+      "type": "object"
+    },
+    "TubeCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar"
+      ],
+      "title": "TubeCommand",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "paper-preparation-v1",
+      "default": "paper-preparation-v1",
+      "title": "Version",
+      "type": "string"
+    },
+    "scenario": {
+      "$ref": "#/$defs/ScenarioSpec"
+    },
+    "seed": {
+      "default": 10001,
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "profile": {
+      "default": "full",
+      "enum": [
+        "full",
+        "A1",
+        "A2-E",
+        "A2-N",
+        "A2-EN"
+      ],
+      "title": "Profile",
+      "type": "string"
+    },
+    "coordination_ablation": {
+      "default": "full",
+      "enum": [
+        "full",
+        "A3",
+        "A4"
+      ],
+      "title": "Coordination Ablation",
+      "type": "string"
+    },
+    "source_model": {
+      "default": "paper-daily-v1",
+      "enum": [
+        "packaged-day-v1",
+        "paper-daily-v1"
+      ],
+      "title": "Source Model",
+      "type": "string"
+    },
+    "reserve_scale": {
+      "default": 1,
+      "exclusiveMinimum": 0,
+      "title": "Reserve Scale",
+      "type": "number"
+    },
+    "region_copies": {
+      "default": 1,
+      "maximum": 8,
+      "minimum": 1,
+      "title": "Region Copies",
+      "type": "integer"
+    },
+    "heterogeneity_seed": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Heterogeneity Seed"
+    },
+    "execution_mode": {
+      "default": "quality",
+      "enum": [
+        "quality",
+        "deadline_discard"
+      ],
+      "title": "Execution Mode",
+      "type": "string"
+    },
+    "storage_prefix_strategy": {
+      "default": "cartesian",
+      "enum": [
+        "cartesian",
+        "axis-star"
+      ],
+      "title": "Storage Prefix Strategy",
+      "type": "string"
+    },
+    "initial_energy_fraction": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Initial Energy Fraction"
+    },
+    "random_family": {
+      "minimum": 1,
+      "title": "Random Family",
+      "type": "integer"
+    },
+    "decision_budget_seconds": {
+      "default": 3600,
+      "exclusiveMinimum": 0,
+      "maximum": 3600,
+      "title": "Decision Budget Seconds",
+      "type": "number"
+    },
+    "request_family": {
+      "default": "positive",
+      "enum": [
+        "positive",
+        "negative",
+        "reversal",
+        "alternating",
+        "random_walk"
+      ],
+      "title": "Request Family",
+      "type": "string"
+    },
+    "opposite_requests": {
+      "default": false,
+      "title": "Opposite Requests",
+      "type": "boolean"
+    },
+    "second_request_minute": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Second Request Minute"
+    }
+  },
+  "required": [
+    "scenario",
+    "random_family"
+  ],
+  "title": "PaperPreparation",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.baseline_study.contracts_preparation.PaperPreparation; do not edit."
+}

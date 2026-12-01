@@ -1,0 +1,4455 @@
+{
+  "$defs": {
+    "ACBoxCertificate": {
+      "additionalProperties": false,
+      "description": "Bounds imply existence and uniqueness only inside the recorded voltage discs.",
+      "properties": {
+        "model": {
+          "default": "radial-ac-disc-v1",
+          "enum": [
+            "radial-ac-disc-v1",
+            "radial-ac-disc-v2"
+          ],
+          "title": "Model",
+          "type": "string"
+        },
+        "slack_voltage_input_pu": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "certified": {
+          "title": "Certified",
+          "type": "boolean"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "voltage_center": {
+          "default": [],
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Voltage Center",
+          "type": "array"
+        },
+        "voltage_radius_pu": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Voltage Radius Pu"
+        },
+        "contraction_upper": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Contraction Upper"
+        },
+        "high_voltage_uniqueness_upper": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "High Voltage Uniqueness Upper"
+        },
+        "voltage_bounds": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Voltage Bounds",
+          "type": "array"
+        },
+        "branch_mva_upper": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "Branch Mva Upper",
+          "type": "array"
+        },
+        "branch_current_pu_bounds": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Branch Current Pu Bounds",
+          "type": "array"
+        },
+        "pcc_p_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pcc_q_mvar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "balance_scope": {
+          "default": "independent_bus_box",
+          "enum": [
+            "independent_bus_box",
+            "aggregate_constrained_box"
+          ],
+          "title": "Balance Scope",
+          "type": "string"
+        },
+        "aggregate_p_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "aggregate_q_mvar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "certified"
+      ],
+      "title": "ACBoxCertificate",
+      "type": "object"
+    },
+    "ACPointObservation": {
+      "additionalProperties": false,
+      "description": "Floating point solution, not an all-inputs interval certificate.",
+      "properties": {
+        "voltage_pu": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Voltage Pu",
+          "type": "array"
+        },
+        "sending_mva": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Sending Mva",
+          "type": "array"
+        },
+        "receiving_mva": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Receiving Mva",
+          "type": "array"
+        },
+        "pcc_p_mw": {
+          "title": "Pcc P Mw",
+          "type": "number"
+        },
+        "pcc_q_mvar": {
+          "title": "Pcc Q Mvar",
+          "type": "number"
+        }
+      },
+      "required": [
+        "voltage_pu",
+        "sending_mva",
+        "receiving_mva",
+        "pcc_p_mw",
+        "pcc_q_mvar"
+      ],
+      "title": "ACPointObservation",
+      "type": "object"
+    },
+    "ACRecoveryAttempt": {
+      "additionalProperties": false,
+      "properties": {
+        "phase": {
+          "enum": [
+            "physical_feasibility",
+            "original_objective"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "budget_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Budget Seconds",
+          "type": "number"
+        },
+        "elapsed_seconds": {
+          "minimum": 0,
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "network_physics": {
+          "const": "branch-flow-equality",
+          "default": "branch-flow-equality",
+          "title": "Network Physics",
+          "type": "string"
+        },
+        "objective": {
+          "enum": [
+            "constant_feasibility",
+            "original_economic",
+            "joint_lexicographic"
+          ],
+          "title": "Objective",
+          "type": "string"
+        },
+        "solver_status": {
+          "title": "Solver Status",
+          "type": "string"
+        },
+        "solver_feasible": {
+          "title": "Solver Feasible",
+          "type": "boolean"
+        },
+        "certified": {
+          "title": "Certified",
+          "type": "boolean"
+        },
+        "checks": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "title": "Checks",
+          "type": "object"
+        },
+        "metrics": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Metrics",
+          "type": "object"
+        },
+        "original_objective_cny": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Original Objective Cny"
+        },
+        "solver_objective_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Solver Objective Value"
+        },
+        "relative_gap": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Relative Gap"
+        },
+        "target_relative_gap": {
+          "default": 0.0001,
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Target Relative Gap",
+          "type": "number"
+        },
+        "reference_distance": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Distance"
+        },
+        "original_optimality_proven": {
+          "default": false,
+          "title": "Original Optimality Proven",
+          "type": "boolean"
+        },
+        "p_tracking_penalty_cny_per_mw": {
+          "default": 20000.0,
+          "minimum": 0,
+          "title": "P Tracking Penalty Cny Per Mw",
+          "type": "number"
+        },
+        "q_tracking_penalty_cny_per_mvar": {
+          "default": 8000.0,
+          "minimum": 0,
+          "title": "Q Tracking Penalty Cny Per Mvar",
+          "type": "number"
+        },
+        "extra_loss_penalty_cny_per_mwh": {
+          "default": 0.0,
+          "maximum": 0,
+          "minimum": 0,
+          "title": "Extra Loss Penalty Cny Per Mwh",
+          "type": "number"
+        },
+        "voltage_security_margin_pu": {
+          "default": 0.0,
+          "maximum": 0,
+          "minimum": 0,
+          "title": "Voltage Security Margin Pu",
+          "type": "number"
+        },
+        "infeasibility_scope": {
+          "default": "none",
+          "enum": [
+            "none",
+            "original_model",
+            "restricted_model"
+          ],
+          "title": "Infeasibility Scope",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "phase",
+        "budget_seconds",
+        "elapsed_seconds",
+        "objective",
+        "solver_status",
+        "solver_feasible",
+        "certified"
+      ],
+      "title": "ACRecoveryAttempt",
+      "type": "object"
+    },
+    "ACRecoveryEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "ac-feasibility-recovery-v1",
+          "default": "ac-feasibility-recovery-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "policy": {
+          "$ref": "#/$defs/ACRecoveryPolicy"
+        },
+        "trigger": {
+          "title": "Trigger",
+          "type": "string"
+        },
+        "budget_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Budget Seconds",
+          "type": "number"
+        },
+        "elapsed_seconds": {
+          "minimum": 0,
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "attempts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ACRecoveryAttempt"
+          },
+          "title": "Attempts",
+          "type": "array"
+        },
+        "fast_feedback": {
+          "default": [],
+          "items": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "title": "Fast Feedback",
+          "type": "array"
+        },
+        "selected_attempt": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selected Attempt"
+        },
+        "outcome": {
+          "enum": [
+            "certified",
+            "model_infeasible",
+            "unresolved"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "original_optimality": {
+          "default": "unproven",
+          "enum": [
+            "proven",
+            "unproven"
+          ],
+          "title": "Original Optimality",
+          "type": "string"
+        }
+      },
+      "required": [
+        "policy",
+        "trigger",
+        "budget_seconds",
+        "elapsed_seconds",
+        "outcome"
+      ],
+      "title": "ACRecoveryEvidence",
+      "type": "object"
+    },
+    "ACRecoveryPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "ac-feasibility-recovery-v1",
+          "default": "ac-feasibility-recovery-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "maximum_seconds": {
+          "default": 60.0,
+          "exclusiveMinimum": 0,
+          "maximum": 1800,
+          "title": "Maximum Seconds",
+          "type": "number"
+        },
+        "feasibility_fraction": {
+          "default": 0.4,
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Feasibility Fraction",
+          "type": "number"
+        },
+        "allow_feasible_adoption": {
+          "default": true,
+          "title": "Allow Feasible Adoption",
+          "type": "boolean"
+        }
+      },
+      "title": "ACRecoveryPolicy",
+      "type": "object"
+    },
+    "CandidateProposal": {
+      "additionalProperties": false,
+      "description": "Proposal provenance; never an execution or deadline certificate.",
+      "properties": {
+        "commands": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/TubeCommand"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Commands"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "frame_sha256": {
+          "default": "",
+          "title": "Frame Sha256",
+          "type": "string"
+        },
+        "configuration_sha256": {
+          "default": "",
+          "title": "Configuration Sha256",
+          "type": "string"
+        },
+        "window_end_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window End Minute"
+        },
+        "planning_step_minutes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Planning Step Minutes"
+        },
+        "admm_iterations": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Admm Iterations",
+          "type": "integer"
+        },
+        "objective_weights": {
+          "default": [],
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Objective Weights",
+          "type": "array"
+        },
+        "plans": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RegionalExecution"
+          },
+          "title": "Plans",
+          "type": "array"
+        },
+        "recovery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoordinationRecoveryReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "commands",
+        "source"
+      ],
+      "title": "CandidateProposal",
+      "type": "object"
+    },
+    "ClusterContinuation": {
+      "additionalProperties": false,
+      "properties": {
+        "context_id": {
+          "title": "Context Id",
+          "type": "string"
+        },
+        "start_minute": {
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "initial": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Initial",
+          "type": "array"
+        },
+        "commands": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/TubeCommand"
+            },
+            "type": "array"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/JointPathCertificate"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "terminal": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Terminal",
+          "type": "array"
+        },
+        "terminal_commands": {
+          "items": {
+            "$ref": "#/$defs/TubeCommand"
+          },
+          "title": "Terminal Commands",
+          "type": "array"
+        },
+        "terminal_proof_digest": {
+          "title": "Terminal Proof Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "context_id",
+        "start_minute",
+        "initial",
+        "commands",
+        "steps",
+        "terminal",
+        "terminal_commands",
+        "terminal_proof_digest"
+      ],
+      "title": "ClusterContinuation",
+      "type": "object"
+    },
+    "ClusterImportAssessment": {
+      "properties": {
+        "stage": {
+          "enum": [
+            "centralized_reference",
+            "admm_reference",
+            "day_ahead",
+            "intraday",
+            "minute"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "violated",
+            "unknown",
+            "not_computed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "limit_mw": {
+          "title": "Limit Mw",
+          "type": "number"
+        },
+        "tolerance_mw": {
+          "title": "Tolerance Mw",
+          "type": "number"
+        },
+        "peak_import_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Peak Import Mw"
+        },
+        "violation_steps": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Violation Steps"
+        },
+        "sample_count": {
+          "title": "Sample Count",
+          "type": "integer"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "status",
+        "limit_mw",
+        "tolerance_mw",
+        "peak_import_mw",
+        "violation_steps",
+        "sample_count",
+        "reason"
+      ],
+      "title": "ClusterImportAssessment",
+      "type": "object"
+    },
+    "ClusterPowerFactorAssessment": {
+      "properties": {
+        "stage": {
+          "enum": [
+            "centralized_reference",
+            "admm_reference",
+            "day_ahead",
+            "intraday",
+            "minute"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "policy": {
+          "$ref": "#/$defs/ClusterPowerFactorPolicy"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "violated",
+            "unknown",
+            "not_computed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/ClusterPowerFactorPoint"
+          },
+          "title": "Points",
+          "type": "array"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "policy",
+        "status",
+        "points",
+        "reason"
+      ],
+      "title": "ClusterPowerFactorAssessment",
+      "type": "object"
+    },
+    "ClusterPowerFactorPoint": {
+      "properties": {
+        "time_minutes": {
+          "title": "Time Minutes",
+          "type": "number"
+        },
+        "p_mw": {
+          "title": "P Mw",
+          "type": "number"
+        },
+        "q_mvar": {
+          "title": "Q Mvar",
+          "type": "number"
+        },
+        "power_factor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Power Factor"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "violated",
+            "unknown",
+            "not_computed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "time_minutes",
+        "p_mw",
+        "q_mvar",
+        "power_factor",
+        "status",
+        "reason"
+      ],
+      "title": "ClusterPowerFactorPoint",
+      "type": "object"
+    },
+    "ClusterPowerFactorPolicy": {
+      "description": "Per-slot positive-import plan target, not a contractual time average.",
+      "properties": {
+        "target": {
+          "title": "Target",
+          "type": "number"
+        },
+        "numerical_tolerance": {
+          "default": 1e-09,
+          "title": "Numerical Tolerance",
+          "type": "number"
+        },
+        "version": {
+          "const": "cluster-plan-power-factor-v1",
+          "default": "cluster-plan-power-factor-v1",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "ClusterPowerFactorPolicy",
+      "type": "object"
+    },
+    "ClusterReserveEvent": {
+      "additionalProperties": false,
+      "description": "Acceptance binds a full call envelope to its pre-certified return.",
+      "properties": {
+        "number": {
+          "minimum": 1,
+          "title": "Number",
+          "type": "integer"
+        },
+        "start_minute": {
+          "minimum": 0,
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "end_minute": {
+          "exclusiveMinimum": 0,
+          "title": "End Minute",
+          "type": "integer"
+        },
+        "certificate": {
+          "$ref": "#/$defs/ReserveClusterCertificate"
+        },
+        "successor": {
+          "$ref": "#/$defs/ClusterContinuation"
+        }
+      },
+      "required": [
+        "number",
+        "start_minute",
+        "end_minute",
+        "certificate",
+        "successor"
+      ],
+      "title": "ClusterReserveEvent",
+      "type": "object"
+    },
+    "CoordinationBudgetEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "iteration_budget": {
+          "minimum": 1,
+          "title": "Iteration Budget",
+          "type": "integer"
+        },
+        "completed_iterations": {
+          "minimum": 1,
+          "title": "Completed Iterations",
+          "type": "integer"
+        },
+        "converged": {
+          "title": "Converged",
+          "type": "boolean"
+        },
+        "primal_residual": {
+          "minimum": 0,
+          "title": "Primal Residual",
+          "type": "number"
+        },
+        "dual_residual": {
+          "minimum": 0,
+          "title": "Dual Residual",
+          "type": "number"
+        },
+        "primal_tolerance": {
+          "minimum": 0,
+          "title": "Primal Tolerance",
+          "type": "number"
+        },
+        "dual_tolerance": {
+          "minimum": 0,
+          "title": "Dual Tolerance",
+          "type": "number"
+        }
+      },
+      "required": [
+        "iteration_budget",
+        "completed_iterations",
+        "converged",
+        "primal_residual",
+        "dual_residual",
+        "primal_tolerance",
+        "dual_tolerance"
+      ],
+      "title": "CoordinationBudgetEvidence",
+      "type": "object"
+    },
+    "CoordinationNetworkCalibration": {
+      "description": "Immutable chronological reference data, not a network feasibility certificate.\n\nLosses are nonnegative series MW/Mvar. Shunts are separate signed injections\nat the reference voltages. All trajectories have the same interval axis.\nSee docs/modeling/Coordination_Network_Calibration.md.",
+      "properties": {
+        "p_loss_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Loss Mw",
+          "type": "array"
+        },
+        "q_loss_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Loss Mvar",
+          "type": "array"
+        },
+        "fixed_shunts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FixedShuntReference"
+          },
+          "title": "Fixed Shunts",
+          "type": "array"
+        },
+        "version": {
+          "const": "coordination-network-calibration-v1",
+          "default": "coordination-network-calibration-v1",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "p_loss_mw",
+        "q_loss_mvar"
+      ],
+      "title": "CoordinationNetworkCalibration",
+      "type": "object"
+    },
+    "CoordinationRecoveryPolicy": {
+      "additionalProperties": false,
+      "description": "Bounded regional calibration feedback, not a recursive feasibility proof.",
+      "properties": {
+        "version": {
+          "const": "coordination-recovery-v1",
+          "default": "coordination-recovery-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "max_recoordinations": {
+          "default": 3,
+          "maximum": 8,
+          "minimum": 0,
+          "title": "Max Recoordinations",
+          "type": "integer"
+        },
+        "calibration_tolerance_mw": {
+          "default": 1e-06,
+          "exclusiveMinimum": 0,
+          "title": "Calibration Tolerance Mw",
+          "type": "number"
+        },
+        "calibration_tolerance_mvar": {
+          "default": 1e-06,
+          "exclusiveMinimum": 0,
+          "title": "Calibration Tolerance Mvar",
+          "type": "number"
+        }
+      },
+      "title": "CoordinationRecoveryPolicy",
+      "type": "object"
+    },
+    "CoordinationRecoveryReport": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "default": "coordination-recovery-v1",
+          "enum": [
+            "coordination-recovery-v1",
+            "coordination-recovery-v2",
+            "coordination-recovery-v3"
+          ],
+          "title": "Version",
+          "type": "string"
+        },
+        "policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoordinationRecoveryPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "power_factor_policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterPowerFactorPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "network_candidate_policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NetworkCandidatePolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "network_coordination_policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NetworkCoordinationPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "accepted": {
+          "title": "Accepted",
+          "type": "boolean"
+        },
+        "stop_reason": {
+          "enum": [
+            "accepted",
+            "disabled",
+            "budget_exhausted",
+            "stagnated",
+            "feedback_unavailable",
+            "regional_unresolved",
+            "coordination_failed",
+            "joint_rejected",
+            "power_factor_rejected",
+            "error"
+          ],
+          "title": "Stop Reason",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "rounds": {
+          "items": {
+            "$ref": "#/$defs/CoordinationRecoveryRound"
+          },
+          "title": "Rounds",
+          "type": "array"
+        }
+      },
+      "required": [
+        "accepted",
+        "stop_reason",
+        "rounds"
+      ],
+      "title": "CoordinationRecoveryReport",
+      "type": "object"
+    },
+    "CoordinationRecoveryRound": {
+      "additionalProperties": false,
+      "properties": {
+        "round": {
+          "minimum": 1,
+          "title": "Round",
+          "type": "integer"
+        },
+        "outcome": {
+          "enum": [
+            "passed",
+            "regional_rejected",
+            "regional_unresolved",
+            "coordination_failed",
+            "joint_rejected",
+            "power_factor_rejected",
+            "error"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "coordination_stop_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Coordination Stop Reason"
+        },
+        "admm_iterations": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Admm Iterations",
+          "type": "integer"
+        },
+        "coordination_quality": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CoordinationBudgetEvidence"
+          },
+          "title": "Coordination Quality",
+          "type": "array"
+        },
+        "p_target_mw": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "P Target Mw",
+          "type": "object"
+        },
+        "q_target_mvar": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Q Target Mvar",
+          "type": "object"
+        },
+        "regions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RegionalExecution"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "cluster_import": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterImportAssessment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cluster_power_factor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterPowerFactorAssessment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "power_factor_margin_mvar": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "Power Factor Margin Mvar",
+          "type": "array"
+        },
+        "import_tracking_margin_mw": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Import Tracking Margin Mw",
+          "type": "number"
+        },
+        "calibration_used": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/CoordinationNetworkCalibration"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Calibration Used"
+        },
+        "feedback": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RegionalCalibrationFeedback"
+          },
+          "title": "Feedback",
+          "type": "array"
+        },
+        "network_candidates_used": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RegionalNetworkCandidate"
+          },
+          "title": "Network Candidates Used",
+          "type": "array"
+        },
+        "candidate_selection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NetworkCandidateSelection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reference_method": {
+          "default": "aggregate-admm",
+          "enum": [
+            "aggregate-admm",
+            "network-socp-admm",
+            "joint-network"
+          ],
+          "title": "Reference Method",
+          "type": "string"
+        },
+        "joint_network": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JointNetworkEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "round",
+        "outcome"
+      ],
+      "title": "CoordinationRecoveryRound",
+      "type": "object"
+    },
+    "DeadlineProof": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "full_event": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterReserveEvent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ablated_event": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReserveTrial"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "task_id",
+        "verdict"
+      ],
+      "title": "DeadlineProof",
+      "type": "object"
+    },
+    "DeadlineTask": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "minLength": 1,
+          "title": "Task Id",
+          "type": "string"
+        },
+        "region": {
+          "minLength": 1,
+          "title": "Region",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "up",
+            "down"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "released_minute": {
+          "minimum": 0,
+          "title": "Released Minute",
+          "type": "integer"
+        },
+        "deadline_minute": {
+          "minimum": 0,
+          "title": "Deadline Minute",
+          "type": "integer"
+        },
+        "required_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Required Mw",
+          "type": "number"
+        },
+        "replaces_task_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replaces Task Id"
+        }
+      },
+      "required": [
+        "task_id",
+        "region",
+        "direction",
+        "released_minute",
+        "deadline_minute",
+        "required_mw"
+      ],
+      "title": "DeadlineTask",
+      "type": "object"
+    },
+    "Decision": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "enum": [
+            "P-common",
+            "B1-common",
+            "B2-common",
+            "B3-common"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "minute": {
+          "title": "Minute",
+          "type": "integer"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/TubeCommand"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Command"
+        },
+        "source": {
+          "enum": [
+            "economic",
+            "corrected",
+            "backup",
+            "terminal",
+            "emergency",
+            "reserve"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrialPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "selection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "elapsed_seconds": {
+          "minimum": 0,
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "library_id": {
+          "title": "Library Id",
+          "type": "string"
+        },
+        "options_built": {
+          "minimum": 0,
+          "title": "Options Built",
+          "type": "integer"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "deadline_proofs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DeadlineProof"
+          },
+          "title": "Deadline Proofs",
+          "type": "array"
+        },
+        "candidate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CandidateProposal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "method",
+        "minute",
+        "command",
+        "source",
+        "elapsed_seconds",
+        "library_id",
+        "options_built"
+      ],
+      "title": "Decision",
+      "type": "object"
+    },
+    "DynamicTrackingAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "dynamic-pcc-tracking-v1",
+          "default": "dynamic-pcc-tracking-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "unit": {
+          "enum": [
+            "MW",
+            "Mvar"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "limit": {
+          "exclusiveMinimum": 0,
+          "title": "Limit",
+          "type": "number"
+        },
+        "numerical_tolerance": {
+          "exclusiveMinimum": 0,
+          "title": "Numerical Tolerance",
+          "type": "number"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "violated",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "response_status": {
+          "enum": [
+            "passed",
+            "violated",
+            "unknown"
+          ],
+          "title": "Response Status",
+          "type": "string"
+        },
+        "steady_status": {
+          "enum": [
+            "passed",
+            "violated",
+            "unknown"
+          ],
+          "title": "Steady Status",
+          "type": "string"
+        },
+        "raw_max_error": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Max Error"
+        },
+        "raw_max_error_time_minute": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Max Error Time Minute"
+        },
+        "rmse": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rmse"
+        },
+        "post_deadline_max_error": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Post Deadline Max Error"
+        },
+        "longest_outside_band_minutes": {
+          "minimum": 0,
+          "title": "Longest Outside Band Minutes",
+          "type": "number"
+        },
+        "invalid_samples": {
+          "minimum": 0,
+          "title": "Invalid Samples",
+          "type": "integer"
+        },
+        "transitions": {
+          "items": {
+            "$ref": "#/$defs/TrackingTransition"
+          },
+          "title": "Transitions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "unit",
+        "limit",
+        "numerical_tolerance",
+        "status",
+        "response_status",
+        "steady_status",
+        "longest_outside_band_minutes",
+        "invalid_samples",
+        "transitions"
+      ],
+      "title": "DynamicTrackingAssessment",
+      "type": "object"
+    },
+    "EnvelopeBranch": {
+      "additionalProperties": false,
+      "properties": {
+        "parent": {
+          "minimum": 0,
+          "title": "Parent",
+          "type": "integer"
+        },
+        "child": {
+          "minimum": 0,
+          "title": "Child",
+          "type": "integer"
+        },
+        "r_pu": {
+          "minimum": 0,
+          "title": "R Pu",
+          "type": "number"
+        },
+        "x_pu": {
+          "minimum": 0,
+          "title": "X Pu",
+          "type": "number"
+        },
+        "tap": {
+          "exclusiveMinimum": 0,
+          "title": "Tap",
+          "type": "number"
+        },
+        "rating_mva": {
+          "exclusiveMinimum": 0,
+          "title": "Rating Mva",
+          "type": "number"
+        }
+      },
+      "required": [
+        "parent",
+        "child",
+        "r_pu",
+        "x_pu",
+        "tap",
+        "rating_mva"
+      ],
+      "title": "EnvelopeBranch",
+      "type": "object"
+    },
+    "ExecutionCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "violated",
+            "unknown",
+            "not_computed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "actual": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actual"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        },
+        "unit": {
+          "default": "",
+          "title": "Unit",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "label",
+        "status"
+      ],
+      "title": "ExecutionCheck",
+      "type": "object"
+    },
+    "FixedShuntReference": {
+      "description": "One bus's signed nominal and voltage-dependent reference injection, Mvar.\n\nCapacitive injection is positive; inductive injection is negative. Only\nbuses with nonzero resolved nominal injection belong in this value.",
+      "properties": {
+        "bus_id": {
+          "title": "Bus Id",
+          "type": "string"
+        },
+        "nominal_q_mvar": {
+          "title": "Nominal Q Mvar",
+          "type": "number"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        }
+      },
+      "required": [
+        "bus_id",
+        "nominal_q_mvar",
+        "q_mvar"
+      ],
+      "title": "FixedShuntReference",
+      "type": "object"
+    },
+    "Interval": {
+      "additionalProperties": false,
+      "properties": {
+        "low": {
+          "title": "Low",
+          "type": "number"
+        },
+        "high": {
+          "title": "High",
+          "type": "number"
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "Interval",
+      "type": "object"
+    },
+    "JointNetworkEvidence": {
+      "additionalProperties": false,
+      "description": "A bounded solve record; failure never proves original AC infeasibility.",
+      "properties": {
+        "version": {
+          "const": "joint-network-recovery-v1",
+          "default": "joint-network-recovery-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "certified",
+            "model_infeasible",
+            "unresolved",
+            "error"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "time_limit_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Time Limit Seconds",
+          "type": "number"
+        },
+        "elapsed_seconds": {
+          "minimum": 0,
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "source_p_mw": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Source P Mw",
+          "type": "object"
+        },
+        "source_q_mvar": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Source Q Mvar",
+          "type": "object"
+        },
+        "time_minutes": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Time Minutes",
+          "type": "array"
+        },
+        "pf_margin_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Pf Margin Mvar",
+          "type": "array"
+        },
+        "deviation": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deviation"
+        },
+        "deviation_bound": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deviation Bound"
+        },
+        "deviation_optimal": {
+          "default": false,
+          "title": "Deviation Optimal",
+          "type": "boolean"
+        },
+        "ac_iterations": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Ac Iterations",
+          "type": "integer"
+        },
+        "ac_recovery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ACRecoveryEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "storage_integrality_certified": {
+          "default": false,
+          "title": "Storage Integrality Certified",
+          "type": "boolean"
+        },
+        "solver_status": {
+          "default": "",
+          "title": "Solver Status",
+          "type": "string"
+        },
+        "solver_relative_gap": {
+          "default": 1e-07,
+          "exclusiveMinimum": 0,
+          "title": "Solver Relative Gap",
+          "type": "number"
+        },
+        "p_mw": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "P Mw",
+          "type": "object"
+        },
+        "q_mvar": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Q Mvar",
+          "type": "object"
+        }
+      },
+      "required": [
+        "status",
+        "time_limit_seconds",
+        "elapsed_seconds",
+        "source_p_mw",
+        "source_q_mvar",
+        "time_minutes",
+        "pf_margin_mvar"
+      ],
+      "title": "JointNetworkEvidence",
+      "type": "object"
+    },
+    "JointPathCertificate": {
+      "additionalProperties": false,
+      "properties": {
+        "minute": {
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "endpoints": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Endpoints",
+          "type": "array"
+        },
+        "paths": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Paths",
+          "type": "array"
+        },
+        "networks": {
+          "items": {
+            "$ref": "#/$defs/ACBoxCertificate"
+          },
+          "title": "Networks",
+          "type": "array"
+        },
+        "pcc_p_mw": {
+          "$ref": "#/$defs/Interval"
+        },
+        "pcc_q_mvar": {
+          "$ref": "#/$defs/Interval"
+        }
+      },
+      "required": [
+        "minute",
+        "endpoints",
+        "paths",
+        "networks",
+        "pcc_p_mw",
+        "pcc_q_mvar"
+      ],
+      "title": "JointPathCertificate",
+      "type": "object"
+    },
+    "NetworkCandidatePolicy": {
+      "additionalProperties": false,
+      "description": "Finite whole-trajectory search; no convex-hull or completeness claim.",
+      "properties": {
+        "version": {
+          "const": "network-candidates-v1",
+          "default": "network-candidates-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "max_combination_checks": {
+          "default": 4096,
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Max Combination Checks",
+          "type": "integer"
+        }
+      },
+      "title": "NetworkCandidatePolicy",
+      "type": "object"
+    },
+    "NetworkCandidateSelection": {
+      "additionalProperties": false,
+      "description": "Search evidence, never an execution/adoption certificate.",
+      "properties": {
+        "status": {
+          "enum": [
+            "selected",
+            "no_joint_candidate",
+            "budget_exhausted"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RegionalNetworkCandidate"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "combinations_checked": {
+          "minimum": 0,
+          "title": "Combinations Checked",
+          "type": "integer"
+        },
+        "total_combinations": {
+          "minimum": 0,
+          "title": "Total Combinations",
+          "type": "integer"
+        },
+        "search_complete": {
+          "title": "Search Complete",
+          "type": "boolean"
+        },
+        "normalized_reference_distance": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Normalized Reference Distance"
+        }
+      },
+      "required": [
+        "status",
+        "combinations_checked",
+        "total_combinations",
+        "search_complete"
+      ],
+      "title": "NetworkCandidateSelection",
+      "type": "object"
+    },
+    "NetworkCoordinationPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "network-physical-coordination-v1",
+          "default": "network-physical-coordination-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "max_joint_attempts": {
+          "default": 2,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Max Joint Attempts",
+          "type": "integer"
+        },
+        "joint_time_limit_seconds": {
+          "default": 60.0,
+          "exclusiveMinimum": 0,
+          "maximum": 1800,
+          "title": "Joint Time Limit Seconds",
+          "type": "number"
+        },
+        "deviation_tolerance": {
+          "default": 1e-05,
+          "exclusiveMinimum": 0,
+          "maximum": 0.01,
+          "title": "Deviation Tolerance",
+          "type": "number"
+        },
+        "relative_gap": {
+          "default": 1e-07,
+          "exclusiveMinimum": 0,
+          "maximum": 0.0001,
+          "title": "Relative Gap",
+          "type": "number"
+        }
+      },
+      "title": "NetworkCoordinationPolicy",
+      "type": "object"
+    },
+    "ObjectSample": {
+      "additionalProperties": false,
+      "properties": {
+        "second": {
+          "maximum": 60,
+          "minimum": 0,
+          "title": "Second",
+          "type": "integer"
+        },
+        "states": {
+          "items": {
+            "$ref": "#/$defs/TubeState"
+          },
+          "title": "States",
+          "type": "array"
+        },
+        "networks": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ACPointObservation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Networks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "second",
+        "states",
+        "networks"
+      ],
+      "title": "ObjectSample",
+      "type": "object"
+    },
+    "OptimizationAttempt": {
+      "additionalProperties": false,
+      "properties": {
+        "budget_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Budget Seconds",
+          "type": "number"
+        },
+        "solver_status": {
+          "title": "Solver Status",
+          "type": "string"
+        },
+        "feasible": {
+          "title": "Feasible",
+          "type": "boolean"
+        },
+        "objective_cny": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Objective Cny"
+        },
+        "relative_gap": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Relative Gap"
+        }
+      },
+      "required": [
+        "budget_seconds",
+        "solver_status",
+        "feasible"
+      ],
+      "title": "OptimizationAttempt",
+      "type": "object"
+    },
+    "OptimizationQuality": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "satisfied",
+            "budget_exhausted",
+            "infeasible",
+            "stopped"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "target_relative_gap": {
+          "exclusiveMinimum": 0,
+          "title": "Target Relative Gap",
+          "type": "number"
+        },
+        "attempts": {
+          "items": {
+            "$ref": "#/$defs/OptimizationAttempt"
+          },
+          "title": "Attempts",
+          "type": "array"
+        },
+        "selected_attempt": {
+          "minimum": 1,
+          "title": "Selected Attempt",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "target_relative_gap",
+        "attempts",
+        "selected_attempt"
+      ],
+      "title": "OptimizationQuality",
+      "type": "object"
+    },
+    "RadialEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "slack_voltage_bounds_pu": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "network_id": {
+          "minLength": 1,
+          "title": "Network Id",
+          "type": "string"
+        },
+        "buses": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Buses",
+          "type": "array"
+        },
+        "branches": {
+          "items": {
+            "$ref": "#/$defs/EnvelopeBranch"
+          },
+          "title": "Branches",
+          "type": "array"
+        },
+        "slack": {
+          "minimum": 0,
+          "title": "Slack",
+          "type": "integer"
+        },
+        "base_mva": {
+          "exclusiveMinimum": 0,
+          "title": "Base Mva",
+          "type": "number"
+        },
+        "slack_voltage_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Slack Voltage Pu",
+          "type": "number"
+        },
+        "shunt_q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Shunt Q Mvar",
+          "type": "array"
+        },
+        "voltage_min_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Voltage Min Pu",
+          "type": "number"
+        },
+        "voltage_max_pu": {
+          "exclusiveMinimum": 0,
+          "title": "Voltage Max Pu",
+          "type": "number"
+        },
+        "pcc_min_mw": {
+          "minimum": 0,
+          "title": "Pcc Min Mw",
+          "type": "number"
+        },
+        "pcc_max_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Pcc Max Mw",
+          "type": "number"
+        },
+        "pf_min": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Pf Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "network_id",
+        "buses",
+        "branches",
+        "slack",
+        "base_mva",
+        "slack_voltage_pu",
+        "shunt_q_mvar",
+        "voltage_min_pu",
+        "voltage_max_pu",
+        "pcc_min_mw",
+        "pcc_max_mw",
+        "pf_min"
+      ],
+      "title": "RadialEnvelope",
+      "type": "object"
+    },
+    "RegionalCalibrationFeedback": {
+      "additionalProperties": false,
+      "description": "Diagnostic witness only; it deliberately lacks target-tracking certificates.",
+      "properties": {
+        "reference_round": {
+          "minimum": 1,
+          "title": "Reference Round",
+          "type": "integer"
+        },
+        "evidence": {
+          "$ref": "#/$defs/RegionalExecution"
+        },
+        "calibration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoordinationNetworkCalibration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "reference_round",
+        "evidence"
+      ],
+      "title": "RegionalCalibrationFeedback",
+      "type": "object"
+    },
+    "RegionalExecution": {
+      "additionalProperties": false,
+      "properties": {
+        "region": {
+          "title": "Region",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "violated",
+            "unknown",
+            "not_computed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "solver_stop_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Solver Stop Reason"
+        },
+        "optimization_quality": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/OptimizationQuality"
+          },
+          "title": "Optimization Quality",
+          "type": "array"
+        },
+        "ac_recovery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ACRecoveryEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "adoption_basis": {
+          "default": "standard",
+          "enum": [
+            "standard",
+            "ac_feasible_recovery",
+            "ac_optimized_recovery"
+          ],
+          "title": "Adoption Basis",
+          "type": "string"
+        },
+        "checks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ExecutionCheck"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "economic_cost_cny": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Economic Cost Cny"
+        },
+        "time_minutes": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "Time Minutes",
+          "type": "array"
+        },
+        "p_mw": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        },
+        "p_target_mw": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "P Target Mw",
+          "type": "array"
+        },
+        "q_target_mvar": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Target Mvar",
+          "type": "array"
+        },
+        "p_target_samples_mw": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "P Target Samples Mw",
+          "type": "array"
+        },
+        "q_target_samples_mvar": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Q Target Samples Mvar",
+          "type": "array"
+        },
+        "storage_power_mw": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "Storage Power Mw",
+          "type": "array"
+        },
+        "storage_energy_mwh": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "Storage Energy Mwh",
+          "type": "array"
+        },
+        "storage_reachability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StorageReachabilityEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "storage_reachability_windows": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/StorageReachabilityEvidence"
+          },
+          "title": "Storage Reachability Windows",
+          "type": "array"
+        },
+        "resource_p_mw": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Resource P Mw",
+          "type": "object"
+        },
+        "resource_q_mvar": {
+          "additionalProperties": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Resource Q Mvar",
+          "type": "object"
+        },
+        "dynamic_tracking": {
+          "additionalProperties": {
+            "$ref": "#/$defs/DynamicTrackingAssessment"
+          },
+          "propertyNames": {
+            "enum": [
+              "p",
+              "q"
+            ]
+          },
+          "title": "Dynamic Tracking",
+          "type": "object"
+        }
+      },
+      "required": [
+        "region",
+        "status"
+      ],
+      "title": "RegionalExecution",
+      "type": "object"
+    },
+    "RegionalNetworkCandidate": {
+      "additionalProperties": false,
+      "description": "One same-window physical witness projected onto the PCC, MW/Mvar.\n\nCertification and window ownership belong to the calling workflow. This\nvalue never certifies interpolation, extrapolation or time-slice mixing.\nThe loss calibration belongs to THIS witness, not the most recent round.",
+      "properties": {
+        "region": {
+          "minLength": 1,
+          "title": "Region",
+          "type": "string"
+        },
+        "source_round": {
+          "minimum": 1,
+          "title": "Source Round",
+          "type": "integer"
+        },
+        "time_minutes": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Time Minutes",
+          "type": "array"
+        },
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        },
+        "calibration": {
+          "$ref": "#/$defs/CoordinationNetworkCalibration"
+        }
+      },
+      "required": [
+        "region",
+        "source_round",
+        "time_minutes",
+        "p_mw",
+        "q_mvar",
+        "calibration"
+      ],
+      "title": "RegionalNetworkCandidate",
+      "type": "object"
+    },
+    "ReserveActivationCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "context_id": {
+          "title": "Context Id",
+          "type": "string"
+        },
+        "requested_pcc_up_mw": {
+          "title": "Requested Pcc Up Mw",
+          "type": "number"
+        },
+        "target_storage_mw": {
+          "title": "Target Storage Mw",
+          "type": "number"
+        },
+        "command_storage_mw": {
+          "title": "Command Storage Mw",
+          "type": "number"
+        },
+        "pcc_response_mw": {
+          "title": "Pcc Response Mw",
+          "type": "number"
+        },
+        "elapsed_minutes": {
+          "minimum": 0,
+          "title": "Elapsed Minutes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "context_id",
+        "requested_pcc_up_mw",
+        "target_storage_mw",
+        "command_storage_mw",
+        "pcc_response_mw",
+        "elapsed_minutes"
+      ],
+      "title": "ReserveActivationCommand",
+      "type": "object"
+    },
+    "ReserveClusterCertificate": {
+      "additionalProperties": false,
+      "properties": {
+        "start_minute": {
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "certified",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "regions": {
+          "items": {
+            "$ref": "#/$defs/ReserveServiceCertificate"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "import_upper_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Import Upper Mw"
+        },
+        "import_limit_mw": {
+          "title": "Import Limit Mw",
+          "type": "number"
+        },
+        "pf_target": {
+          "title": "Pf Target",
+          "type": "number"
+        }
+      },
+      "required": [
+        "start_minute",
+        "status",
+        "regions",
+        "import_limit_mw",
+        "pf_target"
+      ],
+      "title": "ReserveClusterCertificate",
+      "type": "object"
+    },
+    "ReserveDeliveryObservation": {
+      "additionalProperties": false,
+      "description": "Realised endpoint service, distinct from the activation proposal.",
+      "properties": {
+        "requested_pcc_up_mw": {
+          "title": "Requested Pcc Up Mw",
+          "type": "number"
+        },
+        "baseline_pcc_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "actual_pcc_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delivered_up_mw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "certified": {
+          "title": "Certified",
+          "type": "boolean"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requested_pcc_up_mw",
+        "baseline_pcc_mw",
+        "actual_pcc_mw",
+        "delivered_up_mw",
+        "certified",
+        "reason"
+      ],
+      "title": "ReserveDeliveryObservation",
+      "type": "object"
+    },
+    "ReserveDeliveryPolicy": {
+      "additionalProperties": false,
+      "description": "One-minute causal sampled service; see Reserve_Recovery_Delivery.md.",
+      "properties": {
+        "version": {
+          "const": "reserve-delivery-box-v1",
+          "default": "reserve-delivery-box-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "response_minutes": {
+          "const": 1,
+          "default": 1,
+          "title": "Response Minutes",
+          "type": "integer"
+        },
+        "activation_slew_fraction_per_minute": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Activation Slew Fraction Per Minute",
+          "type": "number"
+        },
+        "pcc_tolerance_mw": {
+          "default": 1e-05,
+          "exclusiveMinimum": 0,
+          "maximum": 0.001,
+          "title": "Pcc Tolerance Mw",
+          "type": "number"
+        },
+        "response_roundoff_mw": {
+          "default": 1e-09,
+          "exclusiveMinimum": 0,
+          "maximum": 1e-06,
+          "title": "Response Roundoff Mw",
+          "type": "number"
+        },
+        "correction_rounds": {
+          "default": 2,
+          "maximum": 4,
+          "minimum": 0,
+          "title": "Correction Rounds",
+          "type": "integer"
+        },
+        "source": {
+          "default": "研究要求：一分钟内响应；并非现场核定值",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "title": "ReserveDeliveryPolicy",
+      "type": "object"
+    },
+    "ReserveResourceBox": {
+      "additionalProperties": false,
+      "properties": {
+        "resource_id": {
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "p_mw": {
+          "$ref": "#/$defs/Interval"
+        },
+        "q_mvar": {
+          "$ref": "#/$defs/Interval"
+        },
+        "s_mva": {
+          "exclusiveMinimum": 0,
+          "title": "S Mva",
+          "type": "number"
+        },
+        "q_over_p": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Q Over P"
+        }
+      },
+      "required": [
+        "resource_id",
+        "p_mw",
+        "q_mvar",
+        "s_mva"
+      ],
+      "title": "ReserveResourceBox",
+      "type": "object"
+    },
+    "ReserveServiceCertificate": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "const": "reserve-delivery-box-v1",
+          "default": "reserve-delivery-box-v1",
+          "title": "Model",
+          "type": "string"
+        },
+        "inputs": {
+          "$ref": "#/$defs/ReserveServiceInput"
+        },
+        "status": {
+          "enum": [
+            "certified",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "storage_power_mw": {
+          "$ref": "#/$defs/Interval"
+        },
+        "energy_mwh": {
+          "$ref": "#/$defs/Interval"
+        },
+        "command_mw": {
+          "$ref": "#/$defs/Interval"
+        },
+        "maximum_change_mw": {
+          "minimum": 0,
+          "title": "Maximum Change Mw",
+          "type": "number"
+        },
+        "network": {
+          "$ref": "#/$defs/ACBoxCertificate"
+        },
+        "nominal_network": {
+          "$ref": "#/$defs/ACBoxCertificate"
+        },
+        "up_endpoint": {
+          "$ref": "#/$defs/ACBoxCertificate"
+        },
+        "down_endpoint": {
+          "$ref": "#/$defs/ACBoxCertificate"
+        }
+      },
+      "required": [
+        "inputs",
+        "status",
+        "storage_power_mw",
+        "energy_mwh",
+        "command_mw",
+        "maximum_change_mw",
+        "network",
+        "nominal_network",
+        "up_endpoint",
+        "down_endpoint"
+      ],
+      "title": "ReserveServiceCertificate",
+      "type": "object"
+    },
+    "ReserveServiceInput": {
+      "additionalProperties": false,
+      "properties": {
+        "region": {
+          "title": "Region",
+          "type": "string"
+        },
+        "start_minute": {
+          "minimum": 0,
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "support_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Support Minutes",
+          "type": "integer"
+        },
+        "policy": {
+          "$ref": "#/$defs/ReserveDeliveryPolicy"
+        },
+        "network": {
+          "$ref": "#/$defs/RadialEnvelope"
+        },
+        "demand_p_mw": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Demand P Mw",
+          "type": "array"
+        },
+        "demand_q_mvar": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Demand Q Mvar",
+          "type": "array"
+        },
+        "storage_bus": {
+          "minimum": 0,
+          "title": "Storage Bus",
+          "type": "integer"
+        },
+        "baseline_power_mw": {
+          "$ref": "#/$defs/Interval"
+        },
+        "initial_power_mw": {
+          "title": "Initial Power Mw",
+          "type": "number"
+        },
+        "initial_energy_mwh": {
+          "title": "Initial Energy Mwh",
+          "type": "number"
+        },
+        "initial_energy_bounds_mwh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Interval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "minimum_energy_mwh": {
+          "title": "Minimum Energy Mwh",
+          "type": "number"
+        },
+        "maximum_energy_mwh": {
+          "title": "Maximum Energy Mwh",
+          "type": "number"
+        },
+        "maximum_power_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Maximum Power Mw",
+          "type": "number"
+        },
+        "storage_s_mva": {
+          "exclusiveMinimum": 0,
+          "title": "Storage S Mva",
+          "type": "number"
+        },
+        "storage_q_mvar": {
+          "$ref": "#/$defs/Interval"
+        },
+        "eta_charge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Charge",
+          "type": "number"
+        },
+        "eta_discharge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Discharge",
+          "type": "number"
+        },
+        "response_alpha": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Response Alpha",
+          "type": "number"
+        },
+        "ramp_mw_per_minute": {
+          "minimum": 0,
+          "title": "Ramp Mw Per Minute",
+          "type": "number"
+        },
+        "required_mw": {
+          "minimum": 0,
+          "title": "Required Mw",
+          "type": "number"
+        },
+        "activation_headroom_mw": {
+          "minimum": 0,
+          "title": "Activation Headroom Mw",
+          "type": "number"
+        },
+        "context_id": {
+          "minLength": 1,
+          "title": "Context Id",
+          "type": "string"
+        },
+        "other_resources": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ReserveResourceBox"
+          },
+          "title": "Other Resources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "region",
+        "start_minute",
+        "support_minutes",
+        "policy",
+        "network",
+        "demand_p_mw",
+        "demand_q_mvar",
+        "storage_bus",
+        "baseline_power_mw",
+        "initial_power_mw",
+        "initial_energy_mwh",
+        "minimum_energy_mwh",
+        "maximum_energy_mwh",
+        "maximum_power_mw",
+        "storage_s_mva",
+        "storage_q_mvar",
+        "eta_charge",
+        "eta_discharge",
+        "response_alpha",
+        "ramp_mw_per_minute",
+        "required_mw",
+        "activation_headroom_mw",
+        "context_id"
+      ],
+      "title": "ReserveServiceInput",
+      "type": "object"
+    },
+    "ReserveTrial": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "enum": [
+            "A2-E",
+            "A2-N",
+            "A2-EN"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "start_minute": {
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "end_minute": {
+          "title": "End Minute",
+          "type": "integer"
+        },
+        "certificate": {
+          "$ref": "#/$defs/ReserveClusterCertificate"
+        },
+        "successor": {
+          "$ref": "#/$defs/TrialPath"
+        }
+      },
+      "required": [
+        "scope",
+        "start_minute",
+        "end_minute",
+        "certificate",
+        "successor"
+      ],
+      "title": "ReserveTrial",
+      "type": "object"
+    },
+    "Selection": {
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Index"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "lower_bound": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lower Bound"
+        },
+        "upper_bound": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Upper Bound"
+        },
+        "scope": {
+          "const": "finite_common_library_only",
+          "default": "finite_common_library_only",
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "Selection",
+      "type": "object"
+    },
+    "ServiceRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "call_id": {
+          "title": "Call Id",
+          "type": "string"
+        },
+        "start_minute": {
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "end_minute": {
+          "title": "End Minute",
+          "type": "integer"
+        },
+        "accepted": {
+          "title": "Accepted",
+          "type": "boolean"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "certificate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReserveClusterCertificate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "return_path": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrialPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ticks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ServiceTick"
+          },
+          "title": "Ticks",
+          "type": "array"
+        },
+        "first_full_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "First Full Minute"
+        },
+        "returned_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Returned Minute"
+        },
+        "released_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Released Minute"
+        },
+        "complete_delivery": {
+          "default": false,
+          "title": "Complete Delivery",
+          "type": "boolean"
+        },
+        "return_checks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ServiceReturnCheck"
+          },
+          "title": "Return Checks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "call_id",
+        "start_minute",
+        "end_minute",
+        "accepted"
+      ],
+      "title": "ServiceRecord",
+      "type": "object"
+    },
+    "ServiceReturnCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "minute": {
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "full_verdict": {
+          "enum": [
+            "passed",
+            "unknown"
+          ],
+          "title": "Full Verdict",
+          "type": "string"
+        },
+        "in_terminal": {
+          "title": "In Terminal",
+          "type": "boolean"
+        },
+        "elapsed_seconds": {
+          "minimum": 0,
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "minute",
+        "full_verdict",
+        "in_terminal",
+        "elapsed_seconds"
+      ],
+      "title": "ServiceReturnCheck",
+      "type": "object"
+    },
+    "ServiceTick": {
+      "additionalProperties": false,
+      "properties": {
+        "minute": {
+          "title": "Minute",
+          "type": "integer"
+        },
+        "activation": {
+          "items": {
+            "$ref": "#/$defs/ReserveActivationCommand"
+          },
+          "title": "Activation",
+          "type": "array"
+        },
+        "delivery": {
+          "items": {
+            "$ref": "#/$defs/ReserveDeliveryObservation"
+          },
+          "title": "Delivery",
+          "type": "array"
+        },
+        "physical": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown"
+          ],
+          "title": "Physical",
+          "type": "string"
+        }
+      },
+      "required": [
+        "minute",
+        "activation",
+        "delivery",
+        "physical"
+      ],
+      "title": "ServiceTick",
+      "type": "object"
+    },
+    "StepResult": {
+      "additionalProperties": false,
+      "properties": {
+        "minute": {
+          "title": "Minute",
+          "type": "integer"
+        },
+        "before": {
+          "items": {
+            "$ref": "#/$defs/TubeState"
+          },
+          "title": "Before",
+          "type": "array"
+        },
+        "after": {
+          "items": {
+            "$ref": "#/$defs/TubeState"
+          },
+          "title": "After",
+          "type": "array"
+        },
+        "physical_verdict": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown"
+          ],
+          "title": "Physical Verdict",
+          "type": "string"
+        },
+        "violations": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Violations",
+          "type": "array"
+        },
+        "network_reason": {
+          "default": "",
+          "title": "Network Reason",
+          "type": "string"
+        },
+        "purchase_cny": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Purchase Cny"
+        },
+        "curtailment_cny": {
+          "title": "Curtailment Cny",
+          "type": "number"
+        },
+        "throughput_cny": {
+          "title": "Throughput Cny",
+          "type": "number"
+        },
+        "samples": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ObjectSample"
+          },
+          "title": "Samples",
+          "type": "array"
+        },
+        "max_voltage_excess_pu": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Max Voltage Excess Pu",
+          "type": "number"
+        },
+        "max_branch_excess_mva": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Max Branch Excess Mva",
+          "type": "number"
+        },
+        "max_energy_excess_mwh": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Max Energy Excess Mwh",
+          "type": "number"
+        },
+        "sampled_violation_seconds": {
+          "default": 0,
+          "maximum": 60,
+          "minimum": 0,
+          "title": "Sampled Violation Seconds",
+          "type": "number"
+        },
+        "sampled_ac_unknown_seconds": {
+          "default": 0,
+          "maximum": 60,
+          "minimum": 0,
+          "title": "Sampled Ac Unknown Seconds",
+          "type": "number"
+        },
+        "decision": {
+          "$ref": "#/$defs/Decision"
+        },
+        "service_withdrawn": {
+          "title": "Service Withdrawn",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "minute",
+        "before",
+        "after",
+        "physical_verdict",
+        "curtailment_cny",
+        "throughput_cny",
+        "decision",
+        "service_withdrawn"
+      ],
+      "title": "StepResult",
+      "type": "object"
+    },
+    "StorageReachabilityEvidence": {
+      "additionalProperties": false,
+      "description": "Nominal command witness, not a certificate that feedback follows it.",
+      "properties": {
+        "version": {
+          "default": "storage-reachability-v2",
+          "enum": [
+            "storage-reachability-v1",
+            "storage-reachability-v2"
+          ],
+          "title": "Version",
+          "type": "string"
+        },
+        "inputs": {
+          "$ref": "#/$defs/StorageReachabilityInput"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "violated"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "energy_mwh": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Energy Mwh",
+          "type": "array"
+        },
+        "first_command_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "First Command Mw",
+          "type": "array"
+        },
+        "maximum_power_violation_mw": {
+          "minimum": 0,
+          "title": "Maximum Power Violation Mw",
+          "type": "number"
+        },
+        "maximum_energy_violation_mwh": {
+          "minimum": 0,
+          "title": "Maximum Energy Violation Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "inputs",
+        "status",
+        "p_mw",
+        "energy_mwh",
+        "first_command_mw",
+        "maximum_power_violation_mw",
+        "maximum_energy_violation_mwh"
+      ],
+      "title": "StorageReachabilityEvidence",
+      "type": "object"
+    },
+    "StorageReachabilityInput": {
+      "additionalProperties": false,
+      "description": "Owned same-window initial state, physical parameters and execution clock.",
+      "properties": {
+        "policy": {
+          "$ref": "#/$defs/StorageReachabilityPolicy"
+        },
+        "resource_id": {
+          "minLength": 1,
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "start_minute": {
+          "minimum": 0,
+          "title": "Start Minute",
+          "type": "number"
+        },
+        "steps": {
+          "minimum": 1,
+          "title": "Steps",
+          "type": "integer"
+        },
+        "planning_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Planning Minutes",
+          "type": "number"
+        },
+        "execution_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Execution Minutes",
+          "type": "number"
+        },
+        "time_constant_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Time Constant Minutes",
+          "type": "number"
+        },
+        "ramp_mw_per_minute": {
+          "minimum": 0,
+          "title": "Ramp Mw Per Minute",
+          "type": "number"
+        },
+        "maximum_power_mw": {
+          "minimum": 0,
+          "title": "Maximum Power Mw",
+          "type": "number"
+        },
+        "initial_power_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Initial Power Mw"
+        },
+        "initial_energy_mwh": {
+          "title": "Initial Energy Mwh",
+          "type": "number"
+        },
+        "minimum_energy_mwh": {
+          "title": "Minimum Energy Mwh",
+          "type": "number"
+        },
+        "maximum_energy_mwh": {
+          "title": "Maximum Energy Mwh",
+          "type": "number"
+        },
+        "terminal_energy_mwh": {
+          "title": "Terminal Energy Mwh",
+          "type": "number"
+        },
+        "terminal_tolerance_mwh": {
+          "minimum": 0,
+          "title": "Terminal Tolerance Mwh",
+          "type": "number"
+        },
+        "eta_charge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Charge",
+          "type": "number"
+        },
+        "eta_discharge": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Eta Discharge",
+          "type": "number"
+        }
+      },
+      "required": [
+        "policy",
+        "resource_id",
+        "start_minute",
+        "steps",
+        "planning_minutes",
+        "execution_minutes",
+        "time_constant_minutes",
+        "ramp_mw_per_minute",
+        "maximum_power_mw",
+        "initial_power_mw",
+        "initial_energy_mwh",
+        "minimum_energy_mwh",
+        "maximum_energy_mwh",
+        "terminal_energy_mwh",
+        "terminal_tolerance_mwh",
+        "eta_charge",
+        "eta_discharge"
+      ],
+      "title": "StorageReachabilityInput",
+      "type": "object"
+    },
+    "StorageReachabilityPolicy": {
+      "additionalProperties": false,
+      "description": "Current ramp-then-hold policy and its archived predecessor.",
+      "properties": {
+        "version": {
+          "default": "storage-reachability-v2",
+          "enum": [
+            "storage-reachability-v1",
+            "storage-reachability-v2"
+          ],
+          "title": "Version",
+          "type": "string"
+        },
+        "power_tolerance_mw": {
+          "default": 1e-06,
+          "exclusiveMinimum": 0,
+          "title": "Power Tolerance Mw",
+          "type": "number"
+        },
+        "energy_tolerance_mwh": {
+          "default": 1e-06,
+          "exclusiveMinimum": 0,
+          "title": "Energy Tolerance Mwh",
+          "type": "number"
+        }
+      },
+      "title": "StorageReachabilityPolicy",
+      "type": "object"
+    },
+    "TaskAudit": {
+      "additionalProperties": false,
+      "properties": {
+        "minute": {
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "proofs": {
+          "items": {
+            "$ref": "#/$defs/DeadlineProof"
+          },
+          "title": "Proofs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "minute",
+        "proofs"
+      ],
+      "title": "TaskAudit",
+      "type": "object"
+    },
+    "TaskResult": {
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/DeadlineTask"
+        },
+        "first_full_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "First Full Minute"
+        },
+        "first_full_witness": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterReserveEvent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "deadline_verdict": {
+          "anyOf": [
+            {
+              "enum": [
+                "passed",
+                "failed",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deadline Verdict"
+        },
+        "evaluated_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evaluated Minute"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "deadline_witness": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterReserveEvent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "title": "TaskResult",
+      "type": "object"
+    },
+    "TrackingTransition": {
+      "additionalProperties": false,
+      "description": "Samples are end-of-step observations labelled by interval start time.",
+      "properties": {
+        "start_minute": {
+          "title": "Start Minute",
+          "type": "number"
+        },
+        "observed_until_minute": {
+          "title": "Observed Until Minute",
+          "type": "number"
+        },
+        "target": {
+          "title": "Target",
+          "type": "number"
+        },
+        "target_change": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Target Change"
+        },
+        "allowed_response_minutes": {
+          "title": "Allowed Response Minutes",
+          "type": "number"
+        },
+        "deadline_minute": {
+          "title": "Deadline Minute",
+          "type": "number"
+        },
+        "entered_band_after_minutes": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entered Band After Minutes"
+        },
+        "confirmed_after_minutes": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confirmed After Minutes"
+        },
+        "post_deadline_max_error": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Post Deadline Max Error"
+        },
+        "post_deadline_samples": {
+          "minimum": 0,
+          "title": "Post Deadline Samples",
+          "type": "integer"
+        },
+        "response_status": {
+          "enum": [
+            "passed",
+            "violated",
+            "unknown"
+          ],
+          "title": "Response Status",
+          "type": "string"
+        },
+        "steady_status": {
+          "enum": [
+            "passed",
+            "violated",
+            "unknown"
+          ],
+          "title": "Steady Status",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start_minute",
+        "observed_until_minute",
+        "target",
+        "target_change",
+        "allowed_response_minutes",
+        "deadline_minute",
+        "post_deadline_samples",
+        "response_status",
+        "steady_status",
+        "reason"
+      ],
+      "title": "TrackingTransition",
+      "type": "object"
+    },
+    "TrialPath": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "default": "full",
+          "enum": [
+            "full",
+            "A2-E",
+            "A2-N",
+            "A2-EN"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "context_id": {
+          "title": "Context Id",
+          "type": "string"
+        },
+        "start_minute": {
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "initial": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Initial",
+          "type": "array"
+        },
+        "commands": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/TubeCommand"
+            },
+            "type": "array"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/TrialStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "terminal": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Terminal",
+          "type": "array"
+        },
+        "terminal_commands": {
+          "items": {
+            "$ref": "#/$defs/TubeCommand"
+          },
+          "title": "Terminal Commands",
+          "type": "array"
+        },
+        "terminal_proof_digest": {
+          "title": "Terminal Proof Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "context_id",
+        "start_minute",
+        "initial",
+        "commands",
+        "steps",
+        "terminal",
+        "terminal_commands",
+        "terminal_proof_digest"
+      ],
+      "title": "TrialPath",
+      "type": "object"
+    },
+    "TrialStep": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "default": "full",
+          "enum": [
+            "full",
+            "A2-E",
+            "A2-N",
+            "A2-EN"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "minute": {
+          "title": "Minute",
+          "type": "integer"
+        },
+        "endpoints": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Endpoints",
+          "type": "array"
+        },
+        "paths": {
+          "items": {
+            "$ref": "#/$defs/TubeBox"
+          },
+          "title": "Paths",
+          "type": "array"
+        },
+        "networks": {
+          "items": {
+            "$ref": "#/$defs/ACBoxCertificate"
+          },
+          "title": "Networks",
+          "type": "array"
+        },
+        "start_networks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ACBoxCertificate"
+          },
+          "title": "Start Networks",
+          "type": "array"
+        },
+        "pcc_p_mw": {
+          "$ref": "#/$defs/Interval"
+        },
+        "pcc_q_mvar": {
+          "$ref": "#/$defs/Interval"
+        }
+      },
+      "required": [
+        "minute",
+        "endpoints",
+        "paths",
+        "networks",
+        "pcc_p_mw",
+        "pcc_q_mvar"
+      ],
+      "title": "TrialStep",
+      "type": "object"
+    },
+    "TubeBox": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        },
+        "energy_mwh": {
+          "$ref": "#/$defs/Interval"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar",
+        "energy_mwh"
+      ],
+      "title": "TubeBox",
+      "type": "object"
+    },
+    "TubeCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar"
+      ],
+      "title": "TubeCommand",
+      "type": "object"
+    },
+    "TubeState": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        },
+        "energy_mwh": {
+          "title": "Energy Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar",
+        "energy_mwh"
+      ],
+      "title": "TubeState",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "default": "deadline-full-call-result-v3",
+      "enum": [
+        "deadline-full-call-result-v1",
+        "deadline-full-call-result-v2",
+        "deadline-full-call-result-v3"
+      ],
+      "title": "Version",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "method": {
+      "enum": [
+        "P-common",
+        "B1-common",
+        "B2-common",
+        "B3-common"
+      ],
+      "title": "Method",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "input_sha256": {
+      "title": "Input Sha256",
+      "type": "string"
+    },
+    "domain_id": {
+      "title": "Domain Id",
+      "type": "string"
+    },
+    "candidate_source": {
+      "title": "Candidate Source",
+      "type": "string"
+    },
+    "initialization_seconds": {
+      "minimum": 0,
+      "title": "Initialization Seconds",
+      "type": "number"
+    },
+    "initial_path": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TrialPath"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "initial_deadline_proofs": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DeadlineProof"
+      },
+      "title": "Initial Deadline Proofs",
+      "type": "array"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/StepResult"
+      },
+      "title": "Steps",
+      "type": "array"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/TaskResult"
+      },
+      "title": "Tasks",
+      "type": "array"
+    },
+    "task_audits": {
+      "items": {
+        "$ref": "#/$defs/TaskAudit"
+      },
+      "title": "Task Audits",
+      "type": "array"
+    },
+    "total_cost_cny": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Total Cost Cny"
+    },
+    "end_energy_mwh": {
+      "items": {
+        "type": "number"
+      },
+      "title": "End Energy Mwh",
+      "type": "array"
+    },
+    "effective_configuration": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Effective Configuration",
+      "type": "array"
+    },
+    "publication_ready": {
+      "const": false,
+      "default": false,
+      "title": "Publication Ready",
+      "type": "boolean"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "service_records": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ServiceRecord"
+      },
+      "title": "Service Records",
+      "type": "array"
+    },
+    "fault_initialization_verified": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fault Initialization Verified"
+    }
+  },
+  "required": [
+    "run_id",
+    "method",
+    "seed",
+    "input_sha256",
+    "domain_id",
+    "candidate_source",
+    "initialization_seconds",
+    "steps",
+    "tasks",
+    "task_audits",
+    "total_cost_cny",
+    "end_energy_mwh",
+    "effective_configuration",
+    "limitations"
+  ],
+  "title": "StudyResult",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.baseline_study.contracts.StudyResult; do not edit."
+}

@@ -28,7 +28,7 @@ def port(energy=2.0):
             for m in case.microgrids
         ],
     )
-    _, plants, _ = execution_inputs(case, packaged=False, events=[])
+    _, plants = execution_inputs(case, packaged=False, events=[])
     policy = ExecutionPolicy(
         cluster_safety=ClusterSafetyPolicy(),
         dynamic_tracking=DynamicTrackingPolicy(),

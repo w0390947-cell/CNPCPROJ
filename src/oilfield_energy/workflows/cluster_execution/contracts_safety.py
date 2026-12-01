@@ -2,23 +2,36 @@
 
 # pyright: strict
 from typing import Literal
+
+from oilfield_energy.modules.studies.contracts import DeviceCommandEvent, DeviceCommandReceipt, ExecutionTrace
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from oilfield_energy.modules.control.contracts import (
-    TubeBox,
-    TubeCommand,
-    TubeDeviceModel,
-    TubeState,
-)
-from oilfield_energy.modules.power_flow.contracts import (
-    RadialEnvelope,
-    PowerInterval,
-    ACBoxCertificate,
-)
+
 from oilfield_energy.modules.dispatch.contracts import (
     ReserveDeliveryPolicy,
+    ReserveRecoveryTask,
     StorageReservePolicy,
 )
-from .contracts_reserve import ReserveClusterCertificate, ReserveActivationCommand
+from oilfield_energy.modules.power_flow.contracts import (
+    ACBoxCertificate,
+    PowerInterval,
+    RadialEnvelope,
+)
+from oilfield_energy.modules.resources.contracts import (
+    DeviceBox,
+    DeviceModel,
+    DeviceState,
+    MultiDeviceModel,
+    MultiDeviceState,
+    TubeCommand,
+    StartupAssessment,
+)
+
+from .contracts_reserve import (
+    ReserveActivationCommand,
+    ReserveClusterCertificate,
+    ReserveDeliveryObservation,
+)
 
 
 class SafetyValue(BaseModel):
@@ -32,10 +45,11 @@ class ClusterSafetyPolicy(SafetyValue):
     pv_nameplate_error: float = Field(default=0.15, ge=0, lt=1)
     maximum_return_minutes: int = Field(default=90, ge=1, le=240)
     within_minute: Literal["zero_order_hold"] = "zero_order_hold"
+    replay_external_excursions: bool = Field(default=False, exclude_if=lambda value: not value)
     device_intersample: Literal["linear_all_channels"] = "linear_all_channels"
-    initial_condition: Literal["case_energy_idle_resources", "case_energy_declared_resources"] = (
-        "case_energy_idle_resources"
-    )
+    initial_condition: Literal[
+        "case_energy_idle_resources", "case_energy_declared_resources"
+    ] = "case_energy_idle_resources"
     terminal_boundary: Literal["last_declared_envelope_persists"] = (
         "last_declared_envelope_persists"
     )
@@ -51,11 +65,12 @@ class ClusterForecast(SafetyValue):
 
 
 class ClusterRegionDomain(SafetyValue):
+    startup: StartupAssessment | None = Field(default=None, exclude_if=lambda x: x is None)
     region: str
     network: RadialEnvelope
-    devices: TubeDeviceModel
+    devices: DeviceModel
     forecasts: tuple[ClusterForecast, ...]
-    initial: TubeState
+    initial: DeviceState
     required_reserve_mw: float = Field(ge=0)
     recovery_deadline_minute: int = Field(ge=0)
 
@@ -63,8 +78,10 @@ class ClusterRegionDomain(SafetyValue):
     def axes(self) -> "ClusterRegionDomain":
         n, b = len(self.devices.resources), len(self.network.buses)
         if (
-            not self.forecasts
-            or self.devices.version != "cluster-device-v1"
+            self.startup is not None and self.startup.sources.keys() != {r.resource_id for r in self.devices.resources}
+            or not self.forecasts
+            or self.devices.version not in ("cluster-device-v1", "unified-multi-device-v1")
+            or isinstance(self.devices, MultiDeviceModel) != isinstance(self.initial, MultiDeviceState)
             or self.devices.step_minutes != 1
             or any(x.bus not in self.network.buses for x in self.devices.resources)
             or len(self.initial.p_mw) != n
@@ -90,6 +107,7 @@ class ClusterSafetyDomain(SafetyValue):
     reserve_policy: StorageReservePolicy | None = None
     delivery_policy: ReserveDeliveryPolicy | None = None
     context_id: str
+    device_command_events: tuple[DeviceCommandEvent, ...] = Field(default=(), exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def identities(self) -> "ClusterSafetyDomain":
@@ -101,13 +119,17 @@ class ClusterSafetyDomain(SafetyValue):
             raise ValueError("cluster domain requires aligned unique regions")
         if (self.reserve_policy is None) != (self.delivery_policy is None):
             raise ValueError("reserve product and delivery policy must be paired")
+        if self.reserve_policy is not None and any(
+            isinstance(r.devices, MultiDeviceModel) for r in self.regions
+        ):
+            raise ValueError("the reserve delivery certificate requires an explicit PCS product")
         return self
 
 
 class JointPathCertificate(SafetyValue):
     minute: int = Field(ge=0)
-    endpoints: tuple[TubeBox, ...]
-    paths: tuple[TubeBox, ...]
+    endpoints: tuple[DeviceBox, ...]
+    paths: tuple[DeviceBox, ...]
     networks: tuple[ACBoxCertificate, ...]
     pcc_p_mw: PowerInterval
     pcc_q_mvar: PowerInterval
@@ -127,10 +149,10 @@ class JointPathCertificate(SafetyValue):
 class ClusterContinuation(SafetyValue):
     context_id: str
     start_minute: int
-    initial: tuple[TubeBox, ...]
+    initial: tuple[DeviceBox, ...]
     commands: tuple[tuple[TubeCommand, ...], ...]
     steps: tuple[JointPathCertificate, ...]
-    terminal: tuple[TubeBox, ...]
+    terminal: tuple[DeviceBox, ...]
     terminal_commands: tuple[TubeCommand, ...]
     terminal_proof_digest: str
 
@@ -148,16 +170,26 @@ class ClusterContinuation(SafetyValue):
 
 
 class ClusterSafetyStep(SafetyValue):
+    forecast_excursion: bool = Field(default=False, exclude_if=lambda value: not value)
+    actual_reserve_delivery: tuple[ReserveDeliveryObservation, ...] = ()
     minute: int
-    source: Literal["economic", "backup", "terminal", "reserve"]
+    source: Literal["economic", "backup", "terminal", "reserve", "scheduled_command"]
     reason: str = ""
-    before: tuple[TubeState, ...]
-    after: tuple[TubeState, ...]
+    before: tuple[DeviceState, ...]
+    after: tuple[DeviceState, ...]
     commands: tuple[TubeCommand, ...]
     observed: tuple[ClusterForecast, ...]
     path: JointPathCertificate
     reserve: ReserveClusterCertificate | None = None
     activation: tuple[ReserveActivationCommand, ...] = ()
+    simulation: tuple[ExecutionTrace, ...] = ()
+    external_continuation: Literal["not_required", "certified", "unproven"] = (
+        "not_required"
+    )
+    external_failure: str = ""
+    device_command_receipts: tuple[DeviceCommandReceipt, ...] = Field(default=(), exclude_if=lambda value: not value)
+    command_base_proposal: tuple[TubeCommand, ...] | None = Field(default=None, exclude_if=lambda value: value is None)
+    command_energy_bounds: dict[str, dict[str, tuple[float, float]]] = Field(default_factory=dict, exclude_if=lambda value: not value)
 
 
 class ClusterReserveEvent(SafetyValue):
@@ -176,4 +208,6 @@ class ClusterSafetyEvidence(SafetyValue):
     continuations: tuple[ClusterContinuation, ...] = ()
     steps: tuple[ClusterSafetyStep, ...] = ()
     reserve_events: tuple[ClusterReserveEvent, ...] = ()
+    # None means a legacy record without a stored task journal, not an empty one.
+    task_history: tuple[ReserveRecoveryTask, ...] | None = None
     failure: str = ""

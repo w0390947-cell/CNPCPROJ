@@ -9,36 +9,16 @@ from scipy.optimize import root
 from oilfield_energy.modules.power_flow.api import (
     certified_ac_loss_bounds,
     certify_ac_box,
+    certify_ac_box_with_branch_power,
     refine_ac_balance_certificate,
 )
 from oilfield_energy.modules.power_flow.contracts import (
     EnvelopeBranch,
-    RadialEnvelope,
 )
 from oilfield_energy.modules.power_flow.contracts import (
     PowerInterval as I,
 )
-
-
-def network():
-    return RadialEnvelope(
-        network_id="analytic",
-        buses=("0", "1"),
-        branches=(
-            EnvelopeBranch(
-                parent=0, child=1, r_pu=0.01, x_pu=0.02, tap=1, rating_mva=10
-            ),
-        ),
-        slack=0,
-        base_mva=10,
-        slack_voltage_pu=1,
-        shunt_q_mvar=(0, 0),
-        voltage_min_pu=0.95,
-        voltage_max_pu=1.05,
-        pcc_min_mw=0.1,
-        pcc_max_mw=5,
-        pf_min=0.9,
-    )
+from tests.support.ac_envelope import network
 
 
 def test_fast_proposal_point_solver_matches_independent_quadratic_solution():
@@ -122,7 +102,7 @@ def test_uncertain_slack_with_tap_and_shunts_matches_independent_nodal_equations
             ),
         }
     )
-    cert = certify_ac_box(
+    cert, (sending_p,) = certify_ac_box_with_branch_power(
         net,
         (I(low=0.1, high=0.1), I(low=1.99, high=2.01)),
         (I(low=0.01, high=0.01), I(low=0.59, high=0.61)),
@@ -148,6 +128,7 @@ def test_uncertain_slack_with_tap_and_shunts_matches_independent_nodal_equations
         assert solved.success
         voltage = complex(*solved.x)
         current = (u / tap - voltage) / z
+        assert sending_p.contains((u / tap * current.conjugate() * 10).real)
         pcc = (
             u
             * (current / tap + complex(0.01, -0.001) / u + 1j * 0.005 * u).conjugate()
@@ -161,6 +142,29 @@ def test_uncertain_slack_with_tap_and_shunts_matches_independent_nodal_equations
         assert (
             max(u / tap, abs(voltage)) * abs(current) * 10 <= cert.branch_mva_upper[0]
         )
+
+
+def test_branch_power_shows_reverse_flow_under_positive_pcc_import():
+    net = network().model_copy(update={
+        "buses": ("0", "1", "2"),
+        "shunt_q_mvar": (0, 0, 0),
+        "branches": (
+            network().branches[0],
+            EnvelopeBranch(parent=1, child=2, r_pu=0.01, x_pu=0.02, tap=1.01, rating_mva=10),
+        ),
+    })
+    zero = I(low=0, high=0)
+    p = (zero, I(low=2, high=2), I(low=-0.5, high=-0.5))
+    q = (zero, zero, zero)
+    cert, (trunk, leaf) = certify_ac_box_with_branch_power(net, p, q)
+    assert cert == certify_ac_box(net, p, q)
+    assert cert.certified and cert.pcc_p_mw.low > 0
+    assert trunk.low > 0 and leaf.high < 0
+
+    _, (_, uncertain_leaf) = certify_ac_box_with_branch_power(
+        net, (*p[:2], I(low=-0.01, high=0.01)), q
+    )
+    assert uncertain_leaf.low < 0 < uncertain_leaf.high
 
 
 def test_root_voltage_uncertainty_is_not_reduced_to_its_safe_center():

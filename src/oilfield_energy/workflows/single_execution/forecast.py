@@ -4,11 +4,13 @@ from hashlib import sha256
 
 from oilfield_energy.modules.control.contracts import (
     PlantInputs,
-    TubeCommand,
-    TubeDeviceModel,
 )
 from oilfield_energy.modules.dispatch.contracts import CostRates
 from oilfield_energy.modules.power_flow.contracts import PowerInterval, RadialEnvelope
+from oilfield_energy.modules.resources.contracts import (
+    TubeCommand,
+    TubeDeviceModel,
+)
 
 from .contracts_domain import BoundedBusLoad, FirmGeneration, SingleBoundaryRequest
 from .contracts_tasks import TerminalEnergyTask
@@ -17,6 +19,7 @@ from .contracts_unified import (
     SingleResearchPolicy,
     UnifiedDomain,
 )
+from .load_dynamics import captured_load_changes
 
 
 def build_unified_domain(
@@ -33,6 +36,8 @@ def build_unified_domain(
     energy_task: TerminalEnergyTask | None = None,
     economic_prices_cny_per_mwh: tuple[float, ...] = (),
     economic_rates: CostRates | None = None,
+    published_baseline: PlantInputs | None = None,
+    load_fraction: float = 0.0,
 ) -> UnifiedDomain:
     p = {x.bus_id: x.values for x in forecast.load_p}
     q = {x.bus_id: x.values for x in forecast.load_q}
@@ -103,10 +108,15 @@ def build_unified_domain(
     )
     devices = devices.model_copy(
         update={
-            "version": "unified-device-v1",
+            "version": "cluster-device-v1",
             "settling_resolution": research.settling_resolution,
         }
     )
+    changes = ()
+    if published_baseline is not None:
+        changes = captured_load_changes(
+            published_baseline, network.buses, total_steps, load_fraction
+        )
     identity = sha256(
         (
             network.model_dump_json()
@@ -114,15 +124,16 @@ def build_unified_domain(
             + research.model_dump_json()
             + (energy_task.model_dump_json() if energy_task else "")
             + "".join(f.model_dump_json() for f in envelopes)
+            + "".join(b.model_dump_json() for row in changes for b in row)
         ).encode()
     ).hexdigest()
     devices = devices.model_copy(update={"context_id": identity})
     return UnifiedDomain(
         research=research,
-        bound_source=declared.source if declared else research.source,
         network=network,
         devices=devices,
         forecasts=tuple(envelopes),
+        load_changes=changes,
         terminal_command=terminal,
         p_band_mw=p_band_mw,
         q_band_mvar=q_band_mvar,

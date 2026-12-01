@@ -1,44 +1,22 @@
 """Recorded inputs and replay verification for the fixed patent-two example."""
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
+
+from .contracts_cluster_inputs import ClusterInputBranch, ClusterInputRegion, StudyValue
 
 Patent2Scenario = Literal["normal", "low_energy"]
-
-
-class StudyValue(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
 
 class Patent2RunRequest(StudyValue):
     scenario: Patent2Scenario
 
 
-class Patent2Branch(StudyValue):
-    name: str
-    parent: str
-    child: str
-    r_pu: float
-    x_pu: float
-    s_max_mva: float
-    tap_ratio: float
+class Patent2Branch(ClusterInputBranch):
+    pass
 
 
-class Patent2Region(StudyValue):
-    name: str
-    buses: tuple[str, ...]
+class Patent2Region(ClusterInputRegion):
     branches: tuple[Patent2Branch, ...]
-    initial_energy_mwh: float
-    minimum_energy_mwh: float
-    maximum_energy_mwh: float
-    storage_power_mw: float
-    eta_charge: float
-    eta_discharge: float
-    load_p_mw: dict[str, tuple[float, ...]]
-    load_q_mvar: dict[str, tuple[float, ...]]
-    wind_available_mw: dict[str, tuple[float, ...]]
-    pv_available_mw: dict[str, tuple[float, ...]]
-    initial_p_mw: dict[str, float]
-    initial_q_mvar: dict[str, float]
 
 
 class Patent2Inputs(StudyValue):

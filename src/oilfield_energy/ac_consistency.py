@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field
 from math import acos, isfinite, tan
 from time import monotonic
@@ -11,6 +12,7 @@ import numpy as np
 
 from .ac_power_flow import validate_ac_dispatch
 from .data import ProjectCase
+from .kernel.observability import ExecutionObserver
 from .misocp_model import solve_case_misocp
 from .model import OptimizationResult
 from .planning_security import resolve_security_floors
@@ -88,8 +90,13 @@ def _validate_iteration(
     iteration: int,
     extra_loss_penalty: float,
     voltage_margin: float,
+    trace: ExecutionObserver | None = None,
+    trace_source: str = "misocp",
 ) -> tuple[Dict[str, object], ACConsistencyIteration]:
-    validation = validate_ac_dispatch(case, result, names)
+    if trace is not None:
+        trace.handoff(trace_source, "ac_check", "candidate_plan")
+    with trace.span("ac_check") if trace is not None else nullcontext():
+        validation = validate_ac_dispatch(case, result, names)
     cone_gap = float(
         cast(float, result.cluster.get("maximum_cone_relative_gap", float("inf")))
     )
@@ -176,6 +183,8 @@ def solve_case_ac_consistent(
     p_grid_security_floors_mw: Mapping[str, np.ndarray] | None = None,
     joint_network_target: JointNetworkTarget | None = None,
     recovery_policy: ACRecoveryPolicy | None = ACRecoveryPolicy(),
+    trace: ExecutionObserver | None = None,
+    trace_source: str = "reference",
 ) -> ACConsistencyResult:
     """求解MISOCP，并仅在锥与独立AC结果一致时接受。
 
@@ -206,15 +215,21 @@ def solve_case_ac_consistent(
         else deadline
     )
 
+    def solve_candidate(*, restoration: bool = False, **options) -> OptimizationResult:
+        if trace is None:
+            return solve_case_misocp(case, names, **options)
+        node = "ac_recovery" if restoration else "misocp"
+        trace.handoff(trace_source, node, "model_inputs")
+        with trace.span(node):
+            return solve_case_misocp(case, names, trace=trace, **options)
+
     def solve_model(relax: bool) -> OptimizationResult:
         def attempt(seconds: float) -> tuple[OptimizationResult, OptimizationAttempt]:
             requested_seconds = seconds
             if fast_deadline is not None:
                 seconds = max(0.001, min(seconds, fast_deadline - monotonic()))
             try:
-                result = solve_case_misocp(
-                    case,
-                    names,
+                result = solve_candidate(
                     storage_enabled=storage_enabled,
                     cluster_coordination=cluster_coordination,
                     pcc_targets=pcc_targets,
@@ -313,7 +328,7 @@ def solve_case_ac_consistent(
             break
 
         validation, record = _validate_iteration(
-            case, result, names, config, iteration, extra_loss_penalty, voltage_margin
+            case, result, names, config, iteration, extra_loss_penalty, voltage_margin, trace
         )
         last_validation = validation
         history.append(record)
@@ -394,9 +409,8 @@ def solve_case_ac_consistent(
             )
         )
         try:
-            restored = solve_case_misocp(
-                case,
-                names,
+            restored = solve_candidate(
+                restoration=True,
                 storage_enabled=storage_enabled,
                 cluster_coordination=cluster_coordination,
                 pcc_targets=pcc_targets,
@@ -441,7 +455,8 @@ def solve_case_ac_consistent(
         if restored.success:
             try:
                 report, record = _validate_iteration(
-                    case, restored, names, config, len(history) + 1, 0.0, 0.0
+                    case, restored, names, config, len(history) + 1, 0.0, 0.0,
+                    trace, "ac_recovery",
                 )
                 history.append(record)
                 checks = {

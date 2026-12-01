@@ -4,8 +4,11 @@ from typing import Literal
 
 from pydantic import AwareDatetime
 
-from oilfield_energy.modules.control.contracts import TubeBox, TubeState
 from oilfield_energy.modules.power_flow.contracts import ACBoxCertificate
+from oilfield_energy.modules.resources.contracts import (
+    TubeBox,
+    TubeState,
+)
 from oilfield_energy.workflows.single_execution.contracts import SingleForecastEnvelope
 
 from .contracts_values import Bounds, InterfaceError, Name, SnapshotData, Value

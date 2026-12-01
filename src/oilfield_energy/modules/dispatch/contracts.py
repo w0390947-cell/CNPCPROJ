@@ -1,6 +1,58 @@
 """Immutable MW/MWh/CNY values; no solver or transport dependencies."""
 
+from .contracts_dlr_directional import (
+    DLRStorage as DLRStorage,
+    DirectionalPacket as DirectionalPacket,
+    DirectionalCycleRequest as DirectionalCycleRequest,
+    DirectionalCycleResult as DirectionalCycleResult,
+)
+
 from dataclasses import dataclass, field
+from .contracts_hourly import (
+    ClusterIntervalDispatchInput as ClusterIntervalDispatchInput,
+    ClusterIntervalDispatchSolution as ClusterIntervalDispatchSolution,
+    IntervalBranch as IntervalBranch,
+    IntervalSvg as IntervalSvg,
+    IntervalDispatchInput as IntervalDispatchInput,
+    IntervalDispatchSolution as IntervalDispatchSolution,
+    IntervalLoadMargin as IntervalLoadMargin,
+    IntervalLoadPoint as IntervalLoadPoint,
+    IntervalNetworkReserve as IntervalNetworkReserve,
+    IntervalNoSolution as IntervalNoSolution,
+    UncertifiedIntervalPlan as UncertifiedIntervalPlan,
+    LoadDeviation as LoadDeviation,
+    IntervalPccTarget as IntervalPccTarget,
+    IntervalRenewable as IntervalRenewable,
+    IntervalStorage as IntervalStorage,
+    StorageEnergyCheckpoint as StorageEnergyCheckpoint,
+)
+from .contracts_dlr import DLRDevice as DLRDevice, DLRPacket as DLRPacket
+from .contracts_dlr import (
+    DLRCycleRequest as DLRCycleRequest,
+    DLRCycleResult as DLRCycleResult,
+)
+from .contracts_safcf import EnergySoftBounds as EnergySoftBounds
+from .contracts_safcf_study import (
+    SAFCFRecoveryModel as SAFCFRecoveryModel,
+    SAFCFPriceScenario as SAFCFPriceScenario,
+    SAFCFRecoveryTraining as SAFCFRecoveryTraining,
+    SAFCFRecoverySettings as SAFCFRecoverySettings,
+    SAFCFRecoveryResult as SAFCFRecoveryResult,
+    SAFCFWeightValidation as SAFCFWeightValidation,
+    SAFCFPriceForecastSettings as SAFCFPriceForecastSettings,
+    SAFCFTrainingRequest as SAFCFTrainingRequest,
+    SAFCFRunRequest as SAFCFRunRequest,
+    SAFCFValidationRequest as SAFCFValidationRequest,
+)
+from .contracts_safcf import FutureCostCut as FutureCostCut
+from .contracts_safcf import PiecewiseFutureCost as PiecewiseFutureCost
+from .contracts_safcf import StorageRecourse as StorageRecourse
+from .contracts_safcf import RecourseEstimate as RecourseEstimate
+from .contracts_safcf import SAFCFTraining as SAFCFTraining
+from .contracts_safcf import (
+    SAFCFDecisionInput as SAFCFDecisionInput,
+    SAFCFDecision as SAFCFDecision,
+)
 from math import exp, isclose, isfinite
 from numbers import Real
 from typing import Annotated, Literal
@@ -38,6 +90,7 @@ from .contracts_storage_window import StorageWindowTarget as StorageWindowTarget
 from .contracts_reserve import ReserveDeliveryPolicy as ReserveDeliveryPolicy
 from .contracts_reserve import ReserveRecoveryTask as ReserveRecoveryTask
 from .contracts_pq import (
+    JOINT_PQ_MODEL as JOINT_PQ_MODEL,
     PQPlanningInput as PQPlanningInput,
     PQPlanningWitness as PQPlanningWitness,
 )
@@ -192,6 +245,9 @@ class NetworkCandidateSelection(BaseModel):
         return self
 
 
+MAX_SOLVE_BUDGET_SECONDS = 1800
+
+
 class ComputationQualityPolicy(BaseModel):
     """Bounded offline solve budgets, not physical tolerances or a global optimum claim."""
 
@@ -203,7 +259,7 @@ class ComputationQualityPolicy(BaseModel):
 
     @model_validator(mode="after")
     def bounded_budgets(self) -> "ComputationQualityPolicy":
-        for values, cap in ((self.solve_seconds, 1800), (self.admm_iterations, 1000)):
+        for values, cap in ((self.solve_seconds, MAX_SOLVE_BUDGET_SECONDS), (self.admm_iterations, 1000)):
             if (
                 not values
                 or len(values) > 3
@@ -223,6 +279,10 @@ class OptimizationAttempt(BaseModel):
     feasible: bool
     objective_cny: float | None = None
     relative_gap: float | None = Field(default=None, ge=0)
+    model_lower_bound_cny: float | None = Field(default=None, exclude_if=lambda v: v is None)
+    model_digest: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    budget_exhausted: bool = Field(default=False, exclude_if=lambda v: not v)
+    reason: str | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class OptimizationQuality(BaseModel):
@@ -248,6 +308,14 @@ class OptimizationQuality(BaseModel):
         return self
 
 
+class AssessedIntervalPlanFailure(UncertifiedIntervalPlan):
+    """A failed planning window with the quality attempts that led to its rejection."""
+
+    def __init__(self, failure: UncertifiedIntervalPlan, quality: OptimizationQuality) -> None:
+        super().__init__(str(failure), ac_assessed=failure.ac_assessed, budget_exhausted=failure.budget_exhausted)
+        self.quality = quality
+
+
 class CoordinationBudgetEvidence(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
     iteration_budget: int = Field(ge=1)
@@ -265,6 +333,7 @@ class ComputationQualityReport(BaseModel):
     reference_optimizations: dict[str, tuple[OptimizationQuality, ...]]
     reference_coordination: tuple[CoordinationBudgetEvidence, ...]
     reference_ac_recovery: dict[str, ACRecoveryEvidence] = Field(default_factory=dict)
+    rolling_optimizations: dict[int, OptimizationQuality] = Field(default_factory=dict, exclude_if=lambda v: not v)
 
 
 class ReactivePlanningPolicy(BaseModel):
@@ -354,10 +423,12 @@ class StorageReservePolicy(BaseModel):
 
 
 class StorageReachabilityPolicy(BaseModel):
-    """Nominal held-response inner envelope; not disturbance/override immunity."""
+    """Current ramp-then-hold policy and its archived predecessor."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
-    version: Literal["storage-reachability-v1"] = "storage-reachability-v1"
+    version: Literal["storage-reachability-v1", "storage-reachability-v2"] = (
+        "storage-reachability-v2"
+    )
     power_tolerance_mw: float = Field(default=1e-6, gt=0)
     energy_tolerance_mwh: float = Field(default=1e-6, gt=0)
 
@@ -429,7 +500,9 @@ class StorageReachabilityEvidence(BaseModel):
     """Nominal command witness, not a certificate that feedback follows it."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
-    version: Literal["storage-reachability-v1"] = "storage-reachability-v1"
+    version: Literal["storage-reachability-v1", "storage-reachability-v2"] = (
+        "storage-reachability-v2"
+    )
     inputs: StorageReachabilityInput
     status: Literal["passed", "violated"]
     p_mw: tuple[float, ...]
@@ -440,6 +513,8 @@ class StorageReachabilityEvidence(BaseModel):
 
     @model_validator(mode="after")
     def aligned_witness(self) -> "StorageReachabilityEvidence":
+        if self.version != self.inputs.policy.version:
+            raise ValueError("storage reachability witness and policy versions differ")
         n = self.inputs.steps
         if (
             len(self.p_mw) != n
@@ -612,7 +687,6 @@ class ReferenceEconomics:
     realization_status: Literal["not_computed", "computed", "unavailable"] = (
         "not_computed"
     )
-    formal_ten_percent_requirement_certified: Literal[False] = False
 
 
 @dataclass(frozen=True)

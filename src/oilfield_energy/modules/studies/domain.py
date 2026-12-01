@@ -6,13 +6,40 @@ from datetime import timedelta
 
 from oilfield_energy.modules.control.contracts import BusSeries, PlantInputs
 
-from .contracts import StudySpec
+from .contracts import RegionalStudySpec
 
 
-def generate_profiles(spec: StudySpec, *, resolution: int, forecast: str) -> PlantInputs:
+def load_shape(hour: float, index: int) -> float:
+    return (
+        0.72
+        + 0.09 * math.exp(-(((hour - 9) / 2.5) ** 2))
+        + 0.18 * math.exp(-(((hour - 19) / 3) ** 2))
+        + 0.02 * math.sin(2 * math.pi * (hour + index) / 24)
+    )
+
+
+def wind_shape(hour: float, index: int) -> float:
+    return (
+        0.46
+        + 0.14 * math.sin(2 * math.pi * (hour + index * 2) / 24)
+        + 0.06 * math.sin(2 * math.pi * hour / 7)
+    )
+
+
+def pv_shape(hour: float) -> float:
+    return max(0.0, math.sin(math.pi * (hour - 6) / 12)) ** 1.6 * (
+        1 - 0.15 * math.exp(-(((hour - 13.3) / 0.6) ** 2))
+    )
+
+
+def generate_profiles(
+    spec: RegionalStudySpec, *, resolution: int, forecast: str
+) -> PlantInputs:
     if forecast not in ("day_ahead", "intraday", "plant") or resolution not in (1, 15):
         raise ValueError("unsupported profile mode")
-    rng = random.Random(spec.seed + {"day_ahead": 0, "intraday": 1, "plant": 2}[forecast])
+    rng = random.Random(
+        spec.seed + {"day_ahead": 0, "intraday": 1, "plant": 2}[forecast]
+    )
     count = spec.intervals * spec.interval_minutes // resolution
     times = [spec.start + timedelta(minutes=i * resolution) for i in range(count)]
     hours = [t.hour + t.minute / 60 for t in times]
@@ -24,14 +51,7 @@ def generate_profiles(spec: StudySpec, *, resolution: int, forecast: str) -> Pla
     for index, load in enumerate(spec.loads):
         values = tuple(
             round(
-                load.peak_mw
-                * (
-                    0.72
-                    + 0.09 * math.exp(-(((h - 9) / 2.5) ** 2))
-                    + 0.18 * math.exp(-(((h - 19) / 3) ** 2))
-                    + 0.02 * math.sin(2 * math.pi * (h + index) / 24)
-                )
-                * (1 + rng.uniform(-error, error)),
+                load.peak_mw * load_shape(h, index) * (1 + rng.uniform(-error, error)),
                 7,
             )
             for h in hours
@@ -40,7 +60,9 @@ def generate_profiles(spec: StudySpec, *, resolution: int, forecast: str) -> Pla
         load_q.append(
             BusSeries(
                 bus_id=load.bus_id,
-                values=tuple(round(v * math.tan(math.acos(load.power_factor)), 7) for v in values),
+                values=tuple(
+                    round(v * math.tan(math.acos(load.power_factor)), 7) for v in values
+                ),
             )
         )
     for index, resource in enumerate(spec.resources):
@@ -52,10 +74,7 @@ def generate_profiles(spec: StudySpec, *, resolution: int, forecast: str) -> Pla
                         0.90,
                         max(
                             0.15,
-                            0.46
-                            + 0.14 * math.sin(2 * math.pi * (h + index * 2) / 24)
-                            + 0.06 * math.sin(2 * math.pi * h / 7)
-                            + rng.uniform(-error, error),
+                            wind_shape(h, index) + rng.uniform(-error, error),
                         ),
                     ),
                     7,
@@ -71,9 +90,7 @@ def generate_profiles(spec: StudySpec, *, resolution: int, forecast: str) -> Pla
                         1.0,
                         max(
                             0.0,
-                            max(0.0, math.sin(math.pi * (h - 6) / 12)) ** 1.6
-                            * (1 - 0.15 * math.exp(-(((h - 13.3) / 0.6) ** 2)))
-                            * (1 + rng.uniform(-error, error)),
+                            pv_shape(h) * (1 + rng.uniform(-error, error)),
                         ),
                     ),
                     7,

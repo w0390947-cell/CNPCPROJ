@@ -77,6 +77,7 @@ def solve_with_reference_recovery(
     diagnose_regions: RegionalDiagnostics | None,
     initial_reference: ADMMResult | None = None,
     storage_enabled: bool = True,
+    allow_joint_recovery: bool = True,
     stage: Literal["day_ahead", "intraday"] = "intraday",
     coordinate_candidates: Callable[
         [
@@ -318,8 +319,10 @@ def solve_with_reference_recovery(
         network_candidate_policy=policy.network_candidates,
         import_limit_mw=case.cluster_import_limit_mw,
         attempt_candidates=attempt if coordinate_candidates is not None else None,
-        network_coordination_policy=policy.network_coordination,
+        network_coordination_policy=policy.network_coordination
+        if allow_joint_recovery
+        else None,
         attempt_joint=attempt_joint
-        if policy.network_coordination is not None
+        if policy.network_coordination is not None and allow_joint_recovery
         else None,
     )

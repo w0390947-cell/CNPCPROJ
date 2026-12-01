@@ -1,0 +1,258 @@
+{
+  "$defs": {
+    "EnergySoftBounds": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "enum": [
+            "hu-original-equations-v1",
+            "reachable-terminal-band-adapted-v1"
+          ],
+          "title": "Model",
+          "type": "string"
+        },
+        "lower_mwh": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Lower Mwh",
+          "type": "array"
+        },
+        "upper_mwh": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Upper Mwh",
+          "type": "array"
+        },
+        "degenerate_nodes": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Degenerate Nodes",
+          "type": "array"
+        },
+        "infeasible_nodes": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Infeasible Nodes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "model",
+        "lower_mwh",
+        "upper_mwh",
+        "degenerate_nodes",
+        "infeasible_nodes"
+      ],
+      "title": "EnergySoftBounds",
+      "type": "object"
+    },
+    "SAFCFRecoverySettings": {
+      "additionalProperties": false,
+      "properties": {
+        "band": {
+          "enum": [
+            "original-point",
+            "reachable-adapted"
+          ],
+          "title": "Band",
+          "type": "string"
+        },
+        "policy": {
+          "default": "safcf",
+          "enum": [
+            "safcf",
+            "online-only",
+            "offline-only",
+            "myopic",
+            "mpc"
+          ],
+          "title": "Policy",
+          "type": "string"
+        },
+        "offline_weight": {
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Offline Weight",
+          "type": "number"
+        },
+        "scenario_count": {
+          "default": 5,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Scenario Count",
+          "type": "integer"
+        },
+        "online_grid_points": {
+          "default": 5,
+          "maximum": 100,
+          "minimum": 2,
+          "title": "Online Grid Points",
+          "type": "integer"
+        },
+        "online_update_steps": {
+          "default": 12,
+          "minimum": 1,
+          "title": "Online Update Steps",
+          "type": "integer"
+        },
+        "temperature_cny_per_mwh": {
+          "default": 20,
+          "exclusiveMinimum": 0,
+          "title": "Temperature Cny Per Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "band"
+      ],
+      "title": "SAFCFRecoverySettings",
+      "type": "object"
+    },
+    "SAFCFRecoveryStep": {
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "title": "Index",
+          "type": "integer"
+        },
+        "energy_before_mwh": {
+          "title": "Energy Before Mwh",
+          "type": "number"
+        },
+        "energy_after_mwh": {
+          "title": "Energy After Mwh",
+          "type": "number"
+        },
+        "storage_output_mw": {
+          "title": "Storage Output Mw",
+          "type": "number"
+        },
+        "status": {
+          "enum": [
+            "optimal",
+            "infeasible",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "cost_cny": {
+          "title": "Cost Cny",
+          "type": "number"
+        },
+        "scenario_weights": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Scenario Weights",
+          "type": "array"
+        },
+        "forecast_publication_step": {
+          "title": "Forecast Publication Step",
+          "type": "integer"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "elapsed_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Elapsed Seconds"
+        }
+      },
+      "required": [
+        "index",
+        "energy_before_mwh",
+        "energy_after_mwh",
+        "storage_output_mw",
+        "status",
+        "cost_cny",
+        "scenario_weights",
+        "forecast_publication_step"
+      ],
+      "title": "SAFCFRecoveryStep",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "model": {
+      "const": "scalar-safcf-recovery-adapted-v1",
+      "default": "scalar-safcf-recovery-adapted-v1",
+      "title": "Model",
+      "type": "string"
+    },
+    "settings": {
+      "$ref": "#/$defs/SAFCFRecoverySettings"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "training_sha256": {
+      "title": "Training Sha256",
+      "type": "string"
+    },
+    "input_sha256": {
+      "title": "Input Sha256",
+      "type": "string"
+    },
+    "bounds": {
+      "$ref": "#/$defs/EnergySoftBounds"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/SAFCFRecoveryStep"
+      },
+      "title": "Steps",
+      "type": "array"
+    },
+    "complete": {
+      "title": "Complete",
+      "type": "boolean"
+    },
+    "terminal_error_mwh": {
+      "title": "Terminal Error Mwh",
+      "type": "number"
+    },
+    "total_cost_cny": {
+      "title": "Total Cost Cny",
+      "type": "number"
+    },
+    "original_network_reproduction": {
+      "const": false,
+      "default": false,
+      "title": "Original Network Reproduction",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "settings",
+    "seed",
+    "training_sha256",
+    "input_sha256",
+    "bounds",
+    "steps",
+    "complete",
+    "terminal_error_mwh",
+    "total_cost_cny"
+  ],
+  "title": "SAFCFRecoveryResult",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.modules.dispatch.contracts_safcf_study.SAFCFRecoveryResult; do not edit."
+}

@@ -27,3 +27,7 @@ On 2026-10-15, `tools/migrate_simulation_result_v2.py` migrated this transport f
 to schema 2.0.0: only the null `group_control` field and metadata schema version
 changed. All original physical, execution and economic evidence remains unchanged;
 this migration is not a fresh numerical run.
+
+The current transport fixture uses result schema 3.0.0. Its summary and checks
+use the current verdict rules. The original schema 2.0.0 receipt under
+`tests/fixtures/jobs/historical-single-result.json` exercises archive reads.

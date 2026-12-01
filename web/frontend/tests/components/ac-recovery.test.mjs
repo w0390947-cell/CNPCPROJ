@@ -13,7 +13,14 @@ const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 const module = { exports: {} };
-vm.runInNewContext(compiled, { exports: module.exports, require });
+vm.runInNewContext(compiled, {
+  exports: module.exports,
+  require: (name) => {
+    if (name.endsWith('.module.css')) return { default: {} };
+    if (name === '../../shared/ui/result-panel') return { panelClassName: 'panel', EvidenceTable: ({ children }) => React.createElement('table', null, children) };
+    return require(name);
+  },
+});
 const { ComputationQualityDetails } = module.exports;
 const quality = { policy: { relative_gap: 1e-4, version: 'quality-first-v1' }, reference_optimizations: {}, reference_coordination: [] };
 const render = (recovery) => renderToStaticMarkup(React.createElement(ComputationQualityDetails, {

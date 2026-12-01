@@ -1,0 +1,110 @@
+.diagram {
+  min-width: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.diagram figcaption {
+  color: var(--science-muted);
+  font-size: var(--ui-text-compact);
+}
+
+.diagram p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--science-muted);
+  font-size: var(--ui-text-compact);
+}
+
+.bar,
+.zoom,
+.details,
+.details label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+  min-width: 0;
+}
+
+.bar {
+  justify-content: space-between;
+}
+
+.bar h3 {
+  margin: 0;
+}
+
+.zoom button,
+.details :is(select, button) {
+  max-width: 100%;
+  min-block-size: var(--ui-control-height);
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--science-control-border);
+  border-radius: var(--science-radius);
+  color: var(--science-text);
+  background: var(--science-surface);
+  font: inherit;
+}
+
+.zoom button,
+.details button {
+  cursor: pointer;
+}
+
+.canvas {
+  min-width: 0;
+  height: clamp(250px, 40vw, 500px);
+  overflow: hidden;
+  border: 1px solid var(--science-border);
+  border-radius: var(--science-radius);
+  background: var(--science-subtle);
+  color: var(--science-accent);
+}
+
+.canvas > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.emptyCanvas {
+  display: grid;
+  block-size: 100%;
+  place-items: center;
+  padding: 1rem;
+  text-align: center;
+}
+
+.conductors {
+  --sld-pos: var(--science-accent);
+}
+
+.annotations,
+.flow,
+.arrow {
+  pointer-events: none;
+}
+
+.annotations text {
+  fill: var(--science-text);
+  font-size: var(--ui-text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.flowColor {
+  --sld-pos: var(--plot-teal, #197d71);
+}
+
+.arrow {
+  fill: var(--plot-teal, #197d71);
+  stroke: var(--science-surface);
+  stroke-width: 0.75;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow {
+    display: none;
+  }
+}

@@ -1368,6 +1368,7 @@ name = "oilfield-energy-optimization"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "clarabel" },
     { name = "cvxpy", version = "1.7.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "cvxpy", version = "1.9.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "fastapi" },
@@ -1397,6 +1398,7 @@ field-dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "clarabel", specifier = ">=0.11,<1" },
     { name = "cvxpy", specifier = ">=1.7" },
     { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "matplotlib", specifier = ">=3.8" },

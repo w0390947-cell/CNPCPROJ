@@ -1,0 +1,285 @@
+{
+  "$defs": {
+    "ClusterForecast": {
+      "additionalProperties": false,
+      "properties": {
+        "load_p_mw": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Load P Mw",
+          "type": "array"
+        },
+        "load_q_mvar": {
+          "items": {
+            "$ref": "#/$defs/Interval"
+          },
+          "title": "Load Q Mvar",
+          "type": "array"
+        },
+        "available_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Available Mw",
+          "type": "array"
+        }
+      },
+      "required": [
+        "load_p_mw",
+        "load_q_mvar",
+        "available_mw"
+      ],
+      "title": "ClusterForecast",
+      "type": "object"
+    },
+    "DeadlineTask": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "minLength": 1,
+          "title": "Task Id",
+          "type": "string"
+        },
+        "region": {
+          "minLength": 1,
+          "title": "Region",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "up",
+            "down"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "released_minute": {
+          "minimum": 0,
+          "title": "Released Minute",
+          "type": "integer"
+        },
+        "deadline_minute": {
+          "minimum": 0,
+          "title": "Deadline Minute",
+          "type": "integer"
+        },
+        "required_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Required Mw",
+          "type": "number"
+        },
+        "replaces_task_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replaces Task Id"
+        }
+      },
+      "required": [
+        "task_id",
+        "region",
+        "direction",
+        "released_minute",
+        "deadline_minute",
+        "required_mw"
+      ],
+      "title": "DeadlineTask",
+      "type": "object"
+    },
+    "ForecastRelease": {
+      "additionalProperties": false,
+      "properties": {
+        "release_id": {
+          "minLength": 1,
+          "title": "Release Id",
+          "type": "string"
+        },
+        "minute": {
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "load_fraction": {
+          "maximum": 0.025,
+          "minimum": -0.025,
+          "title": "Load Fraction",
+          "type": "number"
+        }
+      },
+      "required": [
+        "release_id",
+        "minute",
+        "load_fraction"
+      ],
+      "title": "ForecastRelease",
+      "type": "object"
+    },
+    "Frame": {
+      "additionalProperties": false,
+      "properties": {
+        "minute": {
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "states": {
+          "items": {
+            "$ref": "#/$defs/TubeState"
+          },
+          "title": "States",
+          "type": "array"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/DeadlineTask"
+          },
+          "title": "Tasks",
+          "type": "array"
+        },
+        "observed": {
+          "items": {
+            "$ref": "#/$defs/ClusterForecast"
+          },
+          "title": "Observed",
+          "type": "array"
+        },
+        "forecast_release": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ForecastRelease"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "minute",
+        "states",
+        "tasks",
+        "observed"
+      ],
+      "title": "Frame",
+      "type": "object"
+    },
+    "Interval": {
+      "additionalProperties": false,
+      "properties": {
+        "low": {
+          "title": "Low",
+          "type": "number"
+        },
+        "high": {
+          "title": "High",
+          "type": "number"
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "Interval",
+      "type": "object"
+    },
+    "TubeState": {
+      "additionalProperties": false,
+      "properties": {
+        "p_mw": {
+          "items": {
+            "type": "number"
+          },
+          "title": "P Mw",
+          "type": "array"
+        },
+        "q_mvar": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q Mvar",
+          "type": "array"
+        },
+        "energy_mwh": {
+          "title": "Energy Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "p_mw",
+        "q_mvar",
+        "energy_mwh"
+      ],
+      "title": "TubeState",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "frame": {
+      "$ref": "#/$defs/Frame"
+    },
+    "basic_device_claim": {
+      "title": "Basic Device Claim",
+      "type": "boolean"
+    },
+    "full_verdict": {
+      "enum": [
+        "passed",
+        "unknown"
+      ],
+      "title": "Full Verdict",
+      "type": "string"
+    },
+    "admissions": {
+      "items": {
+        "maxItems": 3,
+        "minItems": 3,
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Admissions",
+      "type": "array"
+    },
+    "current_network": {
+      "enum": [
+        "passed",
+        "unknown"
+      ],
+      "title": "Current Network",
+      "type": "string"
+    },
+    "network_reason": {
+      "default": "",
+      "title": "Network Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "frame",
+    "basic_device_claim",
+    "full_verdict",
+    "admissions",
+    "current_network"
+  ],
+  "title": "ServiceClaim",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.workflows.baseline_study.contracts.ServiceClaim; do not edit."
+}

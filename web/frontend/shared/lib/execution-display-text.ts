@@ -1,3 +1,55 @@
+import type { SimulationResult } from '../../lib/simulation-api';
+
+/** Older records have only the boolean verdict. Explicit assessment states take precedence. */
+export function validationStatus(item: {
+  assessment_status?: SimulationResult['validation_items'][number]['assessment_status'];
+  passed: boolean | null;
+}) {
+  return (
+    item.assessment_status ??
+    (item.passed == null ? 'unknown' : item.passed ? 'passed' : 'violated')
+  );
+}
+
+export function validationAnchor(
+  item: { code: string; scope?: string },
+  page = 'single',
+) {
+  return page + '-check-' + item.code + '-' + (item.scope ?? '');
+}
+
+/** Present the regional check using the network saved with this run. */
+export function validationExplanation(
+  item: Pick<
+    SimulationResult['validation_items'][number],
+    'code' | 'scope' | 'explanation'
+  >,
+  result?: Pick<
+    SimulationResult,
+    'single_execution' | 'cluster_execution'
+  > | null,
+): string {
+  if (
+    item.code !== 'POWER_FACTOR' ||
+    item.explanation !== '功率因数不低于项目下限'
+  ) {
+    return item.explanation;
+  }
+  const single = result?.single_execution;
+  const network =
+    single && single.region === item.scope
+      ? single.unified?.domain.network
+      : result?.cluster_execution?.safety?.domain.regions.find(
+          (r) => r.region === item.scope,
+        )?.network;
+  const label = item.scope
+    ? `${item.scope} 区域 PCC 功率因数下限`
+    : '区域 PCC 功率因数下限';
+  return network?.pf_min == null
+    ? '校核区域 PCC 功率因数是否达到算例设定的下限'
+    : `${label}为 ${network.pf_min}`;
+}
+
 /** Format explanatory prose only. Never apply to stored records, IDs or exports. */
 export function executionDisplayText(text: string | null | undefined): string {
   return (text ?? '')

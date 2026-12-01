@@ -1,8 +1,11 @@
+import { EvidenceSection } from './evidence-section';
 import type {
   DynamicTrackingPolicy,
   RegionalExecution,
 } from '@/shared/api/generated/cluster-execution';
-import styles from './dynamic-tracking.module.css';
+import { trackingAnchor } from './presentation';
+import { EvidenceTable, panelClassName } from '../../shared/ui/result-panel';
+import panel from '../../shared/ui/result-panel.module.css';
 
 const statusLabel = { passed: '通过', violated: '未通过', unknown: '无法确认' };
 const value = (number: number | null | undefined, unit = '') =>
@@ -21,8 +24,10 @@ const clock = (minute: number | null | undefined) =>
 export function DynamicTrackingDetails({
   regions,
   policy,
+  collapsible = false,
 }: {
   regions: RegionalExecution[];
+  collapsible?: boolean;
   policy?: DynamicTrackingPolicy | null;
 }) {
   const rows = regions.flatMap((region) =>
@@ -33,21 +38,26 @@ export function DynamicTrackingDetails({
   );
   if (!rows.length) return null;
   return (
-    <details className={styles.details}>
-      <summary>分钟级动态跟踪 · 响应时间与稳定后偏差</summary>
-      <p>
-        全程峰值包含目标切换后的暂态。响应期限后继续检查偏差，设备与电网安全约束始终逐分钟校核。
-      </p>
-      {policy?.maximum_response_minutes != null &&
-        policy.confirmation_samples != null && (
-          <p>
-            响应期限按每次变化计算，最长 {policy.maximum_response_minutes}{' '}
-            分钟；连续 {policy.confirmation_samples}{' '}
-            点确认。跨目标连续超限超过该最长时间仍判未通过。
-          </p>
-        )}
-      <div className={styles.scroll}>
-        <table>
+    <EvidenceSection
+      className={`${panelClassName} ${panel.disclosure}`}
+      collapsible={collapsible}
+      heading="h2"
+      titleClassName={panel.title}
+      title="分钟级动态跟踪 · 响应时间与稳定后偏差"
+    >
+      <div className={panel.disclosureBody}>
+        <p>
+          全程峰值包含目标切换后的暂态。响应期限后继续检查偏差，设备与电网安全约束始终逐分钟校核。
+        </p>
+        {policy?.maximum_response_minutes != null &&
+          policy.confirmation_samples != null && (
+            <p>
+              响应期限按每次变化计算，最长 {policy.maximum_response_minutes}{' '}
+              分钟；连续 {policy.confirmation_samples}{' '}
+              点确认。跨目标连续超限超过该最长时间仍判未通过。
+            </p>
+          )}
+        <EvidenceTable label="各区域动态跟踪结果">
           <caption>各区域动态跟踪结果</caption>
           <thead>
             <tr>
@@ -77,53 +87,60 @@ export function DynamicTrackingDetails({
               </tr>
             ))}
           </tbody>
-        </table>
-      </div>
-      {rows.map(({ region, axis, assessment: a }) => (
-        <details key={`${region}-${axis}`} className={styles.region}>
-          <summary>
-            {region} · {axis.toUpperCase()} · {a.transitions.length} 段目标 ·{' '}
-            {statusLabel[a.status]}
-          </summary>
-          <p>
-            全程 RMSE：{value(a.rmse, a.unit)}；连续超限最长{' '}
-            {a.longest_outside_band_minutes} 分钟；无效采样 {a.invalid_samples}{' '}
-            点。
-          </p>
-          <div className={styles.scroll}>
-            <table>
-              <caption>
-                {region} {axis.toUpperCase()} 目标切换与响应明细
-              </caption>
-              <thead>
-                <tr>
-                  <th>目标生效</th>
-                  <th>允许响应</th>
-                  <th>进入偏差带</th>
-                  <th>连续确认完成</th>
-                  <th>期限后最大偏差</th>
-                  <th>结论</th>
-                </tr>
-              </thead>
-              <tbody>
-                {a.transitions.map((t) => (
-                  <tr key={t.start_minute}>
-                    <th scope="row">{clock(t.start_minute)}</th>
-                    <td>{value(t.allowed_response_minutes, '分钟')}</td>
-                    <td>{value(t.entered_band_after_minutes, '分钟')}</td>
-                    <td>{value(t.confirmed_after_minutes, '分钟')}</td>
-                    <td>{value(t.post_deadline_max_error, a.unit)}</td>
-                    <td>{t.reason}</td>
+        </EvidenceTable>
+        {rows.map(({ region, axis, assessment: a }) => (
+          <EvidenceSection
+            key={`${region}-${axis}`}
+            className={panel.subsection}
+            collapsible={collapsible}
+            title={`${region} · ${axis.toUpperCase()} · ${a.transitions?.length ?? 0} 段目标 · ${statusLabel[a.status]}`}
+          >
+            <div className={panel.assumptions}>
+              <p>
+                全程 RMSE：{value(a.rmse, a.unit)}；连续超限最长{' '}
+                {a.longest_outside_band_minutes} 分钟；无效采样{' '}
+                {a.invalid_samples} 点。
+              </p>
+              <EvidenceTable
+                label={`${region} ${axis.toUpperCase()} 目标切换与响应明细`}
+              >
+                <caption>
+                  {region} {axis.toUpperCase()} 目标切换与响应明细
+                </caption>
+                <thead>
+                  <tr>
+                    <th>目标生效</th>
+                    <th>允许响应</th>
+                    <th>进入偏差带</th>
+                    <th>连续确认完成</th>
+                    <th>期限后最大偏差</th>
+                    <th>结论</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      ))}
-      <p>
-        耗时从目标生效起算；分钟曲线在每步响应后采样，仍以该步起始时刻标记。动态判据为软件仿真设置。
-      </p>
-    </details>
+                </thead>
+                <tbody>
+                  {a.transitions?.map((t) => (
+                    <tr
+                      key={t.start_minute}
+                      id={trackingAnchor(region, axis, t.start_minute)}
+                      tabIndex={-1}
+                    >
+                      <th scope="row">{clock(t.start_minute)}</th>
+                      <td>{value(t.allowed_response_minutes, '分钟')}</td>
+                      <td>{value(t.entered_band_after_minutes, '分钟')}</td>
+                      <td>{value(t.confirmed_after_minutes, '分钟')}</td>
+                      <td>{value(t.post_deadline_max_error, a.unit)}</td>
+                      <td className={panel.tableText}>{t.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </EvidenceTable>
+            </div>
+          </EvidenceSection>
+        ))}
+        <p>
+          耗时从目标生效起算；分钟曲线在每步响应后采样，仍以该步起始时刻标记。动态判据为软件仿真设置。
+        </p>
+      </div>
+    </EvidenceSection>
   );
 }

@@ -4,13 +4,15 @@ import json
 import platform
 from datetime import datetime, timezone
 from hashlib import sha256
-from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from oilfield_energy.workflows.field_dataset.contracts import Artifact
+from .runtime_versions import installed_versions
 
 
-def runtime_artifact(*, solver: str = "existing fixed-state AC backward-forward sweep") -> Artifact:
+def runtime_artifact(
+    *, solver: str = "existing fixed-state AC backward-forward sweep"
+) -> Artifact:
     package = Path(__file__).resolve().parents[2]
     source_files = [
         {
@@ -19,22 +21,19 @@ def runtime_artifact(*, solver: str = "existing fixed-state AC backward-forward 
         }
         for path in sorted(package.rglob("*.py"))
     ]
-    dependencies: dict[str, str] = {}
-    for name in (
-        "oilfield-energy-optimization",
-        "numpy",
-        "scipy",
-        "pydantic",
-        "openpyxl",
-        "cvxpy",
-        "pyscipopt",
-        "clarabel",
-        "osqp",
-    ):
-        try:
-            dependencies[name] = version(name)
-        except PackageNotFoundError:
-            dependencies[name] = "not-installed"
+    dependencies = installed_versions(
+        (
+            "oilfield-energy-optimization",
+            "numpy",
+            "scipy",
+            "pydantic",
+            "openpyxl",
+            "cvxpy",
+            "pyscipopt",
+            "clarabel",
+            "osqp",
+        )
+    )
     data: dict[str, object] = {
         "schema_version": "field-runtime-v1",
         "started_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -50,4 +49,6 @@ def runtime_artifact(*, solver: str = "existing fixed-state AC backward-forward 
         "random_seed": None,
         "reproducibility": "numerical tolerance; retain matching software separately",
     }
-    return Artifact("runtime.json", json.dumps(data, indent=2, allow_nan=False).encode())
+    return Artifact(
+        "runtime.json", json.dumps(data, indent=2, allow_nan=False).encode()
+    )

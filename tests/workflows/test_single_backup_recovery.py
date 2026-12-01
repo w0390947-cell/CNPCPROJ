@@ -72,7 +72,7 @@ def recovery_domain(*, reactive=True):
 def test_full_and_half_ac_reject_then_quarter_stops_pcs_and_certifies_complete_tail():
     d = recovery_domain()
     source = point_box(
-        TubeState(p_mw=(2, 0.2, 0), q_mvar=(0.5, 0, 1.3), energy_mwh=0.2)
+        TubeState(p_mw=(2, 0.2, 0), q_mvar=(0.5, 0, 1.3), energy_mwh=0.2025)
     )
     assert certify_unified_terminal(d)
     for fraction in (1, 0.5):
@@ -94,7 +94,7 @@ def test_full_and_half_ac_reject_then_quarter_stops_pcs_and_certifies_complete_t
         certify_device_transition(d.devices, source, scaled)
     plan = certify_unified_plan(d, source, 0)
     assert plan.commands[0].p_mw == (1.5, 0, 0)
-    assert plan.terminal.energy_mwh == source.energy_mwh
+    assert plan.terminal.energy_mwh.low == pytest.approx(0.2025 - 0.2 / 120 / 0.8)
     assert len(plan.commands) > 1
 
 
@@ -131,7 +131,7 @@ def test_failed_joint_task_retries_the_entire_scaled_tail():
             "energy_task": TerminalEnergyTask(
                 task_id="original",
                 deadline_step=1,
-                energy_mwh=I(low=0.9996, high=0.99965),
+                energy_mwh=I(low=0.99042, high=0.99045),
                 source="analytic one-cycle task",
             ),
         }
@@ -143,5 +143,5 @@ def test_failed_joint_task_retries_the_entire_scaled_tail():
     assert plan.commands[0].p_mw[1] == pytest.approx(0.018)
     assert plan.task_continuation is not None
     assert plan.task_continuation.task == d.energy_task
-    assert plan.task_continuation.deadline_energy_mwh.low >= 0.9996
-    assert plan.task_continuation.deadline_energy_mwh.high <= 0.99965
+    assert plan.task_continuation.deadline_energy_mwh.low >= 0.99042
+    assert plan.task_continuation.deadline_energy_mwh.high <= 0.99045

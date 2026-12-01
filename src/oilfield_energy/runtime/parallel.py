@@ -37,6 +37,11 @@ def _execute_isolated(function: Callable[[Input], Output], value: Input) -> Outp
         return function(value)
 
 
+def run_single_threaded(function: Callable[[], Output]) -> Output:
+    """Run an already isolated numerical decision with the shared thread limit."""
+    return _execute_isolated(lambda _: function(), None)
+
+
 class OwnedProcessPool:
     """One job's executor. Independent instances, bounded CPU, stable ordering.
 

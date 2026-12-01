@@ -4,33 +4,44 @@ from fractions import Fraction as F
 
 from oilfield_energy.modules.control.api import (
     balance_policy_command,
-    certify_device_transition,
     energy_return_command,
+)
+from oilfield_energy.modules.resources.api import (
+    certify_device_transition,
     execute_tube_command,
     point_box,
     tube_contains,
+    tube_hull,
 )
-from oilfield_energy.modules.control.contracts import TubeBox, TubeState
+from oilfield_energy.modules.resources.contracts import (
+    DeviceBox,
+    DeviceState,
+    TubeCommand,
+)
+
 from .certificates import (
     device_model_at,
     unified_network_box,
     validate_unified_observation,
 )
+from .contracts_preparation import PreparedUnifiedCycle
 from .contracts_unified import (
+    SingleForecastEnvelope,
     UnifiedDomain,
     UnifiedPlanCertificate,
-    SingleForecastEnvelope,
 )
-from .contracts_preparation import PreparedUnifiedCycle
+from .load_dynamics import endpoint_forecast, path_forecast
 
 
 def prepare_certified_cycle(
     domain: UnifiedDomain,
-    state: TubeState,
-    expected: TubeBox,
+    state: DeviceState,
+    expected: DeviceBox,
     step: int,
     plan: UnifiedPlanCertificate,
     observed: SingleForecastEnvelope,
+    *,
+    command_override: TubeCommand | None = None,
 ) -> PreparedUnifiedCycle:
     """Calculate a modeled response using the retained proof, without execution.
 
@@ -40,6 +51,8 @@ def prepare_certified_cycle(
     """
     k = step
     offset = k - plan.start_step
+    if domain.finite_backup is not None and (k >= len(domain.forecasts) or offset >= len(plan.commands)):
+        raise ValueError("执行分钟超出有限时段备用证书")
     if offset < 0 or not tube_contains(expected, state):
         raise ValueError("State or step lies outside the retained continuation")
     validate_unified_observation(domain, k, observed)
@@ -71,10 +84,18 @@ def prepare_certified_cycle(
             state,
             recovery.policies[recovery_offset],
         )
+    if command_override is not None:
+        command = command_override
     # Recompute the retained prefix against the observed state before commit.
-    source = point_box(state) if feedback_policy or energy_feedback else expected
+    source = point_box(state) if feedback_policy or energy_feedback or command_override is not None else expected
     transition = certify_device_transition(device_model_at(domain, k), source, command)
-    network = unified_network_box(domain, transition.path, observed)
+    network = unified_network_box(
+        domain,
+        transition.path,
+        path_forecast(domain, k)
+        if domain.research.within_step_disturbance == "bounded_load_change"
+        else observed,
+    )
     if not network.certified:
         raise ValueError(
             "observed predicted path fails its AC certificate: " + network.reason
@@ -90,7 +111,9 @@ def prepare_certified_cycle(
         assert recovery is not None
         if not tube_contains(recovery.tubes[recovery_offset + 1], after):
             raise ValueError("predicted energy feedback escaped its task tube")
-    endpoint = unified_network_box(domain, point_box(after), observed)
+    endpoint = unified_network_box(
+        domain, point_box(after), endpoint_forecast(domain, k, observed)
+    )
     p, q = endpoint.pcc_p_mw, endpoint.pcc_q_mvar
     if not endpoint.certified or p is None or q is None:
         raise ValueError("predicted endpoint has no AC enclosure")
@@ -101,6 +124,20 @@ def prepare_certified_cycle(
         if energy_feedback and recovery is not None
         else transition.endpoint
     )
+    if command_override is not None:
+        if tube_hull(expected_next, transition.endpoint) != expected_next:
+            raise ValueError("设备指令的响应超出已认证的后续状态范围")
+        if tracking is not None and tracking.deadline_step <= step + 1 <= tracking.guaranteed_until_step:
+            certified_endpoint = unified_network_box(
+                domain, transition.endpoint, endpoint_forecast(domain, k, observed)
+            )
+            p_box, q_box = certified_endpoint.pcc_p_mw, certified_endpoint.pcc_q_mvar
+            if (
+                not certified_endpoint.certified or p_box is None or q_box is None
+                or max(abs(p_box.low - tracking.target_p_mw), abs(p_box.high - tracking.target_p_mw)) > domain.p_band_mw
+                or max(abs(q_box.low - tracking.target_q_mvar), abs(q_box.high - tracking.target_q_mvar)) > domain.q_band_mvar
+            ):
+                raise ValueError("设备指令无法保持已接纳的 PCC 跟踪承诺")
     return PreparedUnifiedCycle(
         command=command,
         predicted_endpoint=after,

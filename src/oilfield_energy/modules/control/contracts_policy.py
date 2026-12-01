@@ -2,7 +2,12 @@
 
 from pydantic import Field, model_validator
 
-from .contracts_tube import TubeBox, TubeCommand, TubeValue
+from oilfield_energy.modules.resources.contracts import (
+    MultiDeviceBox,
+    TubeBox,
+    TubeCommand,
+    TubeValue,
+)
 
 
 class BalancePolicy(TubeValue, frozen=True):
@@ -54,5 +59,12 @@ class BalancePolicy(TubeValue, frozen=True):
 class PolicyTransition(TubeValue, frozen=True):
     endpoint: TubeBox
     path: TubeBox
+    balance_p_error_mw: float = Field(default=0, ge=0)
+    balance_q_error_mvar: float = Field(default=0, ge=0)
+
+
+class MultiDevicePolicyTransition(TubeValue):
+    endpoint: MultiDeviceBox
+    path: MultiDeviceBox
     balance_p_error_mw: float = Field(default=0, ge=0)
     balance_q_error_mvar: float = Field(default=0, ge=0)

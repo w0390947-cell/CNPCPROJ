@@ -1,0 +1,146 @@
+.canvas {
+  block-size: 450px;
+  min-inline-size: 0;
+  border: 1px solid var(--science-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--science-surface);
+}
+
+.canvas[data-compact='true'] {
+  block-size: 595px;
+}
+
+.canvas[data-both-solvers='true'] {
+  block-size: 520px;
+}
+
+.canvas[data-compact='true'][data-both-solvers='true'] {
+  block-size: 660px;
+}
+
+.node {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  min-block-size: 62px;
+  padding: 9px 11px;
+  border: 1px solid var(--science-border);
+  border-radius: 7px;
+  background: var(--science-surface);
+  color: var(--science-text);
+  line-height: 1.35;
+  font-size: var(--ui-text-compact);
+}
+
+.node span {
+  color: var(--science-muted);
+  font-size: var(--ui-text-caption);
+}
+
+.node[data-tone='running'] {
+  border-color: var(--science-accent);
+  background: var(--science-selected);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--science-accent) 18%, transparent);
+}
+
+.node[data-tone='running'] span {
+  color: var(--science-accent);
+}
+
+.node[data-tone='returned'] span {
+  color: var(--science-success);
+}
+
+.node[data-tone='error'] span {
+  color: var(--science-danger);
+}
+
+.node[data-tone='stale'] span {
+  color: var(--science-warning);
+}
+
+.node :global(.react-flow__handle) {
+  opacity: 0;
+}
+
+.canvas .transfer:global(.animated) path {
+  animation-duration: 850ms;
+  animation-iteration-count: 1;
+}
+
+.hint,
+.position,
+.timestamp {
+  color: var(--science-muted);
+  font-size: var(--ui-text-caption);
+}
+
+.navigation {
+  display: grid;
+  gap: 8px;
+}
+
+.navigation input {
+  width: 100%;
+  accent-color: var(--science-accent);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.actions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.actions :is(button, select) {
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 1px solid var(--science-border);
+  border-radius: 6px;
+  background: var(--science-surface);
+}
+
+.actions .primary {
+  color: white;
+  background: var(--science-accent);
+  border-color: var(--science-accent);
+}
+
+.actions :disabled {
+  opacity: 0.55;
+}
+
+.events {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--ui-text-caption);
+}
+
+.events li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+}
+
+.events li span:last-child {
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas .transfer:global(.animated) path {
+    animation: none;
+    stroke-dasharray: none;
+  }
+}

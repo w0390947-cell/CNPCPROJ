@@ -11,7 +11,7 @@ from oilfield_energy.ac_consistency import solve_case_ac_consistent
 from oilfield_energy.hierarchy_types import ADMMConfig
 from oilfield_energy.model import solve_case
 from oilfield_energy.regional_control import RegionalConvexController
-from oilfield_energy.service import ScenarioType, SimulationRequest, run_simulation
+from oilfield_energy.service import ScenarioType, SimulationRequest, SimulationResult, run_simulation
 from tests.legacy_case_fixture import build_synthetic_case
 
 
@@ -164,7 +164,16 @@ def test_real_service_preserves_reference_cost_when_regional_targets_are_infeasi
     # must not be priced as zero or replaced by the centralized cost.
     assert assessment.realized_regional_economic_cost_cny is None
     assert assessment.realization_status == "unavailable"
-    assert not assessment.formal_ten_percent_requirement_certified
+    assert "formal_ten_percent_requirement_certified" not in result.model_dump_json()
+    assert "economic_improvement_percent" not in result.comparison
+
+    archived = result.model_dump(mode="json")
+    archived["metadata"]["schema_version"] = "2.0.0"
+    archived["reference_economics"]["formal_ten_percent_requirement_certified"] = False
+    archived["executive_summary"]["economic_improvement_percent"] = 2.5
+    archived["comparison"]["economic_improvement_percent"] = 2.5
+    restored = SimulationResult.model_validate_json(json.dumps(archived))
+    assert restored.model_dump(mode="json") == result.model_dump(mode="json")
 
 
 def test_unconverged_service_preserves_costs_but_does_not_publish_numeric_gap():

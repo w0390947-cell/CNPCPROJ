@@ -8,12 +8,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+from tools.architecture_rules import audit, read_registry
+from tools.architecture_rules import imports as resolved_imports
+from tools.architecture_rules import violation as boundary_violation
+from tools.check_architecture import classify
+
 try:
     import tomllib
 except ModuleNotFoundError:
     import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
+ARCHITECTURE = read_registry(ROOT / "docs/architecture/modules.toml")
 PACKAGE = ROOT / "src/oilfield_energy"
 REGISTRY = tomllib.loads(
     (ROOT / "docs/architecture/modules.toml").read_text(encoding="utf-8")
@@ -22,93 +28,12 @@ PREFIX = "oilfield_energy."
 
 
 def imports(text, module):
-    package = module.rpartition(".")[0]
-    for node in ast.walk(ast.parse(text)):
-        if isinstance(node, ast.Import):
-            yield from (alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            target = node.module or ""
-            if node.level:
-                target = importlib.util.resolve_name("." * node.level + target, package)
-            yield target
+    for target, _symbol, _line in resolved_imports(text, module):
+        yield target
 
 
 def violation(source, target):
-    if target.split(".")[0] in {"tests", "examples", "experiments", "tools"}:
-        return True
-    if not target.startswith(PREFIX):
-        return False
-    if source.startswith(PREFIX + "kernel."):
-        return not target.startswith(PREFIX + "kernel.")
-    if target in {PREFIX + "kernel.enclosures", PREFIX + "kernel.intervals"}:
-        return False
-    if source.startswith(PREFIX + "runtime."):
-        return not target.startswith(PREFIX + "runtime.")
-    for item in REGISTRY["modules"]:
-        own = PREFIX + "modules." + item["name"] + "."
-        if source.startswith(own):
-            if not target.startswith(own):
-                allowed = {
-                    PREFIX + "modules." + name + ".contracts"
-                    for name in item["allow_contracts"]
-                }
-                if source[len(own) :].startswith(("api", "application")):
-                    allowed |= {
-                        PREFIX + "modules." + name + ".api"
-                        for name in item["allow_apis"]
-                    }
-                return target not in allowed
-            source_part, target_part = source[len(own) :], target[len(own) :]
-            if source_part == "contracts" or source_part.startswith("contracts_"):
-                return target_part != "contracts" and not target_part.startswith(
-                    "contracts_"
-                )
-            if source_part.startswith("domain") and target_part not in {
-                "contracts",
-                "domain",
-            }:
-                return not target_part.startswith("domain.")
-            return source_part.startswith(
-                ("application", "api")
-            ) and target_part.startswith("adapters.")
-    for item in REGISTRY["components"]:
-        if "/workflows/" not in item["path"]:
-            continue
-        workflow = item["path"].removeprefix("src/").replace("/", ".") + "."
-        if source.startswith(workflow):
-            allowed = {
-                PREFIX + "modules." + name for name in item.get("allow_public", [])
-            }
-            allowed |= {
-                PREFIX + "workflows." + name for name in item.get("allow_workflows", [])
-            }
-            return not (target.startswith(workflow) or target in allowed)
-    if source.startswith(PREFIX + "entrypoints."):
-        for handler in REGISTRY.get("entrypoint_handlers", []):
-            path = handler["path"].removeprefix("src/").removesuffix(".py").replace("/", ".")
-            if source == path:
-                return target not in handler["allow_public"]
-        return not (
-            target.startswith(PREFIX + "bootstrap.")
-            or target == PREFIX + "workflows.field_dataset.contracts"
-        )
-    if source.startswith(PREFIX + "bootstrap."):
-        if target.startswith(
-            (
-                PREFIX + "modules.",
-                PREFIX + "workflows.",
-                PREFIX + "bootstrap.",
-                PREFIX + "runtime.",
-            )
-        ):
-            return False
-        return not any(
-            source
-            == bridge["path"].removeprefix("src/").removesuffix(".py").replace("/", ".")
-            and target in bridge["imports"]
-            for bridge in REGISTRY["legacy_bridges"]
-        )
-    return True
+    return boundary_violation(source, target, ARCHITECTURE)
 
 
 def sources():
@@ -136,7 +61,7 @@ def test_registered_paths_owners_and_public_modules():
     assert {
         p.name
         for p in (PACKAGE / "modules").iterdir()
-        if p.is_dir() and p.name != "__pycache__"
+        if p.is_dir() and any(p.rglob("*.py"))
     } == {item["name"] for item in modules}
     for item in modules + REGISTRY["components"]:
         path = ROOT / item["path"]
@@ -150,13 +75,15 @@ def test_registered_paths_owners_and_public_modules():
 
 
 def test_dependency_graph_and_no_dynamic_bypass():
+    additions, _existing, resolved = classify(
+        audit(ROOT, ARCHITECTURE), ROOT / "docs/architecture/debt-baseline.toml"
+    )
+    assert not additions, additions
+    assert not resolved, "Close resolved baseline entries explicitly; do not keep stale exemptions"
     graph = {}
     for path, name in sources():
         text = path.read_text(encoding="utf-8")
         dependencies = set(imports(text, name))
-        assert not [
-            (name, target) for target in dependencies if violation(name, target)
-        ]
         for node in ast.walk(ast.parse(text)):
             if isinstance(node, ast.Call):
                 called = ast.unparse(node.func)
@@ -201,9 +128,9 @@ def test_checker_positive_and_negative_examples():
     assert violation(workflow + "api", PREFIX + "model")
     assert violation(module + "domain", "tests.helpers")
     assert violation(
-        PREFIX + "runtime.periodic", PREFIX + "modules.demo_simulation.api"
+        PREFIX + "runtime.periodic", PREFIX + "modules.studies.api"
     )
-    assert not violation(PREFIX + "bootstrap.demo", PREFIX + "runtime.periodic")
+    assert not violation(PREFIX + "bootstrap.research_lab", PREFIX + "runtime.periodic")
     assert not violation(module + "domain", PREFIX + "kernel.enclosures")
     assert violation(PREFIX + "kernel.enclosures", module + "contracts")
     assert violation(

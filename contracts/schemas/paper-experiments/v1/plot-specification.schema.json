@@ -1,0 +1,335 @@
+{
+  "$defs": {
+    "HeatmapCell": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "passed": {
+          "minimum": 0,
+          "title": "Passed",
+          "type": "integer"
+        },
+        "failed": {
+          "minimum": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "unknown": {
+          "minimum": 0,
+          "title": "Unknown",
+          "type": "integer"
+        },
+        "missing": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Missing",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "passed",
+        "failed",
+        "unknown"
+      ],
+      "title": "HeatmapCell",
+      "type": "object"
+    },
+    "HeatmapPanel": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "outcome_heatmap",
+          "default": "outcome_heatmap",
+          "title": "Kind",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "x_label": {
+          "title": "X Label",
+          "type": "string"
+        },
+        "y_label": {
+          "title": "Y Label",
+          "type": "string"
+        },
+        "x": {
+          "items": {
+            "type": "number"
+          },
+          "title": "X",
+          "type": "array"
+        },
+        "y": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Y",
+          "type": "array"
+        },
+        "cells": {
+          "items": {
+            "$ref": "#/$defs/HeatmapCell"
+          },
+          "title": "Cells",
+          "type": "array"
+        }
+      },
+      "required": [
+        "title",
+        "x_label",
+        "y_label",
+        "x",
+        "y",
+        "cells"
+      ],
+      "title": "HeatmapPanel",
+      "type": "object"
+    },
+    "PlotBand": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "x": {
+          "items": {
+            "type": "number"
+          },
+          "title": "X",
+          "type": "array"
+        },
+        "y": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Y",
+          "type": "array"
+        },
+        "low": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Low",
+          "type": "array"
+        },
+        "high": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "High",
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "x",
+        "y",
+        "low",
+        "high"
+      ],
+      "title": "PlotBand",
+      "type": "object"
+    },
+    "PlotLine": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "x": {
+          "items": {
+            "type": "number"
+          },
+          "title": "X",
+          "type": "array"
+        },
+        "y": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Y",
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "x",
+        "y"
+      ],
+      "title": "PlotLine",
+      "type": "object"
+    },
+    "PlotPanel": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "x_label": {
+          "title": "X Label",
+          "type": "string"
+        },
+        "y_label": {
+          "title": "Y Label",
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/PlotLine"
+              },
+              {
+                "$ref": "#/$defs/PlotBand"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
+        }
+      },
+      "required": [
+        "title",
+        "x_label",
+        "y_label",
+        "lines"
+      ],
+      "title": "PlotPanel",
+      "type": "object"
+    },
+    "PlotSource": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "sha256"
+      ],
+      "title": "PlotSource",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "default": "recorded-paper-plot-v1",
+      "enum": [
+        "recorded-paper-plot-v1",
+        "recorded-paper-plot-v2"
+      ],
+      "title": "Version",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "panels": {
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/PlotPanel"
+          },
+          {
+            "$ref": "#/$defs/HeatmapPanel"
+          }
+        ]
+      },
+      "maxItems": 512,
+      "minItems": 1,
+      "title": "Panels",
+      "type": "array"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/PlotSource"
+      },
+      "minItems": 1,
+      "title": "Sources",
+      "type": "array"
+    },
+    "note": {
+      "title": "Note",
+      "type": "string"
+    },
+    "formats": {
+      "default": [
+        "pdf",
+        "svg",
+        "png"
+      ],
+      "items": {
+        "enum": [
+          "pdf",
+          "svg",
+          "png"
+        ],
+        "type": "string"
+      },
+      "title": "Formats",
+      "type": "array"
+    }
+  },
+  "required": [
+    "title",
+    "panels",
+    "sources",
+    "note"
+  ],
+  "title": "PublicationPlot",
+  "type": "object",
+  "$comment": "Generated by tools/generate_baseline_study_schemas.py version 3; authority: oilfield_energy.modules.reporting.contracts.PublicationPlot; do not edit."
+}

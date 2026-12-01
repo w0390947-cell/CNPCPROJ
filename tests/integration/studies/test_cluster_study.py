@@ -12,7 +12,6 @@ from oilfield_energy.bootstrap.adapters.cluster_study import (
 from oilfield_energy.bootstrap.adapters.project_dataset import build_synthetic_case
 from oilfield_energy.bootstrap.adapters.cluster_execution import execution_inputs
 from oilfield_energy.network_model import validate_legacy_network_alignment
-from oilfield_energy.bootstrap.adapters.demo_case import build_bundle, case_from_bundle
 
 
 def test_contiguous_slice_preserves_network_ratings_permissions_and_native_tariff():
@@ -34,7 +33,7 @@ def test_contiguous_slice_preserves_network_ratings_permissions_and_native_tarif
                 np.testing.assert_array_equal(
                     values, getattr(original, key)[bus][27:31]
                 )
-    _, plants, _ = execution_inputs(case, packaged=False, events=[])
+    _, plants = execution_inputs(case, packaged=False, events=[])
     assert all(p.steps == 60 and p.step_minutes == 1 for p in plants.values())
     for grid in case.microgrids:
         for row in plants[grid.name].load_p:
@@ -92,16 +91,3 @@ def test_initial_state_must_be_complete_and_is_not_a_permission_to_exceed_rating
     grid = build_cluster_study().microgrids[0]
     with pytest.raises(ValueError, match="initial P/Q"):
         replace(grid, initial_resource_p_mw={"unknown": 1})
-
-
-def test_old_empty_planning_maps_decode_but_computed_envelopes_do_not():
-    bundle = build_bundle()
-    raw = dict(bundle.case)
-    raw.update(storage_reserves={}, reactive_plans={})
-    assert (
-        len(case_from_bundle(bundle.model_copy(update={"case": raw}), 8).microgrids)
-        == 3
-    )
-    raw["storage_reserves"] = {"SC": {"untrusted": True}}
-    with pytest.raises(ValueError, match="unexpected case fields"):
-        case_from_bundle(bundle.model_copy(update={"case": raw}), 8)

@@ -201,3 +201,30 @@ def test_same_observed_load_cancels_in_delivery_increment_but_not_network_limits
         demand_p_mw=row.inputs.demand_p_mw,
     )
     assert certify_reserve_service(restricted).status == "unknown"
+
+
+def test_ramp_range_includes_roundoff_of_the_new_endpoint():
+    from tests.support.baseline_study import small_study
+
+    policy = ReserveDeliveryPolicy(activation_slew_fraction_per_minute=1)
+    inputs = service(
+        network=small_study().domain.regions[0].network,
+        storage_bus=0,
+        demand_p_mw=(PowerInterval(low=2, high=2),),
+        demand_q_mvar=(PowerInterval(low=0, high=0),),
+        activation_headroom_mw=0.25,
+        required_mw=0.25,
+        initial_power_mw=-0.250000001,
+        response_alpha=1,
+        ramp_mw_per_minute=0.5000000015,
+        policy=policy,
+    )
+    proof = certify_reserve_service(inputs)
+    # Independent endpoint subtraction: both realized endpoints carry error.
+    rounded_endpoint = inputs.activation_headroom_mw + policy.response_roundoff_mw
+    assert proof.maximum_change_mw >= rounded_endpoint - inputs.initial_power_mw
+    assert proof.status == "unknown" and "one-minute ramp" in proof.reason
+    widened = certify_reserve_service(
+        inputs.model_copy(update={"ramp_mw_per_minute": 0.500000003})
+    )
+    assert widened.status == "certified", widened.reason

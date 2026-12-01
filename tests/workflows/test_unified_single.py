@@ -2,6 +2,7 @@
 
 import pytest
 
+from oilfield_energy.modules.studies.contracts import DeviceCommandEvent
 from oilfield_energy.modules.control.contracts import (
     TubeCommand,
     TubeDeviceModel,
@@ -79,7 +80,7 @@ def domain(*, sunset=None):
         ),
     )
     devices = TubeDeviceModel(
-        version="unified-device-v1",
+        version="cluster-device-v1",
         resources=resources,
         alpha_q=0.5,
         aggregate_q_ramp_mvar=0.9,
@@ -123,6 +124,17 @@ def domain(*, sunset=None):
     )
 
 
+def test_overlapping_device_ownership_keeps_individual_release_and_pcc_clocks():
+    wind = DeviceCommandEvent(event_type="device_pq_command", event_id="wind", target="A",
+                              device_id="wind", p_mw=0.5, q_mvar=0, start_minute=1, validity_minutes=2)
+    pcs = wind.model_copy(update={"device_id": "pcs", "event_id": "pcs", "start_minute": 2})
+    d = domain().model_copy(update={"device_command_events": (wind, pcs), "replan_on_command_release": True})
+    assert d.planning_starts(30, 15) == [0, 3, 4, 15]
+    assert d.automatic_window(3, 30, 15) == (3, False)
+    assert d.automatic_window(4, 30, 15) == (15, False)
+    assert d.model_copy(update={"replan_on_command_release": False}).planning_starts(30, 15) == [0, 15]
+
+
 def observation(d, step):
     f = d.forecasts[min(step, len(d.forecasts) - 1)]
     return f.model_copy(
@@ -133,7 +145,11 @@ def observation(d, step):
                         "p_mw": I(
                             low=(b.p_mw.low + b.p_mw.high) / 2,
                             high=(b.p_mw.low + b.p_mw.high) / 2,
-                        )
+                        ),
+                        "q_mvar": I(
+                            low=(b.q_mvar.low + b.q_mvar.high) / 2,
+                            high=(b.q_mvar.low + b.q_mvar.high) / 2,
+                        ),
                     }
                 )
                 for b in f.loads
@@ -446,7 +462,7 @@ def test_optimizer_failure_executes_certified_tail_and_integrates_energy_once():
         observation(d, 0), context_id=d.context_id, target=(2.5, 0.02), proposal=command
     )
     assert first.disposition == "economic"
-    assert first.after.energy_mwh == pytest.approx(1 - 0.2 / 0.95 / 60, abs=1e-15)
+    assert first.after.energy_mwh == pytest.approx(1 - 0.2 / 0.95 / 120, abs=1e-15)
     certificate = c.plans[-1]
     for k in range(1, 25):
         row = c.advance(
@@ -461,7 +477,7 @@ def test_optimizer_failure_executes_certified_tail_and_integrates_energy_once():
             if k < len(certificate.commands)
             else d.terminal_command
         )
-        assert row.after.energy_mwh == first.after.energy_mwh
+        assert row.after.energy_mwh == pytest.approx(1 - 0.2 / 0.95 / 60, abs=1e-15)
         assert row.deadline_step == 10
     assert c.state.p_mw == (0, 0, 0)
     evidence = UnifiedExecution(
@@ -533,3 +549,78 @@ def test_unsafe_storage_candidate_cannot_replace_available_backup():
     )
     assert row.disposition == "terminal" and row.after == initial()
     assert row.proposal_reason and len(c.plans) == 1
+
+
+@pytest.mark.parametrize("increment", [-0.04, 0.04])
+def test_minute_boundary_tracks_both_possible_end_loads_with_one_command(increment):
+    from math import sqrt
+
+    d = tracking_domain()
+    # At the first deadline the published load switches. Both endpoint
+    # realizations have the same present observation, state and command.
+    forecasts = []
+    for k, forecast in enumerate(d.forecasts):
+        bus = forecast.loads[1]
+        p = 3 + (increment if k >= 10 else 0)
+        bus = bus.model_copy(update={"p_mw": I(low=p - 0.01, high=p + 0.01)})
+        forecasts.append(
+            forecast.model_copy(update={"loads": (forecast.loads[0], bus)})
+        )
+    d = d.model_copy(
+        update={
+            "forecasts": tuple(forecasts),
+            "research": d.research.model_copy(
+                update={"within_step_disturbance": "bounded_load_change"}
+            ),
+        }
+    )
+    state = TubeState(p_mw=(0, 0, 0, 0), q_mvar=(0, 0, 0, 0.2), energy_mwh=1)
+    nominal = TubeCommand(p_mw=(1, 0.4, 0, 0), q_mvar=(0, 0, 0, 0.2))
+    target = (1.6, 0.1)
+    a = admit_tracking_target(d, state, 0, 10, target, nominal, "external", None, 10)
+    assert a.plan and a.plan.tracking, a.reason
+    controller = UnifiedSingleController(d, state)
+    for k in range(10):
+        row = controller.advance(
+            observation(d, k),
+            context_id=d.context_id,
+            target=target,
+            proposal=None,
+            target_plan=a.plan if k == 0 else None,
+            target_changed=k == 0,
+        )
+    # Closed-form high-voltage solution of the two-bus circuit at either
+    # end load, independently of the interval network proof.
+    for p in (3 + increment - 0.01, 3 + increment + 0.01):
+        for q in (0.29, 0.31):
+            dp = (p - sum(row.after.p_mw)) / 10
+            dq = (q - sum(row.after.q_mvar)) / 10
+            a0 = 1 - 2 * (0.01 * dp + 0.02 * dq)
+            v2 = (a0 + sqrt(a0**2 - 4 * (0.01**2 + 0.02**2) * (dp**2 + dq**2))) / 2
+            current2 = (dp**2 + dq**2) / v2
+            end_p, end_q = 10 * (dp + 0.01 * current2), 10 * (dq + 0.02 * current2)
+            for bounds, actual, wanted in zip(
+                (a.plan.tracking.pcc_p_mw[-1], a.plan.tracking.pcc_q_mvar[-1]),
+                (end_p, end_q),
+                target,
+                strict=True,
+            ):
+                assert bounds is not None and bounds.contains(actual)
+                assert wanted - 0.05 <= bounds.low <= bounds.high <= wanted + 0.05
+
+    # One command cannot cover an endpoint interval wider than twice the band.
+    last = forecasts[10]
+    wide = last.loads[1].model_copy(update={"p_mw": I(low=2.8, high=3.2)})
+    forecasts[10] = last.model_copy(update={"loads": (last.loads[0], wide)})
+    rejected = admit_tracking_target(
+        d.model_copy(update={"forecasts": tuple(forecasts)}),
+        state,
+        0,
+        10,
+        target,
+        nominal,
+        "external",
+        None,
+        10,
+    )
+    assert not rejected.accepted and rejected.attempted_targets == (target,)

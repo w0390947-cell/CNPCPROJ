@@ -1,0 +1,16 @@
+# Preserve the bytes of frozen engineering references and contract fixtures.
+/docs/architecture/baselines/20261108-source-manifest.json -text whitespace=cr-at-eol,blank-at-eol,space-before-tab,blank-at-eof
+/tests/fixtures/resources/*.json -text whitespace=cr-at-eol,blank-at-eol,space-before-tab,blank-at-eof
+/tests/fixtures/jobs/*.json -text
+/docs3/Code_Organization_Standard.md -text
+
+# Line endings are part of the six hashes in this synthetic dataset's manifest.
+/tests/fixtures/field_dataset/network.json text eol=lf
+/tests/fixtures/field_dataset/devices.json text eol=lf
+/tests/fixtures/field_dataset/point_mapping.json text eol=lf
+/tests/fixtures/field_dataset/operating_modes.json text eol=lf
+/tests/fixtures/field_dataset/settings.json text eol=lf
+/tests/fixtures/field_dataset/measurements.csv text eol=crlf
+
+# The Web case revision is the SHA-256 of its canonical UTF-8 bytes.
+/configs/cases/xinzhai-day.json -text

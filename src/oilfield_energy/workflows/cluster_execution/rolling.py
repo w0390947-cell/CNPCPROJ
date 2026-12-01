@@ -1,6 +1,9 @@
 """Causal ordering of synchronous cluster planning and continuous execution."""
 
 from collections.abc import Callable
+from contextlib import nullcontext
+
+from oilfield_energy.kernel.observability import ExecutionObserver
 
 from .contracts import ExecutionPolicy, RollingProgress, RollingUpdate
 
@@ -14,6 +17,7 @@ def run_feedback_loop(
     progress: Callable[[str], None],
     rolling_progress: Callable[[RollingProgress], None] | None = None,
     on_update: Callable[[RollingUpdate], None] | None = None,
+    trace: ExecutionObserver | None = None,
 ) -> tuple[RollingUpdate, ...]:
     """Advance only an adopted candidate or a retained certified continuation."""
     updates: list[RollingUpdate] = []
@@ -36,7 +40,13 @@ def run_feedback_loop(
         if rolling_progress is not None:
             rolling_progress(observation)
         try:
-            update = prepare(start, end, horizon_end)
+            if trace is not None:
+                trace.handoff(
+                    "feedback" if start else "execution", "rolling",
+                    "cycle_feedback" if start else "initial_state", minute=start,
+                )
+            with trace.span("rolling", minute=start) if trace is not None else nullcontext():
+                update = prepare(start, end, horizon_end)
         except (ValueError, RuntimeError, FloatingPointError) as exc:
             update = RollingUpdate(
                 start_minute=start,
@@ -63,7 +73,13 @@ def run_feedback_loop(
         if rolling_progress is not None:
             rolling_progress(observation.model_copy(update={"phase": "executing"}))
         try:
-            energy = advance(start, end)
+            if trace is not None:
+                trace.handoff(
+                    "rolling", "devices",
+                    "target_policy" if update.adopted else "retained_policy", minute=start,
+                )
+            with trace.span("devices", minute=start) if trace is not None else nullcontext():
+                energy = advance(start, end)
         except (ValueError, RuntimeError, FloatingPointError) as exc:
             updates.append(
                 update.model_copy(

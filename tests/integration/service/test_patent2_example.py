@@ -1,6 +1,7 @@
 """Protect the disclosure demo boundary without asserting solver-specific trajectories."""
 from hashlib import sha256
 import json
+from pathlib import Path
 from types import SimpleNamespace
 import asyncio
 
@@ -10,7 +11,7 @@ from fastapi import FastAPI
 
 from oilfield_energy.bootstrap.adapters import patent2_example as example
 from oilfield_energy.bootstrap.adapters.project_dataset import build_synthetic_case
-from oilfield_energy.service import SimulationRequest, run_simulation
+from oilfield_energy.service import SimulationResult, SimulationRequest, run_simulation
 from oilfield_energy.web_api import router, _jobs
 
 
@@ -55,8 +56,7 @@ def test_service_passes_explicit_study_instead_of_generic_four_point_day(monkeyp
         def model_copy(self, *, update):
             captured.update(update)
             return self
-    def run(request, progress, *, communication_fault, input_case, live_callback=None):
-        assert not communication_fault
+    def run(request, progress, *, input_case, live_callback=None, trace=None):
         assert live_callback is not None
         live_callback({'kind': 'test_callback_forwarded'})
         np.testing.assert_array_equal(input_case.time_hours, [0, .25, .5, .75])
@@ -93,9 +93,21 @@ def test_replay_failure_is_recorded_without_claiming_success(monkeypatch):
     assert result.replay_error == 'certificate mismatch'
 
 
-def test_http_preset_has_no_hidden_user_overrides(tmp_path, monkeypatch):
-    from oilfield_energy.bootstrap.adapters import patent2_library
-    monkeypatch.setattr(patent2_library, 'LIBRARY_ROOT', tmp_path)
+@pytest.mark.parametrize('scenario', ['normal', 'low_energy'])
+def test_offline_record_preserves_recorded_reachability_policy(scenario):
+    path = Path(__file__).resolve().parents[3] / "results" / "patent2_examples" / f"{scenario}.json"
+    if not path.is_file():
+        pytest.skip("offline research record is not available")
+    result = SimulationResult.model_validate_json(path.read_bytes())
+    inputs = result.patent2_evidence.inputs
+    assert result.request.patent2_case == inputs.scenario == scenario
+    assert sha256(inputs.input_snapshot_json.encode()).hexdigest() == inputs.input_sha256
+    execution = result.cluster_execution
+    assert result.patent2_evidence.replayed_minutes == len(execution.safety.steps) == 60
+    assert execution.policy.storage_reachability.version == 'storage-reachability-v1'
+
+
+def test_http_preset_has_no_hidden_user_overrides():
     captured=[]
     class Jobs:
         def create(self, request):
@@ -129,12 +141,6 @@ def test_http_preset_has_no_hidden_user_overrides(tmp_path, monkeypatch):
         assert (await call('GET','/api/patent2/inputs',query=b'scenario=wrong'))[0] == 422
         assert (await call('GET','/api/patent2/runs'))[1] == []
         assert (await call('GET','/api/patent2/inputs'))[1]['scenario'] == 'normal'
-        assert (await call('GET','/api/patent2/library'))[1] == []
-        assert (await call('GET','/api/patent2/library/normal'))[0] == 404
-        assert (await call('GET','/api/patent2/library/wrong'))[0] == 422
-        (tmp_path/'normal.json').write_text('{}',encoding='utf8')
-        assert (await call('GET','/api/patent2/library'))[1] == ['normal']
-        assert (await call('GET','/api/patent2/library/normal'))[0] == 422
     asyncio.run(check())
 
 

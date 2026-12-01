@@ -41,7 +41,15 @@ def policy(**changes):
     )
 
 
-def recover(case, *, config=None, calibration=None, storage=False, settings=None):
+def recover(
+    case,
+    *,
+    config=None,
+    calibration=None,
+    storage=False,
+    settings=None,
+    allow_joint_recovery=True,
+):
     settings = settings or policy()
     config = config or ADMMConfig(
         max_iterations=1000, network_model="branch-flow-socp-v1"
@@ -76,6 +84,7 @@ def recover(case, *, config=None, calibration=None, storage=False, settings=None
         coordinate=coordinate,
         coordinate_candidates=coordinate,
         storage_enabled=storage,
+        allow_joint_recovery=allow_joint_recovery,
         aggregate_pf_target=config.aggregate_pf_target,
         solve_regions=lambda w, r: {
             m.name: realize_regional_plan(request(w, m.name, r)) for m in w.microgrids
@@ -199,6 +208,12 @@ def test_joint_search_finds_new_combination_when_certified_candidate_pool_cannot
         == result.report
     )
     assert all(np.array_equal(m.pv_available_mw["pv"], [4.0]) for m in case.microgrids)
+    disabled = recover(
+        case, calibration=calibration, config=config, allow_joint_recovery=False
+    )
+    assert not disabled.report.accepted
+    assert all(row.joint_network is None for row in disabled.report.rounds)
+    assert disabled.report.rounds[0].candidate_selection.status == "no_joint_candidate"
 
 
 def test_joint_solver_keeps_storage_energy_and_integer_modes_for_whole_window():

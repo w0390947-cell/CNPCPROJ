@@ -3,19 +3,31 @@
 from math import exp
 
 from oilfield_energy.data import MicrogridData, ProjectCase
-from oilfield_energy.modules.control.contracts import (
-    TubeDeviceModel,
-    TubeResource,
-)
 from oilfield_energy.modules.power_flow.contracts import (
     EnvelopeBranch,
     PowerInterval,
     RadialEnvelope,
 )
+from oilfield_energy.modules.resources.contracts import (
+    TubeDeviceModel,
+    TubeResource,
+)
 from oilfield_energy.network_model import validate_legacy_network_alignment
 from oilfield_energy.workflows.cluster_execution.contracts import (
     ExecutionPolicy,
 )
+from oilfield_energy.workflows.single_execution.contracts import InitialBranch
+
+
+def single_branch_identities(microgrid: MicrogridData) -> tuple[InitialBranch, ...]:
+    """Use the same resolved branch order as the execution network."""
+    return tuple(
+        InitialBranch(
+            id=branch.name,
+            branch_kind="transformer" if branch.kind.value == "transformer" else "line",
+        )
+        for branch in validate_legacy_network_alignment(microgrid).branches
+    )
 
 
 def assemble_single_physical_model(
@@ -104,7 +116,7 @@ def assemble_single_physical_model(
             p=PowerInterval(low=-sp, high=sp),
             q=PowerInterval(low=-sq, high=sq),
             s_mva=st.s_max_mva,
-            alpha_p=1,
+            alpha_p=aq,
             ramp_p_mw=dynamics.p_ramp_mw_per_minute,
         )
     )

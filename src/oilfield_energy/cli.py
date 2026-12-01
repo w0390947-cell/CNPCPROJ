@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import csv
 from dataclasses import asdict, replace
 from pathlib import Path
 
 from .ac_consistency import solve_case_ac_consistent
 from .ac_power_flow import validate_ac_dispatch
 from .analysis import (
-    compare_results,
     validate_result,
     write_case_data,
     write_summary,
@@ -17,13 +17,7 @@ from .analysis import (
 )
 from .bootstrap.adapters.cluster_study import run_cluster_batch, run_cluster_study
 from .bootstrap.adapters.project_dataset import build_synthetic_case
-from .bootstrap.adapters.single_execution import (
-    prepare_single_case,
-    run_single_execution,
-    single_execution_policy,
-)
 from .field_data import write_field_data_audit
-from .modules.dispatch.api import assess_single_economic_requirement
 from .network_model import NetworkContingency
 from .network_scenarios import (
     NetworkOperatingPoint,
@@ -33,7 +27,7 @@ from .network_scenarios import (
     write_network_scenario_outputs,
 )
 from .plotting import plot_cluster, plot_microgrid
-from .service import ScenarioType, SimulationRequest, SolverOptions
+from .service import ScenarioType, SimulationRequest, SolverOptions, run_simulation
 
 
 def _require_success(label, result) -> None:
@@ -42,20 +36,35 @@ def _require_success(label, result) -> None:
 
 
 def run(steps: int, output: Path, time_limit: float) -> None:
+    if not 1 <= steps <= 96:
+        raise ValueError("run needs 1 to 96 quarter-hour single-grid intervals")
+    output.mkdir(parents=True, exist_ok=True)
+    print("Solving the single-microgrid case...")
+    single = run_simulation(SimulationRequest(steps=steps))
+    single_execution = single.single_execution
+    write_summary(output / "single_result.json", single.model_dump(mode="json"))
+    if single.timeseries:
+        aliases = {"min_voltage_pu": "minimum_voltage_pu", "max_voltage_pu": "maximum_voltage_pu", "loss_mw": "active_loss_mw"}
+        with (output / "single_timeseries.csv").open("w", newline="", encoding="utf-8-sig") as table:
+            fields = ("time_hour", "price_cny_per_mwh", "microgrid", "p_grid_optimized_mw",
+                      "q_grid_optimized_mvar", "power_factor", "wind_available_mw",
+                      "wind_used_mw", "pv_available_mw", "pv_used_mw", "storage_charge_mw",
+                      "storage_discharge_mw", "storage_energy_mwh", "svg_q_mvar", *aliases)
+            writer = csv.writer(table)
+            writer.writerow(fields)
+            for point in single.timeseries:
+                writer.writerow(single.metadata.region if key == "microgrid" else getattr(point, aliases.get(key, key))
+                                for key in fields)
+        plot_microgrid(output / "single_dispatch.png", [point.model_dump() for point in single.timeseries], single.metadata.region)
     case = build_synthetic_case(steps=steps)
-    single_names = ["SC"]
     cluster_names = [mg.name for mg in case.microgrids]
     exactness = {}
-    single_policy = single_execution_policy()
 
-    def solve_dispatch(label: str, names, *, storage_enabled: bool, cluster_coordination: bool):
-        planning_case = case if cluster_coordination else prepare_single_case(
-            case, names[0], storage_enabled=storage_enabled, policy=single_policy,
-        )
+    def solve_dispatch(label: str, *, storage_enabled: bool):
         checked = solve_case_ac_consistent(
-            planning_case, names,
+            case, cluster_names,
             storage_enabled=storage_enabled,
-            cluster_coordination=cluster_coordination,
+            cluster_coordination=True,
             time_limit_seconds=time_limit,
         )
         exactness[label] = {
@@ -68,38 +77,14 @@ def run(steps: int, output: Path, time_limit: float) -> None:
             raise RuntimeError(f"{label} failed AC consistency: {checked.stop_reason}")
         return checked.optimization
 
-    print("[1/4] Solving single-microgrid baseline...")
-    single_baseline = solve_dispatch(
-        "single_baseline", single_names,
-        storage_enabled=False, cluster_coordination=False,
-    )
-    _require_success("single baseline", single_baseline)
-    print("[2/4] Solving single-microgrid optimized case...")
-    single_optimized = solve_dispatch(
-        "single_optimized", single_names,
-        storage_enabled=True, cluster_coordination=False,
-    )
-    _require_success("single optimized", single_optimized)
-    print("[3/4] Solving three-microgrid baseline...")
-    cluster_baseline = solve_dispatch(
-        "cluster_baseline", cluster_names,
-        storage_enabled=False, cluster_coordination=True,
-    )
-    _require_success("cluster baseline", cluster_baseline)
-    print("[4/4] Solving three-microgrid coordinated case...")
-    cluster_optimized = solve_dispatch(
-        "cluster_optimized", cluster_names,
-        storage_enabled=True, cluster_coordination=True,
-    )
+    print("Solving three-microgrid coordinated case...")
+    cluster_optimized = solve_dispatch("cluster_optimized", storage_enabled=True)
     _require_success("cluster optimized", cluster_optimized)
 
-    output.mkdir(parents=True, exist_ok=True)
-    single_comparison = compare_results(single_baseline, single_optimized)
-    cluster_comparison = compare_results(cluster_baseline, cluster_optimized)
-    single_execution = run_single_execution(
-        case, single_optimized, single_names[0], storage_enabled=True,
-        time_limit_seconds=time_limit, packaged_inputs=True, events=[], policy=single_policy,
-    )
+    cluster_metrics = {
+        "optimized_economic_cost_cny": float(cluster_optimized.cluster["economic_cost_cny"]),
+        "optimized_peak_import_mw": float(cluster_optimized.cluster["peak_import_mw"]),
+    }
     cluster_result = None if steps < 4 else run_cluster_study(
         SimulationRequest(
             name="Cluster rolling study", scenario_type=ScenarioType.CLUSTER_COORDINATION,
@@ -109,17 +94,6 @@ def run(steps: int, output: Path, time_limit: float) -> None:
     )
     payload = {
         "case_notice": "全部网络与运行数据均为参数化模拟数据，不代表长庆油田真实数据。",
-        "economic_claim": {
-            "comparison_scope": "synthetic_no_storage_optimization_reference",
-            "formal_ten_percent_requirement_certified": assess_single_economic_requirement(
-                float(single_comparison["baseline_economic_cost_cny"]),
-                float(single_comparison["optimized_economic_cost_cny"]),
-            )[1],
-            "reason": (
-                "按已确认口径比较无储能优化方案与选定方案的计划综合成本；"
-                "本项独立于实际执行的安全、跟踪和运行成本评价。"
-            ),
-        },
         "network_formulation": "AC-consistent Branch Flow MISOCP",
         "ac_consistency": exactness,
         "steps": steps,
@@ -127,12 +101,13 @@ def run(steps: int, output: Path, time_limit: float) -> None:
         "single_microgrid": {
             "unified_execution": single_execution.model_dump(mode="json") if single_execution else None,
             "unified_execution_passed": single_execution.status == "passed" if single_execution else False,
-            "comparison": single_comparison,
-            "validation": validate_result(case, single_optimized, single_names),
-            "ac_power_flow_validation": validate_ac_dispatch(case, single_optimized, single_names),
-            "model_size": single_optimized.model_size,
-            "solver_message": single_optimized.message,
-            "mip_gap": single_optimized.mip_gap,
+            "dt_hours": single.metadata.dt_hours,
+            "comparison": single.comparison,
+            "validation": {"passed": single.executive_summary.overall_passed,
+                           "items": [item.model_dump(mode="json") for item in single.validation_items]},
+            "solver_message": single.solver.get("status"),
+            "mip_gap": single.solver.get("optimized", {}).get("relative_gap"),
+            "computation_quality": single.computation_quality.model_dump(mode="json") if single.computation_quality else None,
         },
         "multi_microgrid": {
             "execution_scope": "cluster-rolling-v1" if cluster_result else "reference_only",
@@ -140,7 +115,7 @@ def run(steps: int, output: Path, time_limit: float) -> None:
             if cluster_result and cluster_result.cluster_execution else None,
 
             "microgrid_count": len(cluster_names),
-            "comparison": cluster_comparison,
+            "comparison": cluster_metrics,
             "validation": validate_result(case, cluster_optimized, cluster_names),
             "ac_power_flow_validation": validate_ac_dispatch(case, cluster_optimized, cluster_names),
             "model_size": cluster_optimized.model_size,
@@ -150,25 +125,15 @@ def run(steps: int, output: Path, time_limit: float) -> None:
     }
     write_summary(output / "summary.json", payload)
     write_case_data(output / "synthetic_case.json", case)
-    write_timeseries_csv(output / "single_timeseries.csv", case, single_optimized, single_baseline, single_names)
-    write_timeseries_csv(output / "cluster_timeseries.csv", case, cluster_optimized, cluster_baseline, cluster_names)
-    plot_microgrid(output / "single_dispatch.png", case, single_optimized, single_baseline, "SC")
-    plot_cluster(output / "cluster_dispatch.png", case, cluster_optimized, cluster_baseline, cluster_names)
-    print(
-        "Single-microgrid synthetic no-storage reference difference: "
-        f"{single_comparison['economic_improvement_percent']:.2f}%"
-    )
-    print(
-        "Cluster synthetic no-storage reference difference: "
-        f"{cluster_comparison['economic_improvement_percent']:.2f}%"
-    )
+    write_timeseries_csv(output / "cluster_timeseries.csv", case, cluster_optimized, cluster_names)
+    plot_cluster(output / "cluster_dispatch.png", case, cluster_optimized, cluster_names)
     print(f"Results written to: {output.resolve()}")
     if cluster_result is not None and (
         cluster_result.cluster_execution is None or cluster_result.cluster_execution.status != "passed"
     ):
         raise RuntimeError("cluster rolling execution not certified; inspect saved execution evidence")
-    if single_execution is not None and single_execution.status != "passed":
-        raise RuntimeError("single-microgrid V2 execution not certified; inspect saved execution evidence")
+    if not single.executive_summary.overall_passed:
+        raise RuntimeError("single-microgrid checks did not all pass; inspect single_result.json")
 
 
 def run_cluster(
@@ -177,7 +142,6 @@ def run_cluster(
     time_limit: float,
     *,
     request_file: Path | None = None,
-    communication_fault: bool = False,
 ) -> None:
     """Compose the same request/service as the Web entry; save evidence before checking status."""
     request = (
@@ -185,7 +149,7 @@ def run_cluster(
         if request_file is not None
         else SimulationRequest(
             name="Cluster rolling study",
-            scenario_type=ScenarioType.COMMUNICATION_FAULT if communication_fault else ScenarioType.CLUSTER_COORDINATION,
+            scenario_type=ScenarioType.CLUSTER_COORDINATION,
             steps=steps,
             solver=SolverOptions(time_limit_seconds=time_limit),
         )
@@ -198,12 +162,10 @@ def run_cluster(
     print(f"Algorithm: {execution.algorithm_version}; execution: {execution.status}")
 
 
-def run_hierarchy(steps: int, output: Path, time_limit: float, include_fault_demo: bool) -> None:
+def run_hierarchy(steps: int, output: Path, time_limit: float) -> None:
     """Command alias only; the former Python algorithm and result format were retired."""
     print("hierarchical now calls cluster-rolling-v1; exports SimulationResult, not the former hierarchical report.")
     run_cluster(steps, output, time_limit)
-    if include_fault_demo:
-        run_cluster(steps, output / "fault_demo", time_limit, communication_fault=True)
 
 
 def run_field_audit(
@@ -281,16 +243,12 @@ def main() -> None:
         default="run",
         choices=["run", "cluster", "cluster-batch", "hierarchical", "field-audit", "network-scenarios", "compare-power-flow", "field-power-flow"],
     )
-    parser.add_argument("--steps", type=int, default=96, help="24-hour time steps (96 = 15 min)")
+    parser.add_argument("--steps", type=int, default=96, help="for run: single-grid quarter-hour intervals and cluster full-day points; 96 covers one day")
     parser.add_argument("--output", type=Path, default=Path("results"))
     parser.add_argument("--input", type=Path, help="JSON request for cluster/compare-power-flow/field-power-flow, or request array for cluster-batch")
     parser.add_argument("--at", help="field-power-flow target ISO timestamp with timezone")
     parser.add_argument("--demo", action="store_true", help="explicitly allow synthetic field-power-flow demo inputs")
-    parser.add_argument("--time-limit", type=float, default=180.0, help="seconds per solver call (cluster --input uses its solver options)")
-    parser.add_argument(
-        "--skip-fault-demo", action="store_true",
-        help="skip the additional full rolling communication-fault study (hierarchical alias only)",
-    )
+    parser.add_argument("--time-limit", type=float, default=180.0, help="seconds per solver call for cluster and network studies; single-grid budgets are managed")
     parser.add_argument(
         "--short-circuit-workbook", type=Path,
         default=Path("母线容量、阻抗.xlsx"),
@@ -324,7 +282,7 @@ def main() -> None:
     elif args.command == "cluster":
         run_cluster(args.steps, args.output, args.time_limit, request_file=args.input)
     elif args.command == "hierarchical":
-        run_hierarchy(args.steps, args.output, args.time_limit, not args.skip_fault_demo)
+        run_hierarchy(args.steps, args.output, args.time_limit)
     elif args.command == "network-scenarios":
         run_network_scenario_suite(args.steps, args.output, args.time_limit)
     elif args.command == "field-audit":

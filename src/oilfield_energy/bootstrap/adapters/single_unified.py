@@ -6,35 +6,47 @@ from datetime import datetime, timezone
 
 import numpy as np
 from numpy.typing import NDArray
+from pydantic import JsonValue
 
+from oilfield_energy.modules.studies.api import generate_external_cycle
+from oilfield_energy.modules.studies.contracts import ExternalCycle
 from oilfield_energy.data import ProjectCase
+from oilfield_energy.kernel.observability import ExecutionObserver
 from oilfield_energy.model import OptimizationResult
 from oilfield_energy.modules.control.contracts import (
     BusSeries,
     DeviceCheckpoint,
     PlantInputs,
-    TubeCommand,
-    TubeState,
 )
 from oilfield_energy.modules.dispatch.api import (
+    pq_witness_violation,
+    replay_pq_storage,
     single_planning_power_factor,
     storage_window_target,
 )
 from oilfield_energy.modules.dispatch.contracts import (
     CostRates,
-    PQPlanningInput,
     PQPlanningWitness,
 )
+from oilfield_energy.modules.power_flow.api import certified_ac_loss_bounds
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
+from oilfield_energy.modules.resources.api import point_box
+from oilfield_energy.modules.resources.contracts import (
+    TubeCommand,
+    TubeState,
+)
 from oilfield_energy.modules.studies.contracts import ScenarioEvent
 from oilfield_energy.workflows.cluster_execution.contracts import (
     ExecutionPolicy,
     RollingProgress,
 )
 from oilfield_energy.workflows.single_execution.api import (
+    RollingPlanner,
     build_unified_domain,
-    device_model_at,
+    find_invariant_standby,
+    select_finite_backup,
     run_unified_feedback,
+    initial_network_box,
 )
 from oilfield_energy.workflows.single_execution.contracts import (
     BoundedBusLoad,
@@ -43,9 +55,12 @@ from oilfield_energy.workflows.single_execution.contracts import (
     SingleEconomicProposal,
     SingleExecution,
     SingleForecastEnvelope,
+    SingleInitialNetwork,
+    SingleInitialPreview,
+    SingleInitialization,
     SingleResearchPolicy,
-    UnifiedDomain,
     TerminalEnergyTask,
+    UnifiedDomain,
 )
 
 from .cluster_execution import (
@@ -55,8 +70,8 @@ from .cluster_execution import (
 )
 from .cluster_rolling import forecast_grid, window_case
 from .project_dataset import build_synthetic_case
-from .single_model import assemble_single_physical_model
-from .single_planning import prepare_single_case
+from .single_model import assemble_single_physical_model, single_branch_identities
+from .single_planning import prepare_joint_pq, prepare_single_case
 from .single_provenance import SingleRunCapture, capture_single_inputs
 
 
@@ -77,6 +92,27 @@ def _checkpoint(domain: UnifiedDomain, state: TubeState, step: int) -> DeviceChe
     )
 
 
+def _start_observation(domain: UnifiedDomain, cycle: ExternalCycle) -> SingleForecastEnvelope:
+    sample = cycle.samples[0]
+    return SingleForecastEnvelope(
+        loads=tuple(
+            BoundedBusLoad(
+                bus=bus,
+                p_mw=PowerInterval(low=p, high=p),
+                q_mvar=PowerInterval(low=q, high=q),
+            )
+            for bus, p, q in zip(
+                domain.network.buses, sample.load_p_mw, sample.load_q_mvar, strict=True
+            )
+        ),
+        generation=tuple(
+            FirmGeneration(resource_id=r.resource_id, minimum_available_mw=a)
+            for r, a in zip(domain.devices.resources, sample.available_mw, strict=True)
+            if r.kind in ("wind", "pv")
+        ),
+    )
+
+
 class SingleNumericalPorts:
     def __init__(
         self,
@@ -90,6 +126,7 @@ class SingleNumericalPorts:
         seconds: float,
         reference_minutes: float,
         declared: SingleBoundaryRequest | None,
+        trace: ExecutionObserver | None = None,
     ) -> None:
         self.case, self.reference, self.region, self.domain, self.plant = (
             case,
@@ -104,49 +141,27 @@ class SingleNumericalPorts:
             seconds,
         )
         self.reference_minutes, self.declared = reference_minutes, declared
+        self.trace = trace
 
-    def observe(self, step: int) -> SingleForecastEnvelope:
-        mg = self.case.microgrids[0]
-        q = {b.bus_id: b.values[step] for b in self.plant.load_q}
-        return SingleForecastEnvelope(
-            loads=tuple(
-                BoundedBusLoad(
-                    bus=b.bus_id,
-                    p_mw=PowerInterval(low=b.values[step], high=b.values[step]),
-                    q_mvar=PowerInterval(low=q[b.bus_id], high=q[b.bus_id]),
-                )
-                for b in self.plant.load_p
-            ),
-            generation=tuple(
-                FirmGeneration(
-                    resource_id=mg.resource_id(
-                        "wind" if kind == "wind" else "pv", b.bus_id
-                    ),
-                    minimum_available_mw=b.values[step],
-                )
-                for kind, rows in (
-                    ("wind", self.plant.wind_available),
-                    ("pv", self.plant.pv_available),
-                )
-                for b in rows
-            ),
+    def external(self, step: int) -> ExternalCycle:
+        return generate_external_cycle(
+            self.plant,
+            self.domain.devices,
+            self.domain.network.buses,
+            step,
+            policy=self.policy.second_inputs,
         )
 
-    def propose(self, step: int, state: TubeState) -> SingleEconomicProposal:
+    def observe(self, step: int) -> SingleForecastEnvelope:
+        return _start_observation(self.domain, self.external(step))
+
+    def propose(self, step: int, state: TubeState, stop: int) -> SingleEconomicProposal:
         interval = round(self.case.assumptions.dt_hours * 60)
         reactive = self.policy.reactive_planning
         if reactive is None:
             raise ValueError(
                 "joint P/Q planning requires an explicit transition policy"
             )
-        transition_minutes = min(interval, reactive.transition_minutes)
-        if int(transition_minutes) != transition_minutes:
-            raise ValueError(
-                "joint P/Q transition must contain whole execution minutes"
-            )
-        stop = min(
-            step + self.policy.horizon_minutes, len(self.case.time_hours) * interval
-        )
         energy = np.asarray(
             self.reference.microgrids[self.region]["storage_energy_mwh"], dtype=float
         )
@@ -234,19 +249,14 @@ class SingleNumericalPorts:
             storage_enabled=self.storage_enabled,
             policy=self.policy,
             checkpoint=_checkpoint(self.domain, state, step),
-            joint_pq=PQPlanningInput(
-                start_step=step,
-                devices=self.domain.devices,
-                initial=state,
-                planning_steps=len(window.time_hours),
-                planning_minutes=interval,
-                transition_minutes=int(transition_minutes),
-                p_ceiling_mw=tuple(
-                    tuple(r.p.high for r in device_model_at(self.domain, k).resources)
-                    for k in range(step, stop + 1)
-                ),
+            joint_pq=prepare_joint_pq(
+                self.domain,
+                state,
+                step=step,
+                periods=len(window.time_hours),
+                interval=interval,
                 polygon_sides=window.assumptions.polygon_sides,
-                reserve_fraction=reactive.reserve_fraction,
+                policy=reactive,
             ),
         )
         p_target = (
@@ -259,17 +269,16 @@ class SingleNumericalPorts:
             if self.declared
             else None
         )
-        result, solved = realize_regional_plan(
-            RegionalPlanRequest(
-                window,
-                self.region,
-                p_target,
-                q_target,
-                self.storage_enabled,
-                self.seconds,
-                self.policy,
-            )
+        request = RegionalPlanRequest(
+            window, self.region, p_target, q_target, self.storage_enabled,
+            self.seconds, self.policy,
         )
+        def realize(item: RegionalPlanRequest):
+            if self.trace is None:
+                return realize_regional_plan(item)
+            return realize_regional_plan(item, trace=self.trace, trace_source="rolling")
+
+        result, solved = realize(request)
         pf_targets = (window.assumptions.pf_dispatch_target,)
         # Extra proposal headroom is a preference, never an extra physical limit.
         # A failed tighter solve may retry the declared planning target; both
@@ -281,17 +290,7 @@ class SingleNumericalPorts:
                     window.assumptions, pf_dispatch_target=base_pf_target
                 ),
             )
-            result, solved = realize_regional_plan(
-                RegionalPlanRequest(
-                    window,
-                    self.region,
-                    p_target,
-                    q_target,
-                    self.storage_enabled,
-                    self.seconds,
-                    self.policy,
-                )
-            )
+            result, solved = realize(replace(request, case=window))
             pf_targets = (*pf_targets, base_pf_target)
         command = None
         if result.status == "passed" and solved is not None:
@@ -337,7 +336,7 @@ def describe_single_forecast(case: ProjectCase, step_minutes: int) -> PlantInput
         )
 
     return PlantInputs(
-        start=datetime(2026, 9, 1, tzinfo=timezone.utc),
+        start=case.profile_start or datetime(2026, 9, 1, tzinfo=timezone.utc),
         step_minutes=step_minutes,
         load_p=series(mg.load_p_mw),
         load_q=series(mg.load_q_mvar),
@@ -347,8 +346,13 @@ def describe_single_forecast(case: ProjectCase, step_minutes: int) -> PlantInput
 
 
 def prepare_unified_single(
-    case: ProjectCase, region: str, *, storage_enabled: bool,
-    packaged_inputs: bool, events: list[ScenarioEvent], policy: ExecutionPolicy,
+    case: ProjectCase,
+    region: str,
+    *,
+    storage_enabled: bool,
+    packaged_inputs: bool,
+    events: list[ScenarioEvent],
+    policy: ExecutionPolicy,
     boundary: SingleBoundaryRequest | None = None,
     research: SingleResearchPolicy | None = None,
 ):
@@ -356,12 +360,15 @@ def prepare_unified_single(
     research = research or SingleResearchPolicy(
         forecast_interpolation="linear" if packaged_inputs else "hold"
     )
+    research = research.model_copy(
+        update={"within_step_disturbance": "bounded_load_change", "recertify_forecast_excursions": True}
+    )
     source = build_synthetic_case(steps=96) if packaged_inputs else case
     if packaged_inputs and source.dataset_sha256 != case.dataset_sha256:
         raise ValueError(
             "native forecast dataset identity differs from the reference study"
         )
-    intraday, plants, basis = execution_inputs(
+    intraday, plants = execution_inputs(
         source, packaged=packaged_inputs, events=events
     )
     intraday = replace(
@@ -369,6 +376,13 @@ def prepare_unified_single(
         microgrids=[m for m in intraday.microgrids if m.name == region],
         reactive_plans={},
         storage_reserves={},
+    )
+    # Only the captured scenario publishes its original held load schedule.
+    # Keep its original grid even if the optimizer uses a different update rate.
+    published_baseline = (
+        describe_single_forecast(intraday, round(intraday.assumptions.dt_hours * 60))
+        if not packaged_inputs and boundary is None
+        else None
     )
     intraday = forecast_grid(intraday, policy.update_minutes)
     mg = intraday.microgrids[0]
@@ -389,6 +403,8 @@ def prepare_unified_single(
         q_band_mvar=policy.q_tracking_tolerance_mvar,
         response_steps=policy.dynamic_tracking.maximum_response_minutes,
         declared=boundary,
+        published_baseline=published_baseline,
+        load_fraction=policy.second_inputs.load_fraction,
         energy_task=TerminalEnergyTask(
             task_id=f"{region}:terminal-storage-energy",
             deadline_step=total,
@@ -437,7 +453,112 @@ def prepare_unified_single(
             q_mvar=tuple(boundary.initial_state.q_mvar[i] for i in axis),
             energy_mwh=boundary.initial_state.energy_mwh,
         )
-    return domain, initial, intraday, plants, basis, total
+    return domain, initial, intraday, plants, total
+
+
+def _initialization(boundary: SingleBoundaryRequest | None) -> SingleInitialization:
+    return (
+        "declared_actual_state"
+        if boundary is not None and boundary.initial_state is not None
+        else "declared_safe_state"
+    )
+
+
+def prepare_joint_reference(
+    case: ProjectCase, region: str, *, storage_enabled: bool, policy: ExecutionPolicy
+) -> ProjectCase:
+    """Use the reference forecast and its declared safe start for the common model."""
+    reactive = policy.reactive_planning
+    if reactive is None:
+        raise ValueError("joint P/Q planning requires an explicit transition policy")
+    domain, initial, _, _, _ = prepare_unified_single(
+        case, region, storage_enabled=storage_enabled,
+        packaged_inputs=False, events=[], policy=policy,
+    )
+    interval = round(case.assumptions.dt_hours * 60)
+    return prepare_single_case(
+        case, region, storage_enabled=storage_enabled, policy=policy,
+        checkpoint=_checkpoint(domain, initial, 0),
+        joint_pq=prepare_joint_pq(
+            domain, initial, step=0, periods=len(case.time_hours),
+            interval=interval, polygon_sides=case.assumptions.polygon_sides,
+            policy=reactive,
+        ),
+    )
+
+
+def verify_joint_reference(
+    case: ProjectCase, result: OptimizationResult, region: str,
+) -> dict[str, str | float]:
+    """Detach reference-plan evidence from the solver and replay its PCS integral."""
+    inputs = case.joint_pq_plans.get(region)
+    if inputs is None:
+        return {}
+    data = result.microgrids[region]
+    witness = PQPlanningWitness.model_validate(data["joint_pq_witness"])
+    residual = pq_witness_violation(witness)
+    if witness.inputs != inputs or residual > 1e-6:
+        raise ValueError("single-grid reference P/Q witness does not replay")
+    (replay,) = replay_pq_storage(witness, tolerance_mwh=1e-6).values()
+    if not np.allclose(replay.energy_mwh, data["storage_energy_mwh"], atol=1e-6, rtol=0):
+        raise ValueError("single-grid reference PCS energy does not replay")
+    return {"planning_model_version": inputs.version, "nominal_pq_residual": residual}
+
+
+def _initial_network(
+    intraday: ProjectCase,
+    domain: UnifiedDomain,
+    initial: TubeState,
+    observation: SingleForecastEnvelope,
+    start: datetime,
+) -> SingleInitialNetwork:
+    certificate, sending_power = initial_network_box(domain, point_box(initial), observation)
+    try:
+        active_loss, _ = certified_ac_loss_bounds(domain.network, certificate)
+    except ValueError:
+        active_loss = None
+    return SingleInitialNetwork(
+        start=start,
+        observation=observation,
+        branches=single_branch_identities(intraday.microgrids[0]),
+        certificate=certificate,
+        branch_sending_p_mw_bounds=sending_power,
+        active_loss_mw=active_loss,
+    )
+
+
+def describe_single_initial(
+    case: ProjectCase,
+    region: str,
+    *,
+    storage_enabled: bool,
+    events: list[ScenarioEvent],
+    policy: ExecutionPolicy,
+    boundary: SingleBoundaryRequest | None,
+    research: SingleResearchPolicy | None,
+) -> SingleInitialPreview:
+    """Calculate the startup network using the same inputs as the execution worker."""
+    if case.dataset_sha256 is None:
+        raise ValueError("initial preview requires a frozen case revision")
+    domain, initial, intraday, plants, _ = prepare_unified_single(
+        case, region, storage_enabled=storage_enabled, packaged_inputs=False,
+        events=events, policy=policy, boundary=boundary, research=research,
+    )
+    external = generate_external_cycle(
+        plants[region], domain.devices, domain.network.buses, 0, policy=policy.second_inputs
+    )
+    start = describe_single_forecast(intraday, policy.update_minutes).start
+    return SingleInitialPreview(
+        revision=case.dataset_sha256,
+        region=region,
+        initialization=_initialization(boundary),
+        initial=initial,
+        network=domain.network,
+        devices=domain.devices,
+        initial_network=_initial_network(
+            intraday, domain, initial, _start_observation(domain, external), start
+        ),
+    )
 
 
 def run_unified_single(
@@ -451,23 +572,42 @@ def run_unified_single(
     events: list[ScenarioEvent],
     policy: ExecutionPolicy,
     progress: Callable[[RollingProgress], None] | None = None,
-    live: Callable[[dict], None] | None = None,
+    live: Callable[[dict[str, JsonValue]], None] | None = None,
     boundary: SingleBoundaryRequest | None = None,
     research: SingleResearchPolicy | None = None,
     input_capture: SingleRunCapture | None = None,
+    trace: ExecutionObserver | None = None,
 ) -> SingleExecution:
     if input_capture is None:
-        input_capture = capture_single_inputs(case, policy, {
-            "region": region, "storage_enabled": storage_enabled,
-            "time_limit_seconds": time_limit_seconds, "packaged_inputs": packaged_inputs,
-            "events": [event.model_dump(mode="json") for event in events],
-            "boundary": boundary.model_dump(mode="json") if boundary else None,
-            "research": research.model_dump(mode="json") if research else None,
-        }, phase="before_execution")
-    domain, initial, intraday, plants, basis, total = prepare_unified_single(
-        case, region, storage_enabled=storage_enabled, packaged_inputs=packaged_inputs,
-        events=events, policy=policy, boundary=boundary, research=research,
+        input_capture = capture_single_inputs(
+            case,
+            policy,
+            {
+                "region": region,
+                "storage_enabled": storage_enabled,
+                "time_limit_seconds": time_limit_seconds,
+                "packaged_inputs": packaged_inputs,
+                "events": [event.model_dump(mode="json") for event in events],
+                "boundary": boundary.model_dump(mode="json") if boundary else None,
+                "research": research.model_dump(mode="json") if research else None,
+            },
+            phase="before_execution",
+        )
+    domain, initial, intraday, plants, total = prepare_unified_single(
+        case,
+        region,
+        storage_enabled=storage_enabled,
+        packaged_inputs=packaged_inputs,
+        events=events,
+        policy=policy,
+        boundary=boundary,
+        research=research,
     )
+    witness = reference.microgrids[region].get("joint_pq_witness")
+    if witness is not None:
+        domain = find_invariant_standby(domain, initial) or select_finite_backup(
+            domain, initial, PQPlanningWitness.model_validate(witness), (),
+        )
     ports = SingleNumericalPorts(
         intraday,
         reference,
@@ -479,6 +619,7 @@ def run_unified_single(
         time_limit_seconds,
         case.assumptions.dt_hours * 60,
         boundary,
+        trace=trace,
     )
 
     def report(completed: int) -> None:
@@ -499,22 +640,36 @@ def run_unified_single(
             )
 
     input_forecast = describe_single_forecast(intraday, policy.update_minutes)
-    input_record = input_capture.with_execution({
-        "intraday_case": intraday,
-        "plant_inputs": plants[region].model_dump(mode="json"),
-        "domain": domain.model_dump(mode="json"),
-        "initial_state": initial.model_dump(mode="json"),
-        "total_steps": total, "update_steps": policy.update_minutes,
-        "reference_storage_energy_mwh": list(map(float, reference.microgrids[region]["storage_energy_mwh"])),
-        "reference_step_minutes": case.assumptions.dt_hours * 60,
-        "input_forecast": input_forecast.model_dump(mode="json"),
-    }, basis)
+    initialization = _initialization(boundary)
+    initial_network = _initial_network(
+        intraday, domain, initial, ports.observe(0), input_forecast.start
+    )
+    input_record = input_capture.with_execution(
+        {
+            "intraday_case": intraday,
+            "plant_inputs": plants[region].model_dump(mode="json"),
+            "domain": domain.model_dump(mode="json"),
+            "initial_state": initial.model_dump(mode="json"),
+            "total_steps": total,
+            "update_steps": policy.update_minutes,
+            "reference_storage_energy_mwh": np.asarray(
+                reference.microgrids[region]["storage_energy_mwh"], dtype=float
+            ).tolist(),
+            "reference_step_minutes": case.assumptions.dt_hours * 60,
+            "input_forecast": input_forecast.model_dump(mode="json"),
+        },
+    )
 
-    def publish(event: dict) -> None:
+    def publish(event: dict[str, JsonValue]) -> None:
         if live:
             if event["kind"] == "initial":
-                event = {**event, "input_forecast": input_forecast.model_dump(mode="json"),
-                         "input_record": input_record.model_dump(mode="json")}
+                event = {
+                    **event,
+                    "input_forecast": input_forecast.model_dump(mode="json"),
+                    "input_record": input_record.model_dump(mode="json"),
+                    "initialization": initialization,
+                    "initial_network": initial_network.model_dump(mode="json"),
+                }
             live(event)
 
     execution = run_unified_feedback(
@@ -525,10 +680,12 @@ def run_unified_single(
         initial_target=(boundary.target_p_mw, boundary.target_q_mvar)
         if boundary
         else (0, 0),
-        observe=ports.observe,
-        propose=ports.propose,
+        observe=lambda step: ports.observe(step) if step else initial_network.observation,
+        external=ports.external,
+        propose=RollingPlanner(policy.horizon_minutes, ports.propose),
         progress=report,
         live=publish if live else None,
+        **({"trace": trace} if trace is not None else {}),
     )
     last = execution.steps[-1].after if execution.steps else initial
     return SingleExecution(
@@ -558,11 +715,9 @@ def run_unified_single(
         ),
         storage_enabled=storage_enabled,
         policy=policy,
-        input_basis=basis,
-        initialization="declared_actual_state"
-        if boundary and boundary.initial_state
-        else "declared_safe_state",
+        initialization=initialization,
         initial_state=_checkpoint(domain, initial, 0),
+        initial_network=initial_network,
         last_completed_state=_checkpoint(domain, last, len(execution.steps)),
         total_minutes=total,
         completed_minutes=len(execution.steps),

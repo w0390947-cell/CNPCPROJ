@@ -210,30 +210,6 @@ def generate_dataset(config: Path | StudySpec, output: Path, store: ResultStore)
     add("study_recipe", "attachment", "study_recipe.json", raw)
     for name, values in (("day_ahead", day), ("intraday", intraday), ("plant", plant)):
         add(name, "attachment", name + ".json", values.model_dump_json(indent=2).encode())
-    add(
-        "scenario_catalog",
-        "attachment",
-        "scenarios.json",
-        json_bytes(
-            dict(
-                schema_version="SC-scenarios-v1",
-                seed=spec.seed,
-                cases=[
-                    "normal",
-                    "load_drop",
-                    "wind_trip",
-                    "bad_quality",
-                    "stale_telemetry",
-                    "voltage_violation",
-                    "nonconvergence",
-                ],
-                fault_start_minute=10,
-                fault_end_minute=15,
-                rearm_minute=20,
-                window_intervals=4,
-            )
-        ),
-    )
     artifacts.append(
         Artifact(
             "manifest.json",

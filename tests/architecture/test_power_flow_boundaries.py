@@ -8,29 +8,17 @@ from pathlib import Path
 
 import pytest
 
+from tools.architecture_rules import imports as resolved_imports
+from tools.architecture_rules import read_registry
+from tools.architecture_rules import violation as boundary_violation
+
 ROOT = Path(__file__).resolve().parents[2]
-PUBLIC = {
-    "oilfield_energy.modules.power_flow.api",
-    "oilfield_energy.modules.power_flow.contracts",
-}
+ARCHITECTURE = read_registry(ROOT / "docs/architecture/modules.toml")
+PUBLIC = ARCHITECTURE.public_paths("power_flow")
 
 
 def forbidden(module):
-    return module.split(".")[0] in {
-        "cvxpy",
-        "pyscipopt",
-        "scipy",
-        "os",
-        "pathlib",
-        "fastapi",
-        "tools",
-        "tests",
-    } or (
-        module.startswith("oilfield_energy.")
-        and not module.startswith("oilfield_energy.modules.power_flow.")
-        and module
-        not in {"oilfield_energy.kernel.enclosures", "oilfield_energy.kernel.intervals"}
-    )
+    return boundary_violation("oilfield_energy.modules.power_flow.application", module, ARCHITECTURE)
 
 
 def test_numerical_validation_has_no_io_solver_or_legacy_imports():
@@ -44,14 +32,9 @@ def test_numerical_validation_has_no_io_solver_or_legacy_imports():
 
 def test_shared_interval_primitives_do_not_hide_io_or_business_dependencies():
     for path in (ROOT / "src/oilfield_energy/kernel").glob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Import):
-                assert all(
-                    a.name.split(".")[0] in {"math", "fractions", "pydantic"}
-                    for a in node.names
-                )
-            elif isinstance(node, ast.ImportFrom):
-                assert node.module in {"math", "fractions", "pydantic"}
+        source = "oilfield_energy.kernel." + path.stem
+        for target, _symbol, _line in resolved_imports(path.read_text(encoding="utf-8"), source):
+            assert not boundary_violation(source, target, ARCHITECTURE)
 
 
 @pytest.mark.parametrize(
@@ -60,7 +43,7 @@ def test_shared_interval_primitives_do_not_hide_io_or_business_dependencies():
         "scipy.optimize",
         "oilfield_energy.network_model",
         "cvxpy",
-        "pathlib",
+        "sqlalchemy",
         "tests.support",
     ],
 )

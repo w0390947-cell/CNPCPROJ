@@ -9,8 +9,10 @@ from fractions import Fraction as F
 
 from oilfield_energy.kernel.enclosures import lower, upper
 from oilfield_energy.kernel.intervals import Interval
-from oilfield_energy.modules.control.contracts import TubeBox
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
+from oilfield_energy.modules.resources.contracts import (
+    TubeBox,
+)
 from oilfield_energy.workflows.single_execution.contracts import (
     BoundedBusLoad,
     FirmGeneration,

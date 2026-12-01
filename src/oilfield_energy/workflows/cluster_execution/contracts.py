@@ -6,9 +6,16 @@ from .contracts_safety import (
     ClusterRegionDomain as ClusterRegionDomain,
     ClusterForecast as ClusterForecast,
     ClusterSafetyEvidence as ClusterSafetyEvidence,
+    ClusterSafetyStep as ClusterSafetyStep,
+    ClusterContinuation as ClusterContinuation,
+    JointPathCertificate as JointPathCertificate,
+    ClusterReserveEvent as ClusterReserveEvent,
 )
 
 from typing import Literal, cast
+
+from oilfield_energy.modules.studies.contracts import SecondInputPolicy
+from oilfield_energy.modules.resources.contracts import TubeCommand
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -49,6 +56,7 @@ from .contracts_reserve import ReserveServiceInput as ReserveServiceInput
 from .contracts_reserve import ReserveServiceCertificate as ReserveServiceCertificate
 from .contracts_reserve import ReserveActivationCommand as ReserveActivationCommand
 from .contracts_reserve import ReserveResourceBox as ReserveResourceBox
+from .contracts_reserve import ReserveDeliveryObservation as ReserveDeliveryObservation
 
 ExecutionStageName = Literal["day_ahead", "intraday", "minute"]
 ExecutionStatus = Literal["passed", "violated", "unknown", "not_computed"]
@@ -88,6 +96,7 @@ class RollingProgress(EvidenceModel):
 class ExecutionPolicy(EvidenceModel):
     """Offline study tolerances, NOT customer-approved operating setpoints."""
 
+    second_inputs: SecondInputPolicy = Field(default_factory=SecondInputPolicy)
     p_tracking_tolerance_mw: float = Field(default=0.05, gt=0)
     q_tracking_tolerance_mvar: float = Field(default=0.05, gt=0)
     numerical_tolerance: float = Field(default=1e-6, gt=0)
@@ -122,7 +131,9 @@ class ExecutionPolicy(EvidenceModel):
     reactive_dynamics_version: (
         Literal["reactive-dynamics-v1", "cluster-device-v1"] | None
     ) = None
-    single_execution_version: Literal["unified-single-v7"] | None = None
+    single_execution_version: (
+        Literal["unified-single-v7", "unified-single-v8", "unified-single-v9"] | None
+    ) = None
     computation_quality: ComputationQualityPolicy | None = None
     # Historical records have neither restoration nor authorization to adopt it.
     ac_recovery: ACRecoveryPolicy | None = None
@@ -190,13 +201,19 @@ class ExecutionCheck(EvidenceModel):
 
 
 class RegionalExecution(EvidenceModel):
+    nominal_commands: tuple[TubeCommand, ...] = Field(default=(), exclude_if=lambda value: not value)
     region: str
     status: ExecutionStatus
     reason: str = ""
     solver_stop_reason: str | None = None
+    solver_relative_gap: float | None = Field(default=None, ge=0, exclude_if=lambda v: v is None)
+    solver_objective_cny: float | None = Field(default=None, exclude_if=lambda v: v is None)
+    solver_lower_bound_cny: float | None = Field(default=None, exclude_if=lambda v: v is None)
     optimization_quality: tuple[OptimizationQuality, ...] = ()
     ac_recovery: ACRecoveryEvidence | None = None
-    adoption_basis: Literal["standard", "ac_feasible_recovery", "ac_optimized_recovery"] = "standard"
+    adoption_basis: Literal[
+        "standard", "ac_feasible_recovery", "ac_optimized_recovery"
+    ] = "standard"
     checks: tuple[ExecutionCheck, ...] = ()
     economic_cost_cny: float | None = None
     time_minutes: tuple[float, ...] = ()
@@ -209,6 +226,9 @@ class RegionalExecution(EvidenceModel):
     q_target_samples_mvar: tuple[float | None, ...] = ()
     storage_power_mw: tuple[float, ...] = ()
     storage_energy_mwh: tuple[float, ...] = ()
+    storage_energy_by_id_mwh: dict[str, tuple[float, ...]] | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+    )
     storage_reachability: StorageReachabilityEvidence | None = None
     storage_reachability_windows: tuple[StorageReachabilityEvidence, ...] = ()
     # Device ID -> per-time-point evidence (plan or simulated response per stage).
@@ -222,12 +242,15 @@ class RegionalExecution(EvidenceModel):
     def adoption_checks_passed(self) -> bool:
         """Only explicitly authorized economic uncertainty is nonblocking."""
         return bool(self.checks) and all(
-            c.status == "passed" or (
-                c.code == "OPTIMIZATION_QUALITY" and c.status == "unknown"
+            c.status == "passed"
+            or (
+                c.code == "OPTIMIZATION_QUALITY"
+                and c.status == "unknown"
                 and self.adoption_basis == "ac_feasible_recovery"
                 and self.ac_recovery is not None
                 and self.ac_recovery.permits_feasible_adoption
-            ) for c in self.checks
+            )
+            for c in self.checks
         )
 
     @property
@@ -245,17 +268,27 @@ class RegionalExecution(EvidenceModel):
     def validate_evidence(self) -> "RegionalExecution":
         if self.adoption_basis != "standard":
             if self.ac_recovery is None or self.ac_recovery.outcome != "certified":
-                raise ValueError("restoration adoption requires its selected certificate")
+                raise ValueError(
+                    "restoration adoption requires its selected certificate"
+                )
             proven = self.ac_recovery.original_optimality == "proven"
             if (self.adoption_basis == "ac_optimized_recovery") != proven:
-                raise ValueError("adoption basis must preserve economic optimality semantics")
+                raise ValueError(
+                    "adoption basis must preserve economic optimality semantics"
+                )
             if not proven and not self.ac_recovery.permits_feasible_adoption:
                 raise ValueError("feasible-only adoption was not authorized")
         n = len(self.time_minutes)
-        if any(samples and len(samples) != n for samples in (
-            self.p_target_samples_mw, self.q_target_samples_mvar,
-        )):
-            raise ValueError("partial target samples must retain the execution time axis")
+        if any(
+            samples and len(samples) != n
+            for samples in (
+                self.p_target_samples_mw,
+                self.q_target_samples_mvar,
+            )
+        ):
+            raise ValueError(
+                "partial target samples must retain the execution time axis"
+            )
         witness = self.storage_reachability
         if witness is not None and (
             witness.p_mw != self.storage_power_mw
@@ -344,11 +377,14 @@ class RegionalExecution(EvidenceModel):
             raise ValueError("execution trajectories must share the same time axis")
         if self.storage_energy_mwh and len(self.storage_energy_mwh) not in (n, n + 1):
             raise ValueError("invalid energy trajectory length")
+        if self.storage_energy_by_id_mwh is not None and (
+            not self.storage_energy_by_id_mwh.keys() <= self.resource_p_mw.keys()
+            or any(len(row) != n + 1 for row in self.storage_energy_by_id_mwh.values())
+        ):
+            raise ValueError("independent storage trajectories must include initial and every interval end")
         if any(b <= a for a, b in zip(self.time_minutes, self.time_minutes[1:])):
             raise ValueError("execution time must be strictly increasing")
-        if self.status == "passed" and (
-            not n or not self.adoption_checks_passed
-        ):
+        if self.status == "passed" and (not n or not self.adoption_checks_passed):
             raise ValueError("a pass requires complete successful evidence")
         return self
 
@@ -796,6 +832,7 @@ class ClusterExecution(EvidenceModel):
             "cluster-rolling-v4",
             "cluster-rolling-v5",
             "cluster-rolling-v6",
+            "fleet-joint-interval-v1",
         ]
         | None
     ) = None
@@ -803,7 +840,7 @@ class ClusterExecution(EvidenceModel):
     status: ExecutionStatus
     storage_enabled: bool
     policy: ExecutionPolicy
-    input_basis: str
+    input_basis: str | None = Field(default=None, exclude=True)
     dataset_sha256: str | None = None
     stages: tuple[ExecutionStage, ...]
     scope: Literal["synthetic_execution"] = "synthetic_execution"

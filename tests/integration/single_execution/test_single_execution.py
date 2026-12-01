@@ -170,8 +170,8 @@ def test_execution_tracking_failure_cannot_be_hidden_by_safe_plans(monkeypatch):
 
     original = adapter.SingleNumericalPorts.propose
 
-    def unreachable(self, step, state):
-        proposal = original(self, step, state)
+    def unreachable(self, step, state, stop):
+        proposal = original(self, step, state, stop)
         # Exercise external goal rejection, rather than corrupting the bound
         # internal economic point (which must fail before target admission).
         return proposal.model_copy(
@@ -217,22 +217,32 @@ def test_cli_uses_the_same_independent_workflow(monkeypatch, tmp_path):
     import json
 
     import oilfield_energy.cli as cli
+    from oilfield_energy import service
+    from tests.integration.service.test_fleet_submission import startup_profile
 
-    run = cli.run_single_execution
     monkeypatch.setattr(cli, "build_synthetic_case", lambda steps: small_case())
     monkeypatch.setattr(cli, "plot_microgrid", lambda *args, **kwargs: None)
     monkeypatch.setattr(cli, "plot_cluster", lambda *args, **kwargs: None)
 
-    def explicit_case(*args, **kwargs):
-        # This fixture is a 30-minute captured case, not the packaged full day.
-        kwargs["packaged_inputs"] = False
-        return run(*args, **kwargs)
+    def quick_case(region, steps):
+        from dataclasses import replace
 
-    monkeypatch.setattr(cli, "run_single_execution", explicit_case)
+        profile = startup_profile(region, 2, 0.1)
+        study = profile.study.model_copy(update={
+            "p_load_mw": profile.study.p_load_mw[:steps],
+            "q_load_mvar": profile.study.q_load_mvar[:steps],
+            "purchase_price": profile.study.purchase_price[:steps],
+            "wind": tuple(r.model_copy(update={"available_mw": r.available_mw[:steps]}) for r in profile.study.wind),
+        })
+        return replace(profile, study=study)
+
+    monkeypatch.setattr(service, "packaged_single_profile", quick_case)
     cli.run(2, tmp_path, 30)
     summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
     evidence = summary["single_microgrid"]["unified_execution"]
     assert evidence["completed_minutes"] == 30
     assert len(evidence["unified"]["economic_proposals"]) == 2
     assert summary["single_microgrid"]["unified_execution_passed"]
+    single = service.SimulationResult.model_validate_json((tmp_path / "single_result.json").read_bytes())
+    assert single.computation_quality.policy.version == "quality-first-v1"
     assert summary["multi_microgrid"]["execution_scope"] == "reference_only"

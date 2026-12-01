@@ -91,7 +91,7 @@ export function CoordinationTopologyRegion({
       </div>
       <footer>
         {faulted ? <Activity size={14} /> : <Network size={14} />}
-        {faulted ? '通信故障回放' : '统一数据集区域模型'}
+        {faulted ? '区域协调状态' : '统一数据集区域模型'}
       </footer>
     </article>
   );
