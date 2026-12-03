@@ -15,7 +15,8 @@ from oilfield_energy.modules.dispatch.contracts import (
     CoordinationSnapshot,
     ReferenceEconomics,
 )
-from oilfield_energy.modules.power_flow.contracts import ClusterValidation
+from oilfield_energy.modules.power_flow.contracts import ClusterValidation, ExecutionNetworkAssessment
+from oilfield_energy.modules.power_flow.api import DailyPowerFactorAssessment
 from oilfield_energy.modules.studies.contracts import (
     CommunicationEventExecution,
     ScenarioEvent,
@@ -31,8 +32,8 @@ from oilfield_energy.service import (
     TopologyNode,
 )
 from oilfield_energy.web_api import app
-from oilfield_energy.workflows.cluster_execution.contracts import ClusterExecution
-from oilfield_energy.workflows.single_execution.contracts import SingleExecution
+from oilfield_energy.workflows.cluster_execution.contracts import ClusterExecution, ClusterObjectiveReport
+from oilfield_energy.workflows.single_execution.contracts import ExecutionBill, SingleExecution
 from oilfield_energy.workflows.research_case.contracts import OperatingEvidence
 from oilfield_energy.workflows.single_execution.contracts_example import SingleExampleInputs
 from oilfield_energy.bootstrap.adapters.cluster_live import ClusterLiveEvent
@@ -149,7 +150,13 @@ def artifacts(root: Path) -> dict[Path, str]:
         )
         + "\n",
         root / "web/frontend/shared/api/generated/economics.ts": type_bundle(
-            ReferenceEconomics
+            ReferenceEconomics, ExecutionBill, ClusterObjectiveReport
+        ),
+        root / "web/frontend/shared/api/generated/daily-power-factor.ts": type_bundle(
+            DailyPowerFactorAssessment
+        ),
+        root / "web/frontend/shared/api/generated/execution-network.ts": type_bundle(
+            ExecutionNetworkAssessment
         ),
         root / "web/frontend/shared/api/generated/job-status.ts": type_bundle(
             JobStatus, RunHistoryEntry

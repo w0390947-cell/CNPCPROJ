@@ -30,6 +30,11 @@ from .fleet_feedback import (
     FleetClusterWindow as FleetClusterWindow,
     run_device_feedback as run_device_feedback,
 )
+from .network_objectives import (
+    combine_objectives as combine_objectives,
+    observe_objectives as observe_objectives,
+    summarize_objectives as summarize_objectives,
+)
 from .recovery import (
     RecoveryResult as RecoveryResult,
 )
@@ -57,6 +62,7 @@ from .safety_certificates import (
 )
 from .safety_certificates import settled as cluster_terminal_contains
 from .safety_commands import commands_for_endpoints as project_cluster_endpoints
+from .safety_commands import terminal_energy_commands as project_cluster_energy_checkpoint
 from .safety_controller import ClusterSafetyController as ClusterSafetyController
 from .safety_network import NetworkCertificateCache as NetworkCertificateCache
 from .safety_network import bind_cluster_domain as bind_cluster_domain
@@ -67,6 +73,8 @@ from .safety_network import enclose_cluster_cost_power as enclose_cluster_cost_p
 from .safety_network import model_at as cluster_model_at
 from .safety_network import nodal_demands as cluster_nodal_demands
 from .safety_replay import replay_cluster_safety as replay_cluster_safety
+from .finite_backup import certify_finite_step as certify_cluster_finite_step
+from .finite_backup import finite_continuation as cluster_finite_continuation
 from .safety_reserve import certify_state_reserve as certify_cluster_state_reserve
 from .safety_verification import continuation_box_at as cluster_continuation_box_at
 from .safety_verification import (
@@ -81,6 +89,8 @@ __all__ = [
     "enclose_cluster_cost_power",
     "ClusterSafetyController",
     "replay_cluster_safety",
+    "certify_cluster_finite_step",
+    "cluster_finite_continuation",
     "verify_cluster_continuation",
     "bind_cluster_domain",
     "cluster_model_at",
@@ -93,6 +103,7 @@ __all__ = [
     "cluster_continuation_box_at",
     "certify_full_reserve_box",
     "project_cluster_endpoints",
+    "project_cluster_energy_checkpoint",
     "construct_cluster_initial_continuation",
     "construct_continuation_steps",
     "certify_cluster_joint_boxes",

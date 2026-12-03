@@ -59,13 +59,15 @@ def _window_record(window: FleetClusterWindow, total: int, interval: int, horizo
                    economic_minutes: int, continuation: bool) -> RollingUpdate:
     start = window.start_minute
     end = min(total, start + interval)
+    planned_end = int(window.regions[0].time_minutes[-1]) + interval if window.regions else start + horizon
     return RollingUpdate(
         start_minute=start, end_minute=end,
-        horizon_end_minute=total if start == 0 else min(total, start + horizon),
+        horizon_end_minute=total if start == 0 else min(total, planned_end),
         adopted=economic_minutes > 0, continuation_available=continuation,
         status="passed" if economic_minutes == end - start else "unknown", reason=window.failure,
         p_target_mw={r.region: r.p_mw for r in window.regions},
         q_target_mvar={r.region: r.q_mvar for r in window.regions},
+        network_objectives=window.regions[0].joint_network_objectives if window.regions else None,
         optimization_quality=({"cluster": (window.failed_quality,)} if window.failed_quality else {
             r.region: r.optimization_quality for r in window.regions if r.optimization_quality
         }),
@@ -289,7 +291,7 @@ def report_cluster_fleet(
                 status="passed" if len(planned) == len(windows) else "unknown",
             ),
             *(check for window in planned for check in window.regions[i].checks
-              if check.code in {"FORECAST_AC", "JOINT_FORECAST_AC", "FORECAST_REPLAN"}),
+              if check.code in {"FORECAST_AC", "JOINT_FORECAST_AC", "FORECAST_REPLAN", "CLUSTER_VOLTAGE_OBJECTIVE_BUDGET"}),
             *(ExecutionCheck(
                 code="WINDOW_OPTIMIZATION_QUALITY", label=f"第 {window.start_minute} 分钟窗口求解质量",
                 status="passed" if quality.status == "satisfied" else "unknown",

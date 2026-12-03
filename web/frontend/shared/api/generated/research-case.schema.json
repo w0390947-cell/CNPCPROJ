@@ -3431,6 +3431,11 @@
           "maximum": 1,
           "title": "Pf Min",
           "type": "number"
+        },
+        "enforce_power_factor": {
+          "default": true,
+          "title": "Enforce Power Factor",
+          "type": "boolean"
         }
       },
       "required": [
@@ -4377,6 +4382,44 @@
       "title": "CaseLoadEvent",
       "type": "object"
     },
+    "DailyPowerFactorLine": {
+      "additionalProperties": false,
+      "properties": {
+        "branch_id": {
+          "minLength": 1,
+          "title": "Branch Id",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "station_bus": {
+          "minLength": 1,
+          "title": "Station Bus",
+          "type": "string"
+        },
+        "parallel_meter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ParallelCircuitMeter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "branch_id",
+        "label",
+        "station_bus"
+      ],
+      "title": "DailyPowerFactorLine",
+      "type": "object"
+    },
     "DeviceCommandEvent": {
       "additionalProperties": false,
       "properties": {
@@ -4501,6 +4544,26 @@
           ],
           "default": null,
           "title": "Startup Generation Fraction"
+        },
+        "backup_mode": {
+          "default": "invariant",
+          "enum": [
+            "invariant",
+            "finite_study"
+          ],
+          "title": "Backup Mode",
+          "type": "string"
+        },
+        "network_objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FleetNetworkObjective"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -4509,6 +4572,51 @@
         "source"
       ],
       "title": "FleetClusterLimits",
+      "type": "object"
+    },
+    "FleetNetworkObjective": {
+      "additionalProperties": false,
+      "description": "Frozen compromise policy for the joint interval solver.",
+      "properties": {
+        "method": {
+          "default": "loss_with_voltage_budget_v1",
+          "enum": [
+            "loss_with_voltage_budget_v1",
+            "economic_reference_v1"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "voltage_budget_pu2": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Voltage Budget Pu2"
+        },
+        "rolling_horizon_intervals": {
+          "default": 1,
+          "maximum": 96,
+          "minimum": 1,
+          "title": "Rolling Horizon Intervals",
+          "type": "integer"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "FleetNetworkObjective",
       "type": "object"
     },
     "InitialReading": {
@@ -4532,6 +4640,34 @@
         "source"
       ],
       "title": "InitialReading",
+      "type": "object"
+    },
+    "IsolatedBranch": {
+      "additionalProperties": false,
+      "description": "Open branch with a disconnected endpoint outside the energized bus axis.",
+      "properties": {
+        "branch_id": {
+          "minLength": 1,
+          "title": "Branch Id",
+          "type": "string"
+        },
+        "from_bus_id": {
+          "minLength": 1,
+          "title": "From Bus Id",
+          "type": "string"
+        },
+        "to_bus_id": {
+          "minLength": 1,
+          "title": "To Bus Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "branch_id",
+        "from_bus_id",
+        "to_bus_id"
+      ],
+      "title": "IsolatedBranch",
       "type": "object"
     },
     "LocalOperatingRules": {
@@ -4583,6 +4719,29 @@
         }
       },
       "title": "LocalOperatingRules",
+      "type": "object"
+    },
+    "ParallelCircuitMeter": {
+      "additionalProperties": false,
+      "description": "Physical circuit share of a common terminal with equal impedance angles.",
+      "properties": {
+        "equivalent_branch_id": {
+          "minLength": 1,
+          "title": "Equivalent Branch Id",
+          "type": "string"
+        },
+        "power_fraction": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Power Fraction",
+          "type": "number"
+        }
+      },
+      "required": [
+        "equivalent_branch_id",
+        "power_fraction"
+      ],
+      "title": "ParallelCircuitMeter",
       "type": "object"
     },
     "ProfileRenewable": {
@@ -4657,6 +4816,11 @@
           ],
           "default": null,
           "title": "Reactive Over Active"
+        },
+        "reactive_injection_only": {
+          "default": false,
+          "title": "Reactive Injection Only",
+          "type": "boolean"
         }
       },
       "required": [
@@ -5088,6 +5252,14 @@
           "title": "Excluded Bus Ids",
           "type": "array"
         },
+        "isolated_branches": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/IsolatedBranch"
+          },
+          "title": "Isolated Branches",
+          "type": "array"
+        },
         "wind": {
           "default": [],
           "items": {
@@ -5177,6 +5349,14 @@
           "maximum": 1,
           "title": "Min Power Factor",
           "type": "number"
+        },
+        "daily_power_factor_lines": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DailyPowerFactorLine"
+          },
+          "title": "Daily Power Factor Lines",
+          "type": "array"
         },
         "storage_throughput_cny_per_mwh": {
           "minimum": 0,

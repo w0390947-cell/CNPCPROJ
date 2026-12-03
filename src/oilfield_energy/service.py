@@ -23,7 +23,7 @@ from .admm import run_admm_coordination
 from .analysis import validate_result
 from .bootstrap.adapters.cluster_execution import (
     ClusterFleetProfile, FleetClusterWindow, FleetLiveEvidence, capture_cluster_inputs, cluster_energy_history, execute_cluster_profiles,
-    report_cluster_fleet, run_cluster_execution,
+    report_cluster_fleet, report_cluster_objectives, run_cluster_execution,
 )
 from .bootstrap.adapters.patent2_example import build_example, describe_example, finish_example
 from .bootstrap.adapters.project_dataset import build_synthetic_case
@@ -33,6 +33,12 @@ from .bootstrap.adapters.single_execution import (
     describe_single_initial,
     packaged_single_profile,
     run_local_operation,
+    local_execution_bill,
+    archived_execution_bill,
+    archived_local_network_assessment,
+    archived_network_assessment,
+    network_execution_stop,
+    optimized_execution_bill,
     prepare_joint_reference,
     prepare_single_case,
     profile_load_events,
@@ -62,8 +68,11 @@ from .modules.dispatch.contracts import (
     OptimizationQuality,
     ReferenceEconomics,
 )
-from .modules.power_flow.api import assess_cluster_import, certified_ac_loss_bounds, summarize_cluster_validation
-from .modules.power_flow.contracts import ClusterValidation, RegionalImport
+from .modules.power_flow.api import (
+    DailyLineMeter, DailyPowerFactorAssessment, ExecutionNetworkMonitor, assess_cluster_import, certified_ac_loss_bounds,
+    summarize_cluster_validation,
+)
+from .modules.power_flow.contracts import ClusterValidation, ExecutionNetworkAssessment, RegionalImport
 from .modules.reporting.api import current_result_view
 from .modules.studies.api import validate_scenario_events
 from .modules.studies.contracts import (
@@ -81,9 +90,12 @@ from .modules.studies.contracts import (
 )
 from .network_model import validate_legacy_network_alignment
 from .scenario_events import ScenarioEvent, apply_physical_events
-from .workflows.cluster_execution.contracts import ClusterExecution, ClusterSafetyStep, RegionalExecution, RollingProgress
+from .workflows.cluster_execution.contracts import (
+    ClusterExecution, ClusterObjectiveReport, ClusterSafetyStep, RegionalExecution, RollingProgress,
+)
 from .workflows.research_case.contracts import OperatingEvidence
 from .workflows.single_execution.contracts import (
+    ExecutionBill,
     FleetCheckpoint,
     SingleBoundaryRequest,
     SingleExecution,
@@ -394,6 +406,7 @@ class ExecutiveSummary(ContractModel):
     )
     headline: str
     optimized_economic_cost_cny: float | None
+    reference_plan_cost_cny: float | None = Field(default=None, exclude_if=lambda value: value is None)
     optimized_peak_import_mw: float | None
     total_active_loss_mwh: float | None
     minimum_power_factor: float | None
@@ -402,6 +415,10 @@ class ExecutiveSummary(ContractModel):
 
 
 class SimulationResult(ContractModel):
+    cluster_objectives: ClusterObjectiveReport | None = Field(default=None, exclude_if=lambda value: value is None)
+    execution_network: ExecutionNetworkAssessment | None = Field(default=None, exclude_if=lambda value: value is None)
+    daily_power_factor: DailyPowerFactorAssessment | None = Field(default=None, exclude_if=lambda value: value is None)
+    execution_bill: ExecutionBill | None = Field(default=None, exclude_if=lambda value: value is None)
     local_operation: OperatingEvidence | None = Field(default=None, exclude_if=lambda value: value is None)
     storage_energy_event_results: tuple[StorageEnergyEventResult, ...] | None = Field(
         default=None, exclude_if=lambda value: value is None,
@@ -443,6 +460,30 @@ class SimulationResult(ContractModel):
 
     @model_validator(mode="after")
     def current_single_evidence(self) -> "SimulationResult":
+        if self.execution_network is None and self.metadata.scenario_type == "single_microgrid":
+            if self.local_operation and len(self.local_operation.regions) == 1:
+                self.execution_network = archived_local_network_assessment(self.local_operation)
+            elif self.single_execution:
+                self.execution_network = archived_network_assessment(self.single_execution, self.request.sample_step_seconds)
+        if self.local_operation and self.execution_bill is None and self.metadata.scenario_type == "single_microgrid":
+            self.execution_bill = local_execution_bill(self.local_operation)
+        elif self.single_execution and self.execution_bill is None and self.single_execution.completed_minutes:
+            self.execution_bill = archived_execution_bill(self.single_execution)
+        if self.execution_bill is not None or self.execution_network is not None:
+            if self.single_execution:
+                coverage = self.single_execution.completed_minutes, self.single_execution.total_minutes
+            elif self.local_operation and len(self.local_operation.regions) == 1:
+                coverage = len(next(iter(self.local_operation.regions.values()))), self.local_operation.requested_minutes
+            else:
+                raise ValueError("single execution evidence lacks a matching run")
+            for record in (self.execution_bill, self.execution_network):
+                if record is not None and (
+                    self.metadata.scenario_type != "single_microgrid"
+                    or coverage != (record.completed_minutes, record.requested_minutes)
+                ):
+                    raise ValueError("evidence coverage differs from the execution record")
+            if self.execution_network and self.execution_network.sample_seconds != self.request.sample_step_seconds:
+                raise ValueError("network observation sampling differs from the declared clock")
         if self.executive_summary.assessment_status == "not_applicable" and (
             self.local_operation is None or self.executive_summary.overall_passed or self.validation_items
         ):
@@ -800,7 +841,6 @@ def _run_single_microgrid(
         ac_validation = validate_ac_dispatch(case, optimized, names)
     items = _validation_items(request.region, validation, ac_validation, case.assumptions.pf_min)
     comparison = {
-        "optimized_economic_cost_cny": float(optimized.cluster["economic_cost_cny"]),
         "optimized_peak_import_mw": float(optimized.cluster["peak_import_mw"]),
     }
     quality_report, quality_checks = _reference_quality(quality_policy, optimized_details)
@@ -875,9 +915,27 @@ def _run_single_microgrid(
     nodes, edges = _topology(microgrid)
     points = _timeseries(case, microgrid, optimized)
     local = validation["microgrids"][request.region]
+    monitor = None
+    if execution.unified is not None:
+        monitor = ExecutionNetworkMonitor(
+            execution.unified.domain.network, tuple(edge.id for edge in edges),
+            sample_seconds=request.sample_step_seconds, power_factor_warning=case.assumptions.pf_min,
+        )
+    bill = optimized_execution_bill(
+        execution, tuple(float(p) for p in case.price_cny_per_mwh),
+        round(case.assumptions.dt_hours * 60), case.assumptions.storage_degradation_cny_per_mwh,
+        network_monitor=monitor,
+    )
+    safety = monitor.result(
+        execution.total_minutes, execution.completed_minutes,
+        network_execution_stop(execution, "execution"),
+        certification_performed=bool(execution.unified.steps),
+    ) if monitor is not None and execution.unified is not None else None
     result = SimulationResult(
         computation_quality=quality_report,
         single_execution=execution,
+        execution_bill=bill,
+        execution_network=safety,
         economic_accounting_version=ACCOUNTING_VERSION,
         metadata=SimulationMetadata(
             dataset_sha256=case.dataset_sha256,
@@ -895,7 +953,7 @@ def _run_single_microgrid(
             headline="单微电网动态规划与执行闭环校核通过"
             if overall_passed
             else "单微电网存在未通过的校核项",
-            optimized_economic_cost_cny=float(optimized.cluster["economic_cost_cny"]),
+            optimized_economic_cost_cny=None, reference_plan_cost_cny=float(optimized.cluster["economic_cost_cny"]),
             optimized_peak_import_mw=float(optimized.cluster["peak_import_mw"]),
             total_active_loss_mwh=float(optimized.cluster["total_active_loss_mwh"]),
             minimum_power_factor=float(local["minimum_power_factor"]),
@@ -996,6 +1054,7 @@ def _run_fleet_microgrid(
     trace: ExecutionObserver | None,
 ) -> SimulationResult:
     quality_policy = request.solver.single_quality_policy()
+    submitted_case = case
     study = profile_load_events(case.study, request.region, request.events)
     case = replace(case, study=study)
     if request.scenario_type is not ScenarioType.SINGLE_MICROGRID or request.steps != study.periods:
@@ -1038,12 +1097,35 @@ def _run_fleet_microgrid(
     execution = fleet.execution
     proof = execution.unified
     assert proof is not None
+    meter = (
+        DailyLineMeter(study.daily_power_factor_lines, proof.domain.network, fleet.network.branch_ids, study.start, total)
+        if study.daily_power_factor_lines else None
+    )
+    monitor = ExecutionNetworkMonitor(
+        proof.domain.network, fleet.network.branch_ids, sample_seconds=request.sample_step_seconds,
+        power_factor_warning=0.9 if meter else study.min_power_factor,
+    )
+    bill = optimized_execution_bill(execution, study.purchase_price, step, study.storage_throughput_cny_per_mwh,
+                                   submitted_case.billing_inputs(execution.policy.second_inputs, request.events),
+                                   line_meter=meter, network_monitor=monitor)
+    daily_pf = meter.result() if meter is not None else None
+    startup = execution.initial_network.startup if execution.initial_network else None
+    initial_stage = (
+        "execution" if fleet.reference is not None else "reference" if startup and startup.certified else "startup"
+    )
+    safety = monitor.result(
+        total, execution.completed_minutes,
+        network_execution_stop(execution, initial_stage),
+        certification_performed=bool(proof.steps),
+    )
     if fleet.reference is None:
-        startup = execution.initial_network.startup if execution.initial_network else None
         result = _fleet_unassessed_result(request, case.revision, step, execution, proof.reason,
                                           unproven_plan="参考计划" if startup and startup.certified else "",
                                           ac_assessed=fleet.reference_ac_assessed)
         return result.model_copy(update={
+            "execution_bill": bill,
+            "execution_network": safety,
+            "daily_power_factor": daily_pf,
             "computation_quality": quality_report,
             "validation_items": [*result.validation_items, *quality_checks],
         })
@@ -1095,7 +1177,7 @@ def _run_fleet_microgrid(
             p_grid_security_floor_mw=domain.network.pcc_min_mw, p_grid_security_headroom_mw=p - domain.network.pcc_min_mw,
         ))
     assert plan.economic_cost_cny is not None
-    optimized_cost = plan.economic_cost_cny
+    reference_cost = plan.economic_cost_cny
     terminal = execution.last_completed_state
     assert isinstance(terminal, FleetCheckpoint)
     differences = {
@@ -1140,6 +1222,22 @@ def _run_fleet_microgrid(
                    "按已声明的目标、期限与功率误差带校核。",
                    missing="not_applicable" if proof.tracking_status == "not_applicable" else "violated" if proof.tracking_status == "violated" else "not_computed"),
     ]
+    if daily_pf is not None:
+        statuses = {row.status for row in daily_pf.rows}
+        if "violated" in statuses:
+            pf_status = "violated"
+        elif "incomplete" in statuses:
+            pf_status = "unknown"
+        elif "passed" in statuses:
+            pf_status = "passed"
+        else:
+            pf_status = "not_applicable"
+        items.append(ValidationItem(
+            code="DAILY_LINE_POWER_FACTOR", label="逐线日平均功率因数",
+            passed=pf_status == "passed", scope=request.region, validation_basis="minute",
+            assessment_status=pf_status, limit=daily_pf.threshold,
+            explanation="按北京时间自然日累计实算有功与无功电量。逐点低于 0.90 的记录作为告警。",
+        ))
     path_check = next(c for c in plan.checks if c.code == "NOMINAL_PATH_AC")
     items.insert(1, validation(path_check.code, path_check.label, path_check.status == "passed", path_check.reason,
                                basis="centralized_reference", actual=path_check.actual, limit=path_check.limit,
@@ -1177,18 +1275,19 @@ def _run_fleet_microgrid(
             profile_kind="frozen_inventory_profile", generated_at=datetime.now(timezone.utc).isoformat(),
         ),
         request=SimulationRequestRecord.model_validate(request.model_dump()), single_execution=execution, topology_nodes=nodes, topology_edges=edges,
-        computation_quality=quality_report,
+        computation_quality=quality_report, execution_bill=bill, daily_power_factor=daily_pf,
+        execution_network=safety,
         executive_summary=ExecutiveSummary(
             overall_passed=overall, headline=("单微网动态规划与执行闭环校核通过" if overall else
                 "外部 PCC 目标未获证，请查看对应窗口的接纳记录" if missing_external else "单微网存在未通过的校核项"),
-            optimized_economic_cost_cny=optimized_cost, optimized_peak_import_mw=max(plan.p_mw),
+            optimized_economic_cost_cny=None, reference_plan_cost_cny=reference_cost, optimized_peak_import_mw=max(plan.p_mw),
             total_active_loss_mwh=sum(x.active_loss_mw for x in points) * step / 60,
             minimum_power_factor=min(x.power_factor for x in points),
             minimum_voltage_pu=min(x.minimum_voltage_pu for x in points),
             maximum_voltage_pu=max(x.maximum_voltage_pu for x in points),
         ),
         validation_items=items, timeseries=points,
-        comparison={"optimized_economic_cost_cny": optimized_cost},
+        comparison={},
         solver={
             "success": True,
             "status": plan.solver_stop_reason,
@@ -1686,6 +1785,8 @@ def _run_fleet_cluster(
         min_power_factor=profile.min_power_factor, storage_enabled=request.storage_enabled,
         solver_seconds=request.solver.time_limit_seconds, external_policy=sampling,
         startup_generation_fraction=profile.startup_generation_fraction,
+        backup_mode=profile.backup_mode,
+        network_objective=profile.network_objective,
         events=tuple(request.events),
         on_initial=observer.initial if observer else None,
         on_window=on_window, on_step=on_step,
@@ -1697,14 +1798,20 @@ def _run_fleet_cluster(
         sampling=sampling, revision=profile.revision, studies=studies,
         rolling_horizon_intervals=profile.rolling_horizon_intervals,
     )
+    objective_report = (
+        report_cluster_objectives(profile.network_objective, feedback, studies)
+        if profile.network_objective is not None else None
+    )
     if not feedback.windows:
-        return _fleet_unassessed_result(request, profile.revision, first.step_minutes, execution, feedback.safety.failure)
+        return _fleet_unassessed_result(
+            request, profile.revision, first.step_minutes, execution, feedback.safety.failure,
+        ).model_copy(update={"cluster_objectives": objective_report})
     if not feedback.windows[0].regions:
         window = feedback.windows[0]
         result = _fleet_unassessed_result(
             request, profile.revision, first.step_minutes, execution, window.failure,
             unproven_plan="联合参考计划", ac_assessed=window.ac_assessed,
-        )
+        ).model_copy(update={"cluster_objectives": objective_report})
         if window.failed_quality is not None:
             quality, checks = _reference_quality(
                 quality_policy, {"optimization_quality": (window.failed_quality,)},
@@ -1756,6 +1863,7 @@ def _run_fleet_cluster(
     ]
     _emit(progress, SimulationStage.SERIALIZING, "正在整理联合执行证据", 4)
     return SimulationResult(
+        cluster_objectives=objective_report,
         metadata=SimulationMetadata(
             generated_at=datetime.now(timezone.utc).isoformat(), scenario_type=request.scenario_type,
             region=request.region, steps=first.periods, dt_hours=hours, formulation=request.solver.formulation,
@@ -1767,7 +1875,8 @@ def _run_fleet_cluster(
                 "联合执行存在越限项目" if execution.status == "violated" else "联合执行已记录待核项目"),
             optimized_economic_cost_cny=sum(plan.economic_cost_cny or 0 for plan in plans),
             optimized_peak_import_mw=max(p.aggregate_import_mw for p in timeline),
-            total_active_loss_mwh=loss,
+            total_active_loss_mwh=objective_report.reference.active_loss_mwh
+            if objective_report and objective_report.reference else loss,
             minimum_power_factor=min(p.aggregate_import_mw / hypot(p.aggregate_import_mw, p.aggregate_q_mvar)
                                      if p.aggregate_import_mw or p.aggregate_q_mvar else 1.0 for p in timeline),
             minimum_voltage_pu=min((v.low for v in voltage), default=None),
@@ -1845,11 +1954,14 @@ def _run_local_rules(
     )
     sampling = SecondInputPolicy(step_seconds=request.sample_step_seconds, **settings.model_dump())
     _emit(progress, SimulationStage.PREPARING_CASE, "装配现行运行规则与网络", 1)
-    evidence, networks = run_local_operation(profiles, sampling, request.events,
+    evidence, networks, daily_pf, safety = run_local_operation(profiles, sampling, request.events,
         cluster.import_limit_mw if cluster else first.pcc_max_mw,
         cluster.min_power_factor if cluster else first.min_power_factor,
         lambda minute: _emit(progress, SimulationStage.VALIDATING, f"现行规则与交流潮流已计算 {minute} 分钟", 3))
     rows = [row for region in evidence.regions.values() for row in region]
+    headline = "现行运行未完成" if evidence.failure else "现行运行已完成"
+    if evidence.joint_violation_minutes or any(row.violations for row in rows):
+        headline += "，存在越限"
     nodes, edges = [], []
     for name, profile in profiles:
         network, identity = networks[name]
@@ -1867,9 +1979,13 @@ def _run_local_rules(
             region=request.region, steps=request.steps, dt_hours=first.step_minutes / 60, formulation="local_operating_rules",
             dataset_sha256=revision, profile_kind="local-pv-v1"),
         request=SimulationRequestRecord.model_validate(request.model_dump()), local_operation=evidence,
+        daily_power_factor=daily_pf,
+        execution_network=safety if cluster is None else None,
+        execution_bill=local_execution_bill(evidence, profiles[0][1].billing_inputs(sampling, request.events))
+        if cluster is None else None,
         executive_summary=ExecutiveSummary(
             overall_passed=False, assessment_status="not_applicable",
-            headline="现行运行未完成" if evidence.failure else "现行运行已完成",
+            headline=headline,
             optimized_economic_cost_cny=None, optimized_peak_import_mw=None,
             total_active_loss_mwh=None if evidence.failure else sum(row.loss_mwh for row in rows),
             minimum_power_factor=evidence.minimum_pf, minimum_voltage_pu=min((r.min_voltage_pu for r in rows), default=None),

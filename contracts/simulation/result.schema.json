@@ -856,6 +856,18 @@
         "terminal_proof_digest": {
           "title": "Terminal Proof Digest",
           "type": "string"
+        },
+        "valid_until_minute": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid Until Minute"
         }
       },
       "required": [
@@ -869,6 +881,43 @@
         "terminal_proof_digest"
       ],
       "title": "ClusterContinuation",
+      "type": "object"
+    },
+    "ClusterEnergyTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "region": {
+          "title": "Region",
+          "type": "string"
+        },
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "minute": {
+          "exclusiveMinimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "low_mwh": {
+          "minimum": 0,
+          "title": "Low Mwh",
+          "type": "number"
+        },
+        "high_mwh": {
+          "minimum": 0,
+          "title": "High Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "region",
+        "device_id",
+        "minute",
+        "low_mwh",
+        "high_mwh"
+      ],
+      "title": "ClusterEnergyTarget",
       "type": "object"
     },
     "ClusterExecution": {
@@ -1307,6 +1356,139 @@
       "title": "ClusterInputRegion",
       "type": "object"
     },
+    "ClusterObjectiveMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "active_loss_mwh": {
+          "title": "Active Loss Mwh",
+          "type": "number"
+        },
+        "mean_voltage_deviation_pu2": {
+          "title": "Mean Voltage Deviation Pu2",
+          "type": "number"
+        },
+        "mean_voltage_deviation_pu": {
+          "title": "Mean Voltage Deviation Pu",
+          "type": "number"
+        },
+        "max_voltage_deviation_pu": {
+          "title": "Max Voltage Deviation Pu",
+          "type": "number"
+        },
+        "import_and_storage_cost_cny": {
+          "title": "Import And Storage Cost Cny",
+          "type": "number"
+        },
+        "bus_hours": {
+          "minimum": 0,
+          "title": "Bus Hours",
+          "type": "number"
+        }
+      },
+      "required": [
+        "active_loss_mwh",
+        "mean_voltage_deviation_pu2",
+        "mean_voltage_deviation_pu",
+        "max_voltage_deviation_pu",
+        "import_and_storage_cost_cny",
+        "bus_hours"
+      ],
+      "title": "ClusterObjectiveMetrics",
+      "type": "object"
+    },
+    "ClusterObjectiveReport": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "voltage_target_pu": {
+          "default": 1.0,
+          "title": "Voltage Target Pu",
+          "type": "number"
+        },
+        "voltage_budget_pu2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Voltage Budget Pu2"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterObjectiveMetrics"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sampled": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterObjectiveMetrics"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requested_minutes": {
+          "title": "Requested Minutes",
+          "type": "integer"
+        },
+        "metered_minutes": {
+          "title": "Metered Minutes",
+          "type": "integer"
+        },
+        "backup_minutes": {
+          "title": "Backup Minutes",
+          "type": "integer"
+        },
+        "adopted_minutes": {
+          "title": "Adopted Minutes",
+          "type": "integer"
+        },
+        "checked_windows": {
+          "title": "Checked Windows",
+          "type": "integer"
+        },
+        "accepted_windows": {
+          "title": "Accepted Windows",
+          "type": "integer"
+        },
+        "metering_detail": {
+          "title": "Metering Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "source",
+        "voltage_budget_pu2",
+        "reference",
+        "sampled",
+        "requested_minutes",
+        "metered_minutes",
+        "backup_minutes",
+        "adopted_minutes",
+        "checked_windows",
+        "accepted_windows",
+        "metering_detail"
+      ],
+      "title": "ClusterObjectiveReport",
+      "type": "object"
+    },
     "ClusterPowerFactorAssessment": {
       "properties": {
         "stage": {
@@ -1669,6 +1851,14 @@
           },
           "title": "Device Command Events",
           "type": "array"
+        },
+        "energy_targets": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ClusterEnergyTarget"
+          },
+          "title": "Energy Targets",
+          "type": "array"
         }
       },
       "required": [
@@ -1813,8 +2003,11 @@
           "type": "string"
         },
         "terminal_boundary": {
-          "const": "last_declared_envelope_persists",
           "default": "last_declared_envelope_persists",
+          "enum": [
+            "last_declared_envelope_persists",
+            "study_end"
+          ],
           "title": "Terminal Boundary",
           "type": "string"
         },
@@ -3139,6 +3332,173 @@
       "title": "CostRates",
       "type": "object"
     },
+    "DailyPowerFactorAssessment": {
+      "properties": {
+        "method": {
+          "const": "line-energy-absolute-reactive-v1",
+          "default": "line-energy-absolute-reactive-v1",
+          "title": "Method",
+          "type": "string"
+        },
+        "threshold": {
+          "const": 0.9,
+          "default": 0.9,
+          "title": "Threshold",
+          "type": "number"
+        },
+        "timezone": {
+          "const": "Asia/Shanghai",
+          "default": "Asia/Shanghai",
+          "title": "Timezone",
+          "type": "string"
+        },
+        "pcc_warning_minutes": {
+          "title": "Pcc Warning Minutes",
+          "type": "integer"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/DailyPowerFactorResult"
+          },
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "pcc_warning_minutes",
+        "rows"
+      ],
+      "title": "DailyPowerFactorAssessment",
+      "type": "object"
+    },
+    "DailyPowerFactorLine": {
+      "additionalProperties": false,
+      "properties": {
+        "branch_id": {
+          "minLength": 1,
+          "title": "Branch Id",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "station_bus": {
+          "minLength": 1,
+          "title": "Station Bus",
+          "type": "string"
+        },
+        "parallel_meter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ParallelCircuitMeter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "branch_id",
+        "label",
+        "station_bus"
+      ],
+      "title": "DailyPowerFactorLine",
+      "type": "object"
+    },
+    "DailyPowerFactorResult": {
+      "properties": {
+        "day": {
+          "format": "date",
+          "title": "Day",
+          "type": "string"
+        },
+        "line": {
+          "$ref": "#/$defs/DailyPowerFactorLine"
+        },
+        "energized": {
+          "title": "Energized",
+          "type": "boolean"
+        },
+        "metered_minutes": {
+          "title": "Metered Minutes",
+          "type": "integer"
+        },
+        "import_mwh": {
+          "title": "Import Mwh",
+          "type": "number"
+        },
+        "export_mwh": {
+          "title": "Export Mwh",
+          "type": "number"
+        },
+        "reactive_import_mvarh": {
+          "title": "Reactive Import Mvarh",
+          "type": "number"
+        },
+        "reactive_export_mvarh": {
+          "title": "Reactive Export Mvarh",
+          "type": "number"
+        },
+        "average_power_factor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Average Power Factor"
+        },
+        "minimum_power_factor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum Power Factor"
+        },
+        "warning_minutes": {
+          "title": "Warning Minutes",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "violated",
+            "incomplete",
+            "no_exchange",
+            "no_import",
+            "open"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "day",
+        "line",
+        "energized",
+        "metered_minutes",
+        "import_mwh",
+        "export_mwh",
+        "reactive_import_mvarh",
+        "reactive_export_mvarh",
+        "average_power_factor",
+        "minimum_power_factor",
+        "warning_minutes",
+        "status"
+      ],
+      "title": "DailyPowerFactorResult",
+      "type": "object"
+    },
     "DeviceCheckpoint": {
       "additionalProperties": false,
       "description": "State before the next SIL minute; contains no future plant observations.",
@@ -3806,6 +4166,138 @@
       "title": "EventType",
       "type": "string"
     },
+    "ExecutionBill": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "single-execution-bill-v1",
+          "default": "single-execution-bill-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "requested_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Requested Minutes",
+          "type": "integer"
+        },
+        "completed_minutes": {
+          "minimum": 0,
+          "title": "Completed Minutes",
+          "type": "integer"
+        },
+        "metered_minutes": {
+          "minimum": 0,
+          "title": "Metered Minutes",
+          "type": "integer"
+        },
+        "metered_charges": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionCharges"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "full_period_cost_cny": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Full Period Cost Cny"
+        },
+        "full_period_purchased_mwh": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Full Period Purchased Mwh"
+        },
+        "first_unmetered_minute": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "First Unmetered Minute"
+        },
+        "metering_issue": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Metering Issue"
+        },
+        "comparison_input_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Comparison Input Sha256"
+        }
+      },
+      "required": [
+        "requested_minutes",
+        "completed_minutes",
+        "metered_minutes",
+        "metered_charges",
+        "full_period_cost_cny"
+      ],
+      "title": "ExecutionBill",
+      "type": "object"
+    },
+    "ExecutionCharges": {
+      "additionalProperties": false,
+      "properties": {
+        "purchased_mwh": {
+          "minimum": 0,
+          "title": "Purchased Mwh",
+          "type": "number"
+        },
+        "purchase_cost_cny": {
+          "title": "Purchase Cost Cny",
+          "type": "number"
+        },
+        "throughput_cost_cny": {
+          "minimum": 0,
+          "title": "Throughput Cost Cny",
+          "type": "number"
+        }
+      },
+      "required": [
+        "purchased_mwh",
+        "purchase_cost_cny",
+        "throughput_cost_cny"
+      ],
+      "title": "ExecutionCharges",
+      "type": "object"
+    },
     "ExecutionCheck": {
       "additionalProperties": false,
       "properties": {
@@ -3868,6 +4360,261 @@
         "status"
       ],
       "title": "ExecutionCheck",
+      "type": "object"
+    },
+    "ExecutionNetworkAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "single-execution-network-v1",
+          "default": "single-execution-network-v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "basis": {
+          "enum": [
+            "sampled_ac_points",
+            "archived_summary"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "requested_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Requested Minutes",
+          "type": "integer"
+        },
+        "completed_minutes": {
+          "minimum": 0,
+          "title": "Completed Minutes",
+          "type": "integer"
+        },
+        "sample_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Sample Seconds",
+          "type": "integer"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/ExecutionNetworkCheck"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "missing_point_minutes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Missing Point Minutes"
+        },
+        "first_missing_point": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionNetworkFinding"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "unproven_minutes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unproven Minutes"
+        },
+        "first_unproven": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionNetworkFinding"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionNetworkStop"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "basis",
+        "requested_minutes",
+        "completed_minutes",
+        "sample_seconds",
+        "checks"
+      ],
+      "title": "ExecutionNetworkAssessment",
+      "type": "object"
+    },
+    "ExecutionNetworkCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "reverse_flow",
+            "import_below_minimum",
+            "import_above_maximum",
+            "voltage",
+            "branch_capacity",
+            "power_factor"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "assessed_minutes": {
+          "minimum": 0,
+          "title": "Assessed Minutes",
+          "type": "integer"
+        },
+        "violation_minutes": {
+          "minimum": 0,
+          "title": "Violation Minutes",
+          "type": "integer"
+        },
+        "first": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionNetworkFinding"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "kind",
+        "assessed_minutes",
+        "violation_minutes"
+      ],
+      "title": "ExecutionNetworkCheck",
+      "type": "object"
+    },
+    "ExecutionNetworkFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "minute": {
+          "minimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "sample_second": {
+          "anyOf": [
+            {
+              "maximum": 60,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sample Second"
+        },
+        "component": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Component"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "minute"
+      ],
+      "title": "ExecutionNetworkFinding",
+      "type": "object"
+    },
+    "ExecutionNetworkStop": {
+      "additionalProperties": false,
+      "properties": {
+        "stage": {
+          "enum": [
+            "startup",
+            "reference",
+            "execution",
+            "unknown"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "at": {
+          "$ref": "#/$defs/ExecutionNetworkFinding"
+        }
+      },
+      "required": [
+        "stage",
+        "at"
+      ],
+      "title": "ExecutionNetworkStop",
       "type": "object"
     },
     "ExecutionPolicy": {
@@ -4383,6 +5130,18 @@
             }
           ],
           "title": "Optimized Economic Cost Cny"
+        },
+        "reference_plan_cost_cny": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Plan Cost Cny"
         },
         "optimized_peak_import_mw": {
           "anyOf": [
@@ -6134,6 +6893,29 @@
       "title": "PQPlanningWitness",
       "type": "object"
     },
+    "ParallelCircuitMeter": {
+      "additionalProperties": false,
+      "description": "Physical circuit share of a common terminal with equal impedance angles.",
+      "properties": {
+        "equivalent_branch_id": {
+          "minLength": 1,
+          "title": "Equivalent Branch Id",
+          "type": "string"
+        },
+        "power_fraction": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Power Fraction",
+          "type": "number"
+        }
+      },
+      "required": [
+        "equivalent_branch_id",
+        "power_fraction"
+      ],
+      "title": "ParallelCircuitMeter",
+      "type": "object"
+    },
     "Patent2Branch": {
       "additionalProperties": false,
       "properties": {
@@ -6627,6 +7409,11 @@
           "maximum": 1,
           "title": "Pf Min",
           "type": "number"
+        },
+        "enforce_power_factor": {
+          "default": true,
+          "title": "Enforce Power Factor",
+          "type": "boolean"
         }
       },
       "required": [
@@ -6897,6 +7684,17 @@
     "RegionalExecution": {
       "additionalProperties": false,
       "properties": {
+        "joint_network_objectives": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterObjectiveMetrics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "nominal_commands": {
           "default": [],
           "items": {
@@ -8331,6 +9129,17 @@
       "additionalProperties": false,
       "description": "Information available before adoption, plus post-execution energy evidence.",
       "properties": {
+        "network_objectives": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterObjectiveMetrics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "start_minute": {
           "minimum": 0,
           "title": "Start Minute",
@@ -12405,6 +13214,50 @@
   },
   "additionalProperties": false,
   "properties": {
+    "cluster_objectives": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ClusterObjectiveReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "execution_network": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExecutionNetworkAssessment"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "daily_power_factor": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DailyPowerFactorAssessment"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "execution_bill": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExecutionBill"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "local_operation": {
       "anyOf": [
         {

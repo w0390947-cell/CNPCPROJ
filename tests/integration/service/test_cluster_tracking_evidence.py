@@ -18,6 +18,7 @@ from oilfield_energy.modules.power_flow.contracts import PowerInterval
 from oilfield_energy.modules.studies.contracts import RenewableExecutionEvent
 from oilfield_energy.service import ResearchSimulationRequest, run_simulation
 from oilfield_energy.workflows.cluster_execution.api import replay_cluster_safety
+from oilfield_energy.workflows.research_case.contracts_fleet import FleetNetworkObjective
 from oilfield_energy.workflows.research_case.contracts_inventory import NetworkInventory
 from tests.support.network_inventory import catalog
 
@@ -99,6 +100,38 @@ def test_subminute_event_is_recorded_even_when_both_boundary_observations_are_no
     assert safety.steps[0].forecast_excursion
     assert safety.steps[0].external_continuation == "certified"
     assert replay_cluster_safety(safety) == 60
+
+
+def test_joint_network_objective_continues_with_short_windows_when_reference_times_out(monkeypatch):
+    original = cluster_fleet.solve_cluster_intervals
+    lengths = []
+
+    def solve(inputs, **kwargs):
+        periods = len(inputs.regions[0][1].purchase_price)
+        lengths.append(periods)
+        assert inputs.objective.mode == "loss"
+        assert inputs.objective.voltage_budget_pu2 == 0.015
+        if periods > 1:
+            raise IntervalNoSolution("timelimit")
+        return original(inputs, **kwargs)
+
+    monkeypatch.setattr(cluster_fleet, "solve_cluster_intervals", solve)
+    profile = replace(scenario(pv_trip=False), network_objective=FleetNetworkObjective(
+        voltage_budget_pu2=0.015, source="test",
+    ))
+    request = ResearchSimulationRequest(
+        scenario_type="cluster_coordination", region="A", steps=4, sample_step_seconds=10,
+        disturbance={"load_fraction": 0, "renewable_fraction": 0},
+    )
+    result = run_simulation(request, input_case=profile)
+    objectives = result.cluster_objectives
+    assert set(lengths) == {1, 4}
+    assert objectives.reference is None
+    assert objectives.accepted_windows == 3
+    assert objectives.metered_minutes == 60
+    assert objectives.sampled.active_loss_mwh == pytest.approx(0)
+    assert objectives.sampled.import_and_storage_cost_cny > 0
+    assert not result.executive_summary.overall_passed
 
 
 def test_direct_run_rejects_an_event_that_would_disappear_between_samples():

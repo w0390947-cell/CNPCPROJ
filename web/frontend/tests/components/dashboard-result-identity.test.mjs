@@ -108,13 +108,32 @@ function coreCaseFixture() {
   return result;
 }
 
-for (const [view, incomplete] of [
-  ['single_microgrid', false],
-  ['cluster_coordination', false],
-  ['single_microgrid', true],
-  ['cluster_coordination', true],
+function dailyLineAssessment(minutes) {
+  return {
+    threshold: 0.9,
+    pcc_warning_minutes: minutes,
+    rows: [
+      {
+        day: '2026-10-01',
+        line: { branch_id: 'tie', label: '考核联络线', station_bus: 'load' },
+        energized: true, metered_minutes: minutes,
+        import_mwh: 0.02, export_mwh: 0,
+        reactive_import_mvarh: 0.01, reactive_export_mvarh: 0,
+        minimum_power_factor: 0.89, average_power_factor: null,
+        warning_minutes: minutes, status: 'incomplete',
+      },
+    ],
+  };
+}
+
+for (const [view, incomplete, breach] of [
+  ['single_microgrid', false, true],
+  ['cluster_coordination', false, true],
+  ['single_microgrid', true, true],
+  ['cluster_coordination', true, true],
+  ['single_microgrid', false, false],
 ]) {
-  test(view + ' replays local operating data as ' + (incomplete ? 'incomplete' : 'completed'), async () => {
+  test(view + ' replays local operating data as ' + (incomplete ? 'incomplete' : 'completed') + (breach ? ' with violations' : ' without violations'), async () => {
     const result = view === 'single_microgrid' ? structuredClone(first) : clusterFixture();
     result.metadata.profile_kind = 'local-pv-v1';
     result.single_execution = null;
@@ -123,8 +142,8 @@ for (const [view, incomplete] of [
     const row = {
       decision: { action: 'curtail', risk_mw: 0.1, safety_mw: 0.2, restore_mw: 0.3, before_import_mw: 0.01, cap_mw: 0.8 },
       load_mw: 2, pcc_mw: 1, wind_mw: 0, svg_mvar: 0, pv_available_mw: 1, pv_used_mw: 0.8,
-      min_voltage_pu: 1, max_voltage_pu: 1, max_loading_pu: 0.2, min_pf: 0.89,
-      violations: ['功率因数'],
+      min_voltage_pu: 1, max_voltage_pu: 1, max_loading_pu: 0.2, min_pf: breach ? 0.89 : 0.96,
+      violations: breach ? ['功率因数'] : [],
       device_p_mw: { pv: 0.8 }, device_q_mvar: { pv: 0 }, storage_mwh: {},
       purchased_mwh: 0.02, purchase_cost_cny: 12, throughput_cost_cny: 0,
     };
@@ -141,23 +160,32 @@ for (const [view, incomplete] of [
         output_mvar: 5, status: 'limited',
       },
     };
-    result.executive_summary.headline = '现行运行完成，存在越限';
-    result.validation_items = [{
-      code: 'POWER_FACTOR', label: '功率因数', passed: false, explanation: '1 个分钟出现越限。',
-    }];
+    result.executive_summary.headline = incomplete ? '现行运行未完成' : '现行运行已完成';
+    result.validation_items = [];
     result.local_operation = {
       start: '2026-10-01T08:00:00+08:00', assumptions: { A: {} },
       sample_seconds: 10, requested_minutes: incomplete ? 15 : 1,
-      regions: { A: [row] }, peak_import_mw: 1, minimum_pf: 0.89,
+      regions: { A: [row] }, peak_import_mw: 1, minimum_pf: row.min_pf,
+      joint_violation_minutes: view === 'cluster_coordination' ? [0] : [],
       failure: incomplete ? 'A 第 1 分钟无法取得运行点' : null,
       limits_by_region: { A: {
         min_import_mw: 0, max_import_mw: 4,
-        min_voltage_pu: 0.95, max_voltage_pu: 1.05, min_power_factor: 0.95,
+        min_voltage_pu: 0.95, max_voltage_pu: 1.05,
+        min_power_factor: view === 'single_microgrid' && breach ? 0.9 : 0.95,
       } },
       ...(view === 'cluster_coordination' && {
         cluster_pcc_limits: { max_import_mw: 6, min_power_factor: 0.95 },
       }),
     };
+    if (view === 'single_microgrid') {
+      if (breach) result.daily_power_factor = dailyLineAssessment(1);
+      result.execution_bill = {
+        version: 'single-execution-bill-v1', requested_minutes: incomplete ? 15 : 1,
+        completed_minutes: 1, metered_minutes: 1,
+        metered_charges: { purchased_mwh: 0.02, purchase_cost_cny: 12, throughput_cost_cny: 0 },
+        full_period_cost_cny: incomplete ? null : 12,
+      };
+    }
     const app = await mountDashboard({ view, hydrate: true, result });
     try {
       await app.clickButton('仿真过程');
@@ -175,7 +203,7 @@ for (const [view, incomplete] of [
       assert.doesNotMatch(svgPanel.textContent, /出力到限|未达标/);
       const observed = [...app.document.querySelectorAll('h2')].find(h => h.textContent === '实际运行量').parentElement;
       assert.match(observed.textContent, /电压目标范围 0\.95–1\.05 pu/);
-      assert.match(observed.textContent, /最低并网点功率因数 0\.89/);
+      assert.ok(observed.textContent.includes('最低并网点功率因数 ' + row.min_pf));
       assert.doesNotMatch(observed.textContent, /越限|均在限值内/);
       const table = [...app.document.querySelectorAll('details')].find(
         details => details.querySelector('summary')?.textContent === '逐台设备功率与分钟末电量',
@@ -188,13 +216,40 @@ for (const [view, incomplete] of [
       await app.clickButton('证据与结论');
       const verdict = [...app.document.querySelectorAll('h2')].find(h => h.textContent === '现行运行结果').parentElement;
       assert.equal(verdict.closest('[hidden]'), null);
-      assert.match(verdict.textContent, /购电费用 12 元/);
-      assert.match(verdict.textContent, incomplete ? /现行运行未完成/ : /现行运行已完成/);
+      if (view === 'single_microgrid') {
+        const bill = app.document.querySelector('[aria-label="PCC 受电量与执行费用"]');
+        assert.match(bill.textContent, incomplete ? /全时段 PCC 受电量 —/ : /全时段 PCC 受电量 0\.02 MWh/);
+        assert.match(bill.textContent, /购电费 12\.00 元/);
+        assert.match(bill.textContent, incomplete ? /全时段实际费用 —/ : /全时段实际费用 12\.00 元/);
+      } else {
+        assert.match(verdict.textContent, /购电费用 12 元/);
+      }
+      const headline = verdict.querySelector('strong').textContent;
+      assert.equal(headline, (incomplete ? '现行运行未完成' : '现行运行已完成') + (breach ? '，存在越限' : ''));
       assert.match(verdict.textContent, incomplete ? /已完成 1 \/ 15 分钟/ : /已完成 1 \/ 1 分钟/);
       assert.equal(verdict.textContent.includes('第 1 分钟无法取得运行点'), incomplete);
-      assert.doesNotMatch(verdict.textContent, /越限|未达标/);
-      if (view === 'cluster_coordination')
+      const summary = verdict.querySelector('table[aria-label="运行越限汇总"]');
+      if (breach) {
+        assert.match(verdict.textContent, /共 1 个分钟存在越限/);
+        assert.deepEqual([...summary.tBodies[0].rows[0].cells].map(cell => cell.textContent),
+          ['A', '功率因数', '1', '2026-10-01 08:00']);
+      } else {
+        assert.equal(summary, null);
+        assert.match(verdict.textContent, /已记录分钟内未发现越限/);
+      }
+      if (view === 'cluster_coordination') {
+        assert.deepEqual([...summary.tBodies[0].rows[1].cells].map(cell => cell.textContent),
+          ['集群总并网点', '集群并网点受电或功率因数', '1', '2026-10-01 08:00']);
         assert.match(verdict.textContent, /集群受电上限 6 MW/);
+      } else {
+        const thresholdLabel = breach ? '逐点告警线' : '功率因数下限';
+        assert.ok(verdict.textContent.includes('最低并网点功率因数 ' + row.min_pf + ' · ' + thresholdLabel + (breach ? ' 0.9' : ' 0.95')));
+        if (breach) {
+          const daily = app.document.querySelector('[aria-label="逐线日平均功率因数"]');
+          assert.match(daily.textContent, /考核联络线/);
+          assert.match(daily.textContent, /日计量不完整/);
+        }
+      }
     } finally {
       await app.close();
     }
@@ -208,6 +263,110 @@ function savedCaseFixture() {
   execution.total_minutes = execution.unified.requested_steps = execution.completed_minutes;
   return result;
 }
+
+test('partial optimized run exports the reference estimate and only the metered charges', async () => {
+  const result = savedCaseFixture();
+  const completed = result.single_execution.completed_minutes;
+  result.single_execution.total_minutes = result.single_execution.unified.requested_steps = completed + 1;
+  result.executive_summary.reference_plan_cost_cny = 6789;
+  result.daily_power_factor = dailyLineAssessment(completed);
+  result.request.sample_step_seconds = 10;
+  const firstReverse = { minute: 0, sample_second: 20, component: 'PCC', value: -0.02, limit: 0 };
+  const stop = { stage: 'execution', at: { minute: completed, reason: '模拟停止' } };
+  const kinds = ['reverse_flow', 'import_below_minimum', 'import_above_maximum', 'voltage', 'branch_capacity', 'power_factor'];
+  result.execution_network = {
+    version: 'single-execution-network-v1', basis: 'sampled_ac_points',
+    requested_minutes: completed + 1, completed_minutes: completed, sample_seconds: 10,
+    checks: kinds.map(kind => ({
+      kind, assessed_minutes: completed, violation_minutes: kind === 'reverse_flow' ? 1 : 0,
+      first: kind === 'reverse_flow' ? firstReverse : null,
+    })),
+    missing_point_minutes: 1, first_missing_point: stop.at, unproven_minutes: 0, stop,
+  };
+  result.execution_bill = {
+    version: 'single-execution-bill-v1', requested_minutes: completed + 1,
+    comparison_input_sha256: 'a'.repeat(64),
+    completed_minutes: completed, metered_minutes: completed,
+    metered_charges: { purchased_mwh: 1, purchase_cost_cny: 79, throughput_cost_cny: 2 },
+    full_period_cost_cny: null,
+  };
+  const app = await mountDashboard({ hydrate: true, result });
+  try {
+    await app.clickButton('证据与结论');
+    const bill = app.document.querySelector('[aria-label="PCC 受电量与执行费用"]');
+    assert.match(bill.textContent, /全时段 PCC 受电量 —/);
+    assert.match(bill.textContent, /参考计划预计费用 6,789\.00 元/);
+    assert.match(bill.textContent, /合计 81\.00 元/);
+    assert.match(bill.textContent, /全时段实际费用 —/);
+    const { body } = await app.exported();
+    assert.deepEqual(body.execution_bill, result.execution_bill);
+    assert.deepEqual(body.daily_power_factor, result.daily_power_factor);
+    assert.deepEqual(body.execution_network, result.execution_network);
+    const safety = app.document.querySelector('[aria-label="执行完整性与越限"]');
+    assert.match(safety.textContent, /区域总 PCC 倒送确认 1 分钟/);
+    assert.match(safety.textContent, /20 秒 · PCC · -0.020000000 MW/);
+    assert.match(safety.textContent, /执行停止分钟执行.*模拟停止/);
+    assert.match(app.document.querySelector('[aria-label="逐线日平均功率因数"]').textContent, /考核联络线/);
+    const local = {
+      metadata: result.metadata, request: result.request, local_operation: {},
+      execution_network: {
+        ...result.execution_network, completed_minutes: completed + 1,
+        checks: kinds.map(kind => ({ kind, assessed_minutes: completed + 1, violation_minutes: 0 })),
+        missing_point_minutes: 0, first_missing_point: null, unproven_minutes: null, stop: null,
+      },
+      execution_bill: {
+        ...result.execution_bill, completed_minutes: completed + 1, metered_minutes: completed + 1,
+        full_period_cost_cny: 81,
+      },
+    };
+    const input = bill.querySelector('input[type=file]');
+    Object.defineProperty(input, 'files', { value: [{ text: async () => JSON.stringify(local) }] });
+    await act(async () => input.dispatchEvent(new app.document.defaultView.Event('change', { bubbles: true })));
+    assert.match(bill.textContent, /现运行版优化版/);
+    assert.match(bill.textContent, /有任务未完成或缺少计量分钟/);
+    const pair = (await app.exported('导出执行安全对比')).body;
+    assert.deepEqual(pair.execution_network, { local: local.execution_network, optimized: result.execution_network });
+    assert.equal(pair.pcc_import_mwh, undefined);
+  } finally {
+    await app.close();
+  }
+});
+
+test('paired result displays and exports the import verdict and independent cost savings', async () => {
+  const result = savedCaseFixture();
+  const minutes = result.single_execution.completed_minutes;
+  result.execution_bill = {
+    version: 'single-execution-bill-v1', comparison_input_sha256: 'a'.repeat(64),
+    requested_minutes: minutes, completed_minutes: minutes, metered_minutes: minutes,
+    metered_charges: { purchased_mwh: 90, purchase_cost_cny: 92, throughput_cost_cny: 2 },
+    full_period_purchased_mwh: 90, full_period_cost_cny: 94,
+  };
+  const local = {
+    metadata: result.metadata, request: result.request, local_operation: {},
+    execution_bill: { ...result.execution_bill, full_period_purchased_mwh: 100, full_period_cost_cny: 100,
+      metered_charges: { purchased_mwh: 100, purchase_cost_cny: 99, throughput_cost_cny: 1 } },
+  };
+  const app = await mountDashboard({ hydrate: true, result });
+  try {
+    await app.clickButton('证据与结论');
+    const panel = app.document.querySelector('[aria-label="PCC 受电量与执行费用"]');
+    const input = panel.querySelector('input[type=file]');
+    Object.defineProperty(input, 'files', { value: [{ text: async () => JSON.stringify(local) }] });
+    await act(async () => input.dispatchEvent(new app.document.defaultView.Event('change', { bubbles: true })));
+    assert.match(panel.textContent, /PCC 受电量降幅目标 10% · 达标/);
+    const rows = [...panel.querySelectorAll('tbody tr')].map(row => [...row.cells].map(cell => cell.textContent));
+    assert.deepEqual(rows, [
+      ['PCC 受电量（MWh）', '100', '90', '10', '10%'],
+      ['实际运行费用（元）', '100.00', '94.00', '6.00', '6%'],
+    ]);
+    const {body} = await app.exported('导出双指标对比结果');
+    assert.equal(body.pcc_import_target_met, true);
+    assert.equal(body.pcc_import_mwh.reduction_percent, 10);
+    assert.equal(body.execution_cost_cny.reduction_percent, 6);
+  } finally {
+    await app.close();
+  }
+});
 
 function provenanceFixture() {
   const result = coreCaseFixture();
@@ -1818,7 +1977,7 @@ async function mountDashboard({
         setTimeout,
         clearTimeout,
         require(name) {
-          if (name === 'react' || name === 'react/jsx-runtime')
+          if (name === 'react' || name === 'react/jsx-runtime' || name === 'decimal.js-light')
             return require(name);
           if (name === '@sld-kit/core') return sldCore;
           if (name === '@sld-kit/react') return sldReact;
@@ -2153,13 +2312,13 @@ async function mountDashboard({
       assert.equal(section.closest('details'), null);
       return section;
     },
-    async exported() {
+    async exported(label = exportLabel) {
       const button = resultExport(this.document);
       if (button?.closest('[hidden]')) {
         await this.clickButton('证据与结论');
       }
       const previous = downloads.length;
-      await this.clickButton(exportLabel);
+      await this.clickButton(label);
       for (let i = 0; downloads.length === previous && i < 200; i++)
         await new Promise((resolve) => setTimeout(resolve, 10));
       assert.equal(downloads.length, previous + 1);

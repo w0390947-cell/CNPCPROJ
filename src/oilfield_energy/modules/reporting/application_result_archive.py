@@ -6,6 +6,15 @@ from typing import Any
 def current_result_view(record: dict[str, Any], current_version: str) -> dict[str, Any]:
     record = _without_storage_comparison(record)
     metadata = record.get("metadata")
+    if isinstance(metadata, dict) and metadata.get("scenario_type") == "single_microgrid":
+        summary = record.get("executive_summary")
+        if isinstance(summary, dict) and summary.get("optimized_economic_cost_cny") is not None:
+            record["executive_summary"] = {
+                **summary, "reference_plan_cost_cny": summary["optimized_economic_cost_cny"],
+                "optimized_economic_cost_cny": None,
+            }
+            if isinstance(record.get("comparison"), dict):
+                record["comparison"] = {k: v for k, v in record["comparison"].items() if k != "optimized_economic_cost_cny"}
     if not isinstance(metadata, dict) or metadata.get("schema_version") == current_version:
         return record
     view = record.copy()

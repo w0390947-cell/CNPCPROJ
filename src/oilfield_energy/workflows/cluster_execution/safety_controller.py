@@ -29,7 +29,7 @@ from .contracts_safety import (
     ClusterSafetyEvidence,
     ClusterSafetyStep,
 )
-from .safety_commands import commands_for_endpoints
+from .safety_commands import commands_for_endpoints, scaled_economic_commands
 from .safety_activation import activation_commands, certify_event
 from .scheduled_commands import cluster_command_candidates, cluster_command_receipts
 from oilfield_energy.modules.studies.api import active_device_commands, check_command_energy
@@ -45,6 +45,8 @@ from .reserve_delivery import observe_reserve_delivery
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
 from .safety_reserve import certify_state_reserve
 from .safety_verification import verify_task_deadlines
+from .finite_backup import FiniteBackupBuilder, certify_finite_initial, certify_finite_step, rejoin_finite_backup
+from .safety_network import NetworkCertificateCache
 from oilfield_energy.modules.studies.api import simulate_execution_path
 from oilfield_energy.modules.studies.contracts import ExecutionTrace, ExternalCycle, ExternalSample
 
@@ -64,15 +66,22 @@ class ClusterSafetyController:
     used on candidate failure, without resetting state, energy or deadlines.
     """
 
-    def __init__(self, domain: ClusterSafetyDomain):
+    def __init__(self, domain: ClusterSafetyDomain, *, build_finite_backup: FiniteBackupBuilder | None = None):
         domain = bind_cluster_domain(domain)
         self.domain = domain
         self.minute = 0
         self.states = tuple(r.initial for r in domain.regions)
-        self.terminal, self.terminal_digest, self.plan = construct_initial_continuation(
-            domain
-        )
-        self.plans = [self.plan]
+        self.finite = domain.policy.terminal_boundary == "study_end"
+        self._finite_network = NetworkCertificateCache(domain) if self.finite else None
+        if self.finite:
+            if build_finite_backup is None:
+                raise ValueError("finite cluster execution requires a certified backup through the study end")
+            self.plan = certify_finite_initial(domain, build_finite_backup)
+            self.terminal, self.terminal_digest = (), ""
+        else:
+            self.terminal, self.terminal_digest, self.plan = construct_initial_continuation(domain)
+        self.initial_plan = self.plan
+        self.plans = [] if self.finite else [self.plan]
         self.steps: list[ClusterSafetyStep] = []
         self.tasks: dict[tuple[str, str], ReserveRecoveryTask] = {}
         self.task_history: list[ReserveRecoveryTask] = []
@@ -98,20 +107,28 @@ class ClusterSafetyController:
                 self.domain, self._candidate_plan, tuple(self.tasks.values())
             )
             return self._candidate_plan
-        plan = certify_continuation(
-            self.domain,
-            tuple(point_box(s) for s in self.states),
-            self.minute,
-            self.terminal,
-            self.terminal_digest,
-            proposal,
-        )
+        plan = self._recertify_plan(proposal)
         verify_task_deadlines(self.domain, plan, tuple(self.tasks.values()))
         # Planning admission and actual adoption often ask for the identical
         # proof at the same completed state. Never reuse across a clock/state/
         # command change. The immutable domain and terminal belong to this owner.
         self._candidate_key, self._candidate_plan = key, plan
         return plan
+
+    def _recertify_plan(self, proposal: tuple[TubeCommand, ...] | None = None) -> ClusterContinuation:
+        state = tuple(point_box(s) for s in self.states)
+        if self.finite:
+            return rejoin_finite_backup(
+                self.domain, self.plan, self.minute, state, proposal, network_verifier=self._finite_network,
+            )
+        return certify_continuation(self.domain, state, self.minute, self.terminal, self.terminal_digest, proposal)
+
+    def _adopt_plan(self, plan: ClusterContinuation) -> None:
+        self.plan = plan
+        # Finite replacements change only the current command. Replay rebuilds
+        # subsequent certificates from the original schedule and recorded steps.
+        if not self.finite:
+            self.plans.append(plan)
 
     def commands_for_endpoints(
         self, targets: tuple[TubeCommand, ...]
@@ -360,16 +377,9 @@ class ClusterSafetyController:
                     update={"external_continuation": "certified"}
                 )
                 return
-            replacement = certify_continuation(
-                self.domain,
-                tuple(point_box(s) for s in self.states),
-                self.minute,
-                self.terminal,
-                self.terminal_digest,
-            )
+            replacement = self._recertify_plan()
             verify_task_deadlines(self.domain, replacement, tuple(self.tasks.values()))
-            self.plan = replacement
-            self.plans.append(replacement)
+            self._adopt_plan(replacement)
             self.steps[-1] = step.model_copy(
                 update={"external_continuation": "certified"}
             )
@@ -475,9 +485,12 @@ class ClusterSafetyController:
         reserve_requests: tuple[float, ...] | None = None,
         external: tuple[ExternalCycle, ...] | None = None,
         command_energy_bounds: dict[str, dict[str, tuple[float, float]]] | None = None,
+        scale_rejected_economic: bool = False,
     ) -> ClusterSafetyStep:
         if self.failure:
             raise ValueError(self.failure)
+        if self.plan.valid_until_minute is not None and self.minute >= self.plan.valid_until_minute:
+            raise ValueError("finite cluster backup ends at the declared study boundary")
         excursion = self.validate_observation(
             observed, event_regions=self._event_regions(external) if self.active_event is None else frozenset(),
         )
@@ -535,7 +548,16 @@ class ClusterSafetyController:
                 replacement = self.certify_candidate(proposal)
             except ValueError as exc:
                 reason = str(exc)
-            else:
+                if scale_rejected_economic and self.finite and not requests and not command_energy_bounds:
+                    retained = self.plan.commands[offset]
+                    for candidate, description in scaled_economic_commands(self.domain, retained, proposal):
+                        try:
+                            replacement = self.certify_candidate(candidate)
+                        except ValueError:
+                            continue
+                        reason = f"原指令未通过接纳校核。{description}重新取得整段过渡和后续备用证明。原因为：{reason}"
+                        break
+            if replacement is not None:
                 offset = 0
                 source = "economic"
         plan = replacement or self.plan
@@ -544,9 +566,9 @@ class ClusterSafetyController:
         )
         # Recompute the selected actual step. This guards corrupted/stale tails;
         # it does not rely on a fresh optimization or a fresh return search.
-        proof = certify_step(
-            self.domain, tuple(point_box(s) for s in self.states), command, self.minute
-        )
+        start = tuple(point_box(s) for s in self.states)
+        proof = (certify_finite_step(self.domain, start, command, self.minute, network_verifier=self._finite_network)
+                 if self.finite else certify_step(self.domain, start, command, self.minute))
         after = tuple(
             execute_cluster_device_command(model_at(r, self.minute), s, u)
             for r, s, u in zip(self.domain.regions, self.states, command, strict=True)
@@ -574,8 +596,7 @@ class ClusterSafetyController:
             simulation=simulation,
         )
         if replacement is not None:
-            self.plan = replacement
-            self.plans.append(replacement)
+            self._adopt_plan(replacement)
         self.states = after
         self.steps.append(step)
         self.minute += 1
@@ -612,7 +633,7 @@ class ClusterSafetyController:
         True does not certify the next call's return. accept_reserve_event must
         still construct that event's whole-call enclosure and common successor.
         """
-        if self.active_event is not None or not settled(
+        if self.finite or self.active_event is not None or not settled(
             self.domain, tuple(point_box(s) for s in self.states), self.terminal
         ):
             return False
@@ -628,7 +649,7 @@ class ClusterSafetyController:
     def evidence(self) -> ClusterSafetyEvidence:
         return ClusterSafetyEvidence(
             domain=self.domain,
-            initial_continuation=self.plans[0],
+            initial_continuation=self.initial_plan,
             continuations=tuple(self.plans),
             steps=tuple(self.steps),
             reserve_events=tuple(self.events),

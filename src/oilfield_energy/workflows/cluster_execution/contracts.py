@@ -1,6 +1,7 @@
 """Versioned evidence; numerical adapters never decide the overall UI status."""
 
 from .contracts_safety import (
+    ClusterEnergyTarget as ClusterEnergyTarget,
     ClusterSafetyPolicy as ClusterSafetyPolicy,
     ClusterSafetyDomain as ClusterSafetyDomain,
     ClusterRegionDomain as ClusterRegionDomain,
@@ -57,6 +58,8 @@ from .contracts_reserve import ReserveServiceCertificate as ReserveServiceCertif
 from .contracts_reserve import ReserveActivationCommand as ReserveActivationCommand
 from .contracts_reserve import ReserveResourceBox as ReserveResourceBox
 from .contracts_reserve import ReserveDeliveryObservation as ReserveDeliveryObservation
+from .network_objectives import ClusterObjectiveMetrics as ClusterObjectiveMetrics
+from .network_objectives import ClusterObjectiveReport as ClusterObjectiveReport
 
 ExecutionStageName = Literal["day_ahead", "intraday", "minute"]
 ExecutionStatus = Literal["passed", "violated", "unknown", "not_computed"]
@@ -201,6 +204,9 @@ class ExecutionCheck(EvidenceModel):
 
 
 class RegionalExecution(EvidenceModel):
+    joint_network_objectives: ClusterObjectiveMetrics | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+    )
     nominal_commands: tuple[TubeCommand, ...] = Field(default=(), exclude_if=lambda value: not value)
     region: str
     status: ExecutionStatus
@@ -699,6 +705,9 @@ class ExecutionStage(EvidenceModel):
 class RollingUpdate(EvidenceModel):
     """Information available before adoption, plus post-execution energy evidence."""
 
+    network_objectives: ClusterObjectiveMetrics | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+    )
     start_minute: int = Field(ge=0)
     end_minute: int = Field(gt=0)
     horizon_end_minute: int = Field(gt=0)

@@ -34,6 +34,7 @@ class RadialEnvelope(EnvelopeValue, frozen=True):
     pcc_min_mw: float = Field(ge=0)
     pcc_max_mw: float = Field(gt=0)
     pf_min: float = Field(gt=0, le=1)
+    enforce_power_factor: bool = Field(default=True, exclude_if=lambda value: value)
 
     @model_validator(mode="after")
     def radial(self) -> "RadialEnvelope":

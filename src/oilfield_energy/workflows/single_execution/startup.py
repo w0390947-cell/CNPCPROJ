@@ -30,6 +30,7 @@ JointCertificate = Callable[
     [tuple[PowerInterval, ...], tuple[PowerInterval, ...], float, float, int],
     tuple[PowerInterval, PowerInterval],
 ]
+StartupCandidateCheck = Callable[[tuple[MultiDeviceState, ...], tuple[StartupAssessment, ...]], None]
 
 
 @dataclass(frozen=True)
@@ -98,15 +99,35 @@ def _proposal_margins(region: StartupInputs, values):
         for v in (
             obs.pcc_p_mw - net.pcc_min_mw,
             net.pcc_max_mw - obs.pcc_p_mw,
-            slope * obs.pcc_p_mw - obs.pcc_q_mvar,
-            slope * obs.pcc_p_mw + obs.pcc_q_mvar,
         )
     )
+    if net.enforce_power_factor:
+        margins.extend((
+            (slope * obs.pcc_p_mw - obs.pcc_q_mvar) / net.base_mva,
+            (slope * obs.pcc_p_mw + obs.pcc_q_mvar) / net.base_mva,
+        ))
     for v in obs.voltage_pu:
         margins.extend((v - net.voltage_min_pu, net.voltage_max_pu - v))
     for b, s, t in zip(net.branches, obs.sending_mva, obs.receiving_mva, strict=True):
         margins.extend((1 - s / b.rating_mva, 1 - t / b.rating_mva))
     return margins, obs.pcc_p_mw, obs.pcc_q_mvar
+
+
+def _balance_startup_reactive_power(
+    region: StartupInputs, values: Vector, reading: PowerInterval | None,
+) -> None:
+    """Propose local SVG setpoints from the signed AC PCC reactive reading."""
+    if reading is None:
+        return
+    residual = (reading.low + reading.high) / 2
+    for i, device in enumerate(region.domain.devices.resources):
+        q_index = 2 * i + 1
+        low, high = region.bounds[q_index]
+        if device.kind != "svg" or low == high:
+            continue
+        previous = values[q_index]
+        values[q_index] = min(high, max(low, previous + residual))
+        residual -= values[q_index] - previous
 
 
 def initialize_fleets(
@@ -115,6 +136,8 @@ def initialize_fleets(
     joint_limits: tuple[float, float] | None,
     certify_joint_pcc: JointCertificate,
     search_point: SearchPoint,
+    *,
+    check_candidate: StartupCandidateCheck | None = None,
 ) -> tuple[tuple[MultiDeviceState, ...], tuple[StartupAssessment, ...]]:
     """Keep each declared scalar exact, search only free coordinates, check every accepted point."""
     if not regions or not isfinite(seconds) or seconds <= 0:
@@ -163,7 +186,7 @@ def initialize_fleets(
                     c.model_copy(update={"certified": False, "reason": str(error)})
                     for c in checks
                 )
-        return states, tuple(
+        checks = tuple(
             c.model_copy(
                 update={
                     "proposal_method": method,
@@ -175,6 +198,14 @@ def initialize_fleets(
             )
             for c in checks
         )
+        if check_candidate is not None and all(c.certified for c in checks):
+            try:
+                check_candidate(states, checks)
+            except ValueError as error:
+                checks = tuple(
+                    c.model_copy(update={"certified": False, "reason": str(error)}) for c in checks
+                )
+        return states, checks
 
     original = assess(seed, "bounded_initial_values")
     if all(c.certified for c in original[1]):
@@ -182,6 +213,14 @@ def initialize_fleets(
     free = [i for i, (lo, hi) in enumerate(bounds) if lo < hi]
     if not free:
         return original
+    candidate = seed.copy()
+    if check_candidate is not None and monotonic() < deadline:
+        for region, span, check in zip(regions, slices, original[1], strict=True):
+            _balance_startup_reactive_power(region, candidate[span], check.pcc_mvar)
+        if not np.array_equal(candidate, seed):
+            checked = assess(candidate, "startup_reactive_balance")
+            if all(c.certified for c in checked[1]):
+                return checked
     # Try progressively curtailed renewable seeds before searching all free P and Q together.
     renewable = [
         s.start + 2 * i
@@ -189,7 +228,6 @@ def initialize_fleets(
         for i, d in enumerate(r.domain.devices.resources)
         if d.kind in ("wind", "pv") and s.start + 2 * i in free
     ]
-    candidate = seed.copy()
     for fraction in (0.75, 0.5, 0.25, 0.0):
         if monotonic() >= deadline or not renewable:
             break

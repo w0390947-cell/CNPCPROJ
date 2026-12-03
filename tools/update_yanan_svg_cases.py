@@ -16,8 +16,8 @@ from oilfield_energy.workflows.research_case.contracts_inventory import (
 )
 
 
-FIELD_CONTROL = "SVG 按甲方确认的恒功率因数 0.95 运行，取数及判定均采用各站主变低压端。达到目标即停止追加补偿。"
-METER_ASSUMPTION = "等值量测为仿真假设；缺少可定位主变的站点报告量测待确认。SVG 到限或不能使量测达标时保留实际读数。"
+FIELD_CONTROL = "现行版每台 SVG 读取本站主变低压侧功率因数，目标 0.95。首个采样从启动无功开始，此后沿用上一个实际出力。低于目标时在设备容量内调节，达到或超过目标时保持出力。"
+METER_ASSUMPTION = "以交流潮流计算低压端读数，并列等值主变取合计有功、无功。记录实际功率因数与出力。优化版由优化器统一分配 SVG 无功。"
 
 # Stable branch/terminal pairs in the original saved regional topologies.
 METERS = {
@@ -39,6 +39,7 @@ METERS = {
     "svg_wt": ("L08", "wt_10", "transformer"),
     "svg_wy": ("L12", "wy_10", "transformer"),
 }
+XINGHE_LOCAL_METER_BUSES = {"svg_xb": "xb_10", "svg_hn": "hn_10"}
 SAME_LEVEL_AS_STORAGE = frozenset(
     (
         "svg_xh",
@@ -74,7 +75,7 @@ def svg_inventory(resource):
         )
     return resource.model_copy(
         update={
-            "source": "容量采用客户 SVG 补充表。本站无储能，暂用储能统计表所列站点电压作 SVG 接入假设；实际电压、母线段和间隔待确认。",
+            "source": "按项目确认的两图对照口径，接入电压取 11 月 25 日图的本站电压等级，SVG 容量取 11 月 30 日图的本站 SVG 栏。图中未列具体母线段和间隔。",
         }
     )
 
@@ -117,8 +118,8 @@ def updated_member(case):
         else ""
     )
     assumptions["SVG 接线"] = (
-        "有储能站点的 SVG（刘坪 10 kV 独立间隔设备除外）采用储能的接入电压等级。"
-        "无储能站点暂按储能统计表的站点电压建模。未明确的母线段及间隔待确认。"
+        "补充表内 16 台 SVG 按站名对应：接入电压取 11 月 25 日图，额定无功容量取 11 月 30 日图。"
+        "刘坪另有 PDF 单列的 10 kV Ⅱ段 6 Mvar SVG。两图未列功率因数量测回路。"
     )
     assumptions["SVG 现场控制"] = FIELD_CONTROL + METER_ASSUMPTION
     if profile.local_rules is not None:
@@ -143,12 +144,22 @@ def updated_member(case):
             assumptions["storage"] = "三台储能分别调度，初始电量取容量的 50%，下限 10%，充放电效率各 95%。"
 
     updated_svgs = []
+    station_meters = {
+        (branch["from_bus_id"], branch["to_bus_id"]): branch["branch_id"]
+        for branch in profile.network["branches"]
+        if branch["kind"] == "transformer"
+    }
     for svg in svgs:
         if svg.id == "svg_lp":
             svg = svg.model_copy(
                 update={"s_mva": 6.0, "low_mvar": -6.0, "high_mvar": 6.0}
             )
         branch, bus, source = METERS[svg.id]
+        low_bus = XINGHE_LOCAL_METER_BUSES.get(svg.id)
+        if low_bus is not None:
+            local_branch = station_meters.get((svg.bus, low_bus))
+            if local_branch is not None:
+                branch, bus, source = local_branch, low_bus, "equivalent"
         updated_svgs.append(
             svg.model_copy(
                 update={

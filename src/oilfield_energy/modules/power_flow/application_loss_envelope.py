@@ -107,9 +107,9 @@ def refine_ac_balance_certificate(
     if p.low < network.pcc_min_mw or p.high > network.pcc_max_mw:
         failures.append("PCC import envelope")
     pf = Fraction(network.pf_min)
-    if p.low < 0 or max(
+    if network.enforce_power_factor and (p.low < 0 or max(
         abs(Fraction(q.low)), abs(Fraction(q.high))
-    ) ** 2 * pf**2 > Fraction(p.low) ** 2 * (1 - pf**2):
+    ) ** 2 * pf**2 > Fraction(p.low) ** 2 * (1 - pf**2)):
         failures.append("power factor envelope")
     return certificate.model_copy(
         update={

@@ -294,6 +294,13 @@ export function Rolling({
                   选中窗口 {window.start_minute}—{window.end_minute}{' '}
                   min：计划与真实反馈
                 </h3>
+                {window.network_objectives && (
+                  <p>
+                    标称计划覆盖至第 {window.horizon_end_minute} 分钟。独立交流复算得到平均电压平方偏差{' '}
+                    {window.network_objectives.mean_voltage_deviation_pu2.toFixed(8)} pu²，有功网损{' '}
+                    {window.network_objectives.active_loss_mwh.toFixed(6)} MWh。
+                  </p>
+                )}
                 <EvidenceTable label="所选窗口计划与实际反馈">
                   <thead>
                     <tr>

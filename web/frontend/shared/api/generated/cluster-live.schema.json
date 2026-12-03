@@ -625,6 +625,43 @@
       "title": "ClusterCycle",
       "type": "object"
     },
+    "ClusterEnergyTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "region": {
+          "title": "Region",
+          "type": "string"
+        },
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "minute": {
+          "exclusiveMinimum": 0,
+          "title": "Minute",
+          "type": "integer"
+        },
+        "low_mwh": {
+          "minimum": 0,
+          "title": "Low Mwh",
+          "type": "number"
+        },
+        "high_mwh": {
+          "minimum": 0,
+          "title": "High Mwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "region",
+        "device_id",
+        "minute",
+        "low_mwh",
+        "high_mwh"
+      ],
+      "title": "ClusterEnergyTarget",
+      "type": "object"
+    },
     "ClusterForecast": {
       "additionalProperties": false,
       "properties": {
@@ -959,6 +996,46 @@
         "initial_q_mvar"
       ],
       "title": "ClusterInputRegion",
+      "type": "object"
+    },
+    "ClusterObjectiveMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "active_loss_mwh": {
+          "title": "Active Loss Mwh",
+          "type": "number"
+        },
+        "mean_voltage_deviation_pu2": {
+          "title": "Mean Voltage Deviation Pu2",
+          "type": "number"
+        },
+        "mean_voltage_deviation_pu": {
+          "title": "Mean Voltage Deviation Pu",
+          "type": "number"
+        },
+        "max_voltage_deviation_pu": {
+          "title": "Max Voltage Deviation Pu",
+          "type": "number"
+        },
+        "import_and_storage_cost_cny": {
+          "title": "Import And Storage Cost Cny",
+          "type": "number"
+        },
+        "bus_hours": {
+          "minimum": 0,
+          "title": "Bus Hours",
+          "type": "number"
+        }
+      },
+      "required": [
+        "active_loss_mwh",
+        "mean_voltage_deviation_pu2",
+        "mean_voltage_deviation_pu",
+        "max_voltage_deviation_pu",
+        "import_and_storage_cost_cny",
+        "bus_hours"
+      ],
+      "title": "ClusterObjectiveMetrics",
       "type": "object"
     },
     "ClusterPowerFactorAssessment": {
@@ -1346,6 +1423,14 @@
           },
           "title": "Device Command Events",
           "type": "array"
+        },
+        "energy_targets": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ClusterEnergyTarget"
+          },
+          "title": "Energy Targets",
+          "type": "array"
         }
       },
       "required": [
@@ -1422,8 +1507,11 @@
           "type": "string"
         },
         "terminal_boundary": {
-          "const": "last_declared_envelope_persists",
           "default": "last_declared_envelope_persists",
+          "enum": [
+            "last_declared_envelope_persists",
+            "study_end"
+          ],
           "title": "Terminal Boundary",
           "type": "string"
         },
@@ -4350,6 +4438,11 @@
           "maximum": 1,
           "title": "Pf Min",
           "type": "number"
+        },
+        "enforce_power_factor": {
+          "default": true,
+          "title": "Enforce Power Factor",
+          "type": "boolean"
         }
       },
       "required": [
@@ -4438,6 +4531,17 @@
     "RegionalExecution": {
       "additionalProperties": false,
       "properties": {
+        "joint_network_objectives": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterObjectiveMetrics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "nominal_commands": {
           "default": [],
           "items": {
@@ -5352,6 +5456,17 @@
       "additionalProperties": false,
       "description": "Information available before adoption, plus post-execution energy evidence.",
       "properties": {
+        "network_objectives": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClusterObjectiveMetrics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "start_minute": {
           "minimum": 0,
           "title": "Start Minute",

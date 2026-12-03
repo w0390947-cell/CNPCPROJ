@@ -1,5 +1,7 @@
 ﻿# 启动与部署
 
+延安六区单微网优化的 Ubuntu 批量入口见 [正式实验运行说明](docs/modeling/yanan-optimized-batch.md)。
+
 ## 工程规范与迁移
 
 代码组织以 [ENG-ARCH-001 2.0.0](docs3/Code_Organization_Standard.md) 为准。公开边界登记在 [modules.toml](docs/architecture/modules.toml)，现有架构差距登记在[基线清单](docs/architecture/debt-baseline.toml)。

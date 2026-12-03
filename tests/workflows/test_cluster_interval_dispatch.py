@@ -15,9 +15,11 @@ from oilfield_energy.modules.dispatch.adapters.interval_scip import (
 )
 from oilfield_energy.modules.dispatch.contracts import (
     ClusterIntervalDispatchInput,
+    ClusterIntervalObjective,
     IntervalBranch,
     IntervalDispatchInput,
     IntervalLoadMargin,
+    IntervalNoSolution,
     IntervalPccTarget,
     IntervalRenewable,
     IntervalStorage,
@@ -49,6 +51,32 @@ from oilfield_energy.workflows.single_execution.contracts import (
     SingleResearchPolicy,
     UnifiedDomain,
 )
+
+
+def test_joint_voltage_budget_changes_the_network_solution_without_relabelling_cost():
+    region = IntervalDispatchInput(
+        buses=("pcc", "load"), pcc="pcc", base_mva=10,
+        branches=(IntervalBranch("pcc", "load", 0.05, 0.1, 1, 10),),
+        storage=(), renewables=(), p_load_mw=((0, 2),), q_load_mvar=((0, 0),),
+        purchase_price=(100,), step_minutes=15, min_voltage_pu=0.95, max_voltage_pu=1.05,
+        pcc_max_mw=10, min_power_factor=0.8, storage_throughput_price=0, solver_seconds=5,
+        svgs=(IntervalSvg("svg", "load", -2, 2, 2),),
+    )
+    request = ClusterIntervalDispatchInput(
+        regions=(("a", region), ("b", region)), pcc_max_mw=20, min_power_factor=0.8, solver_seconds=5,
+        objective=ClusterIntervalObjective("loss"),
+    )
+    loss_only = solve_cluster_intervals(request)
+    constrained = solve_cluster_intervals(replace(request, objective=ClusterIntervalObjective("loss", 0.005)))
+    assert constrained.regions["a"].resource_q_mvar["svg"][0] > loss_only.regions["a"].resource_q_mvar["svg"][0] + 0.5
+    assert constrained.objective_cny == pytest.approx(sum(
+        row.pcc_p_mw[0] * 25 for row in constrained.regions.values()
+    ))
+    assert constrained.objective_cny > loss_only.objective_cny
+    with pytest.raises(IntervalNoSolution, match="infeasible"):
+        solve_cluster_intervals(replace(
+            request, min_power_factor=1.0, objective=ClusterIntervalObjective("loss", 0.001),
+        ))
 
 
 def test_joint_dispatch_keeps_storage_identities_and_both_cluster_limits():

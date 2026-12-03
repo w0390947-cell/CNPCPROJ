@@ -1,11 +1,18 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { SimulationResult } from '@/lib/simulation-api';
 import type { OperatingEvidence } from '../api/generated/local-operation';
 import { download } from '../lib/download';
+import {
+  localOperationMinuteLabel,
+  summarizeLocalOperation,
+} from '../lib/local-operation-summary';
 import { RunResultLayout, type RunChapter } from './run-result-layout';
 import { ResultPanel } from './result-panel';
+import { ExecutionBillPanel } from './execution-bill';
+import { DailyPowerFactorPanel } from './daily-power-factor';
+import { ExecutionNetworkPanel } from './execution-network-summary';
 
 const actions = {
   follow: '按可用功率发电',
@@ -39,6 +46,7 @@ export function LocalOperationResult({
   selectView: (view: RunChapter) => void;
 }) {
   const members = Object.keys(evidence.regions);
+  const single = result.metadata.scenario_type === 'single_microgrid';
   const [member, setMember] = useState(members[0]);
   const [minute, setMinute] = useState(0);
   const rows = evidence.regions[member] ?? [];
@@ -51,6 +59,7 @@ export function LocalOperationResult({
   const cost = all.reduce((sum, r) => sum + r.purchase_cost_cny, 0);
   const throughput = all.reduce((sum, r) => sum + r.throughput_cost_cny, 0);
   const energyEvents = result.storage_energy_event_results ?? [];
+  const summary = useMemo(() => summarizeLocalOperation(evidence), [evidence]);
   return (
     <RunResultLayout
       scope={members.length > 1 ? '集群' : '单微网'}
@@ -148,7 +157,15 @@ export function LocalOperationResult({
             <p>
               最高支路负载率 {number(row.max_loading_pu * 100)}%（上限 100%）
               {' · '}最低并网点功率因数 {number(row.min_pf)}
-              {limits && <> · 功率因数下限 {number(limits.min_power_factor)}</>}
+              {limits && (
+                <>
+                  {' '}
+                  · {result.daily_power_factor
+                    ? '逐点告警线'
+                    : '功率因数下限'}{' '}
+                  {number(limits.min_power_factor)}
+                </>
+              )}
             </p>
             <details>
               <summary>逐台设备功率与分钟末电量</summary>
@@ -230,37 +247,114 @@ export function LocalOperationResult({
       }
       evidence={{
         verdict: (
-          <ResultPanel title="现行运行结果">
-            <p>{evidence.failure ? '现行运行未完成' : '现行运行已完成'}</p>
-            {evidence.failure && <p>{evidence.failure}</p>}
-            <p>
-              已完成 {rows.length} / {evidence.requested_minutes} 分钟。累计购电{' '}
-              {number(purchase)} MWh， 购电费用 {number(cost)} 元，储能吞吐费用{' '}
-              {number(throughput)} 元。
-            </p>
-            <p>
-              合计费用 {number(cost + throughput)} 元 · 受电峰值{' '}
-              {evidence.peak_import_mw == null
-                ? '—'
-                : number(evidence.peak_import_mw)}{' '}
-              MW
-            </p>
-            {clusterLimits && (
+          <>
+            <ResultPanel title="现行运行结果">
               <p>
-                集群受电上限 {number(clusterLimits.max_import_mw)} MW · 最低功率因数实算{' '}
-                {evidence.minimum_pf == null ? '—' : number(evidence.minimum_pf)}
-                {' · '}集群功率因数下限 {number(clusterLimits.min_power_factor)}
+                <strong>{summary.headline}</strong>
               </p>
+              {evidence.failure && <p>{evidence.failure}</p>}
+              <p>
+                已完成 {rows.length} / {evidence.requested_minutes} 分钟。
+                {!single && (
+                  <>
+                    累计购电 {number(purchase)} MWh， 购电费用 {number(cost)}{' '}
+                    元，储能吞吐费用 {number(throughput)} 元。
+                  </>
+                )}
+              </p>
+              {result.execution_network?.basis !== 'sampled_ac_points' &&
+                (summary.violationMinutes > 0 ? (
+                  <>
+                    <p>
+                      已执行时段共 {number(summary.violationMinutes)}{' '}
+                      个分钟存在越限。
+                    </p>
+                    <table aria-label="运行越限汇总">
+                      <thead>
+                        <tr>
+                          <th scope="col">范围</th>
+                          <th scope="col">越限类型</th>
+                          <th scope="col">分钟数</th>
+                          <th scope="col">首个越限分钟起点</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {summary.groups.map(
+                          ({ member, label, count, firstMinute }) => (
+                            <tr key={JSON.stringify([member, label])}>
+                              <td>{member ?? '集群总并网点'}</td>
+                              <th scope="row">{label}</th>
+                              <td>{number(count)}</td>
+                              <td>
+                                {localOperationMinuteLabel(
+                                  evidence.start,
+                                  firstMinute,
+                                )}
+                              </td>
+                            </tr>
+                          ),
+                        )}
+                      </tbody>
+                    </table>
+                  </>
+                ) : (
+                  <p>
+                    {rows.length
+                      ? '已记录分钟内未发现越限。'
+                      : '尚无已执行分钟可供校核。'}
+                  </p>
+                ))}
+              <p>
+                {!single && <>合计费用 {number(cost + throughput)} 元 · </>}
+                受电峰值{' '}
+                {evidence.peak_import_mw == null
+                  ? '—'
+                  : number(evidence.peak_import_mw)}{' '}
+                MW
+              </p>
+              {!single && clusterLimits && (
+                <p>
+                  集群受电上限 {number(clusterLimits.max_import_mw)} MW ·
+                  最低功率因数实算{' '}
+                  {evidence.minimum_pf == null
+                    ? '—'
+                    : number(evidence.minimum_pf)}
+                  {' · '}集群功率因数下限{' '}
+                  {number(clusterLimits.min_power_factor)}
+                </p>
+              )}
+              {single && evidence.minimum_pf != null && (
+                <p>
+                  最低并网点功率因数 {number(evidence.minimum_pf)}
+                  {limits && (
+                    <>
+                      {' '}
+                      ·{' '}
+                      {result.daily_power_factor
+                        ? '逐点告警线'
+                        : '功率因数下限'}{' '}
+                      {number(limits.min_power_factor)}
+                    </>
+                  )}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  void download('现行运行结果.json', JSON.stringify(result))
+                }
+              >
+                下载运行结果
+              </button>
+            </ResultPanel>
+            {single && (
+              <ExecutionNetworkPanel assessment={result.execution_network} />
             )}
-            <button
-              type="button"
-              onClick={() =>
-                void download('现行运行结果.json', JSON.stringify(result))
-              }
-            >
-              下载运行结果
-            </button>
-          </ResultPanel>
+            {single && (
+              <DailyPowerFactorPanel assessment={result.daily_power_factor} />
+            )}
+            {single && <ExecutionBillPanel result={result} />}
+          </>
         ),
         quality: null,
       }}

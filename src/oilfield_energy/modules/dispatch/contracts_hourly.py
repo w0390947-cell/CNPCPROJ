@@ -1,6 +1,8 @@
 """Inputs and solution of the balanced, fixed-topology interval dispatch."""
 
 from dataclasses import dataclass
+from math import isfinite
+from typing import Literal
 
 from .contracts_clock import IntervalClock
 from .contracts_pq import PQPlanningWitness
@@ -56,6 +58,7 @@ class IntervalRenewable:
     apparent_mva: float | None = None
     reactive_limit_mvar: float = 0.0
     reactive_over_active: float | None = None
+    reactive_injection_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -160,6 +163,7 @@ class IntervalDispatchInput:
     terminal_energy_tolerance_mwh: float = 0.0
     storage_checkpoints: tuple[StorageEnergyCheckpoint, ...] = ()
     elapsed_first: int = 0
+    enforce_power_factor: bool = True
 
     @property
     def clock(self) -> IntervalClock:
@@ -183,6 +187,19 @@ class IntervalDispatchSolution:
 
 
 @dataclass(frozen=True)
+class ClusterIntervalObjective:
+    mode: Literal["cost", "voltage", "loss"] = "cost"
+    voltage_budget_pu2: float | None = None
+
+    def __post_init__(self) -> None:
+        budget = self.voltage_budget_pu2
+        if self.mode not in ("cost", "voltage", "loss") or (
+            budget is not None and (self.mode != "loss" or not isfinite(budget) or budget <= 0)
+        ):
+            raise ValueError("voltage budget must be positive and applies to loss minimization")
+
+
+@dataclass(frozen=True)
 class ClusterIntervalDispatchInput:
     """Regional PCC demand and aggregate limits on one common interval clock."""
 
@@ -192,6 +209,7 @@ class ClusterIntervalDispatchInput:
     solver_seconds: float
     pf_headroom_mvar: tuple[float, ...] = ()
     network_reserve: tuple[IntervalNetworkReserve, ...] = ()
+    objective: ClusterIntervalObjective = ClusterIntervalObjective()
 
 
 @dataclass(frozen=True)

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { AlgorithmFlow } from '@/features/algorithm-flow';
 import { codedRegionDisplay, codedRegionText } from '../shared/lib/coded-region-display';
 import { download } from '../shared/lib/download';
+import { summarizeLocalOperation } from '../shared/lib/local-operation-summary';
 import {
   SingleExecutionPanel,
   SingleReferencePlan,
@@ -377,7 +378,7 @@ export default function SimulationDashboard({
         knownSimulationIds[scenario] = simulationId!;
         setRunState('success');
         if (result.local_operation)
-          setRunMessage(result.local_operation.failure ?? '现行运行已完成');
+          setRunMessage(result.local_operation.failure ?? summarizeLocalOperation(result.local_operation).headline);
         else
           setRunMessage(`任务已完成 · ${result.executive_summary.headline}`);
       } catch (error) {

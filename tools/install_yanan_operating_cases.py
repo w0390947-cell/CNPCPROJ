@@ -86,6 +86,7 @@ def install(directory: Path):
             or catalog.network_case(pin.case_id) != case
         ):
             raise ValueError("集群成员引用与单微网正本不一致")
+        reference_profile = case.fleet_profile
         case_id, case = operating_case(pin.case_id, case)
         tables, descriptions = simulated_storage_tables(case.fleet_profile.storage)
         has_svg_control = any(svg.power_factor_control is not None for svg in case.fleet_profile.svg)
@@ -106,6 +107,8 @@ def install(directory: Path):
         }
         if has_svg_control:
             assumptions["SVG 运行方式"] = "采用独立站端功率因数控制，记录主变低压侧功率因数及补偿出力。"
+        if "逐线功率因数考核" in reference_profile.assumptions:
+            assumptions["逐线功率因数考核"] = reference_profile.assumptions["逐线功率因数考核"]
         if case.network.members == ["xinzhai"]:
             assumptions["renewables"] = "风电可用功率取额定容量的 25%，光伏依次取 10%、12%、14%、16%。"
             assumptions["storage"] = "三台储能按各自日表运行，初始电量取容量的 50%，下限 10%，充放电效率各 95%。期末电量由实际充放电得到。"
@@ -116,9 +119,11 @@ def install(directory: Path):
                 "storage_schedule_mw": tables,
             }
         )
-        study = case.fleet_profile.model_copy(
-            update={"local_rules": rules, "assumptions": assumptions}
-        )
+        study = case.fleet_profile.model_copy(update={
+            "local_rules": rules,
+            "assumptions": assumptions,
+            "daily_power_factor_lines": reference_profile.daily_power_factor_lines,
+        })
         case = case.model_copy(update={"fleet_profile": study})
         if case_id in entries:
             digest = freeze_network(case)[0]

@@ -22,6 +22,7 @@ from oilfield_energy.workflows.cluster_execution.contracts import (
 )
 
 from oilfield_energy.modules.resources.contracts import MultiDeviceState, TubeState
+from .contracts_billing import ExecutionBill as ExecutionBill, ExecutionCharges as ExecutionCharges
 
 from .contracts_domain import (
     BoundedBusLoad as BoundedBusLoad,

@@ -219,6 +219,7 @@ function RegionParameters({
   status: string;
 }) {
   const periods = profile?.purchase_price.length;
+  const dailyLines = profile?.daily_power_factor_lines;
 
   function resize(next: number) {
     if (!profile || !Number.isInteger(next) || next < 1 || next > 96) return;
@@ -283,7 +284,7 @@ function RegionParameters({
               <ParameterNumber
                 key={key}
                 id={id}
-                label={label}
+                label={key === 'min_power_factor' && dailyLines?.length ? '集群成员功率因数下限' : label}
                 unit={unit}
                 value={
                   profile?.[key] ??
@@ -293,6 +294,12 @@ function RegionParameters({
               />
             ))}
           </div>
+          {!!dailyLines?.length && (
+            <p className={css.hint}>
+              单微网按各线路的微网侧端点计量，日平均下限和逐点告警线均为 0.90。
+              {' '}考核线路为 {dailyLines.map((line) => line.label).join('、')}。
+            </p>
+          )}
         </div>
         <div className={css.group}>
           <h4>储能与滚动规划</h4>
@@ -336,6 +343,33 @@ function ClusterParameters({
       <h3 id="case-cluster-parameters-heading">集群参数</h3>
       <p className={css.hint}>{limits ? '适用于整个集群' : status}</p>
       <fieldset className={css.groups} disabled={!limits}>
+        {limits?.network_objective && (
+          <label className={css.field} htmlFor="fleet-cluster-voltage-budget">
+            <span>平均电压平方偏差预算 <small>pu²</small></span>
+            <input id="fleet-cluster-voltage-budget" type="number" min="0" step="any"
+              placeholder="费用基线"
+              defaultValue={limits.network_objective.voltage_budget_pu2 ?? ''}
+              key={limits.network_objective.voltage_budget_pu2 ?? 'cost'}
+              onBlur={({ currentTarget: input }) => {
+                const previous = limits.network_objective;
+                if (!previous) return;
+                if (!input.validity.valid || input.valueAsNumber === 0) {
+                  input.value = String(previous.voltage_budget_pu2 ?? '');
+                  return;
+                }
+                const budget = input.value ? input.valueAsNumber : null;
+                if (budget === (previous.voltage_budget_pu2 ?? null)) return;
+                edit({ network_objective: {
+                  ...previous,
+                  method: budget === null ? 'economic_reference_v1' : 'loss_with_voltage_budget_v1',
+                  voltage_budget_pu2: budget,
+                  source: 'Web 算例设置',
+                } });
+              }}
+            />
+            <small>填写正数时，在该预算内最小化网损。留空时最小化购电及储能吞吐费用。</small>
+          </label>
+        )}
         <ParameterNumber
           id="fleet-cluster-import-limit"
           label="集群受电上限"

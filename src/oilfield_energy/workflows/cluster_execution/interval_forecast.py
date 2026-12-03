@@ -64,7 +64,7 @@ ReserveKey = tuple[str | None, int]
 def forecast_ac_check(
     start: int,
     bounds: Sequence[tuple[PowerInterval, PowerInterval]],
-    minimum_pf: float,
+    minimum_pf: float | None,
 ) -> ExecutionCheck:
     """Summarize minute evidence only after all original engineering checks pass."""
     factors = []

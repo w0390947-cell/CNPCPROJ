@@ -16,6 +16,9 @@ import { PlanningWindow, recordedPlanningWindows } from './planning';
 import type { RollingPlanningWindow } from '../../shared/api/generated/single-execution';
 import { SingleProcessPlayback } from './process-playback';
 import { LocalOperationResult } from '@/shared/ui/local-operation-result';
+import { ExecutionBillPanel } from '../../shared/ui/execution-bill';
+import { DailyPowerFactorPanel } from '../../shared/ui/daily-power-factor';
+import { ExecutionNetworkPanel } from '../../shared/ui/execution-network-summary';
 import { RunCommandReceipts } from '../../shared/ui/run-command-receipts';
 import {
   RunProcessSection,
@@ -437,7 +440,12 @@ export function LiveExecution({
           </RunProcessSection>
         ),
       }}
-      evidence={sections.evidence}
+      evidence={{ ...sections.evidence, verdict: <>{sections.evidence.verdict}
+        {result && <ExecutionNetworkPanel assessment={result.execution_network} />}
+        {result && (result.daily_power_factor || result.metadata.profile_kind === 'frozen_inventory_profile') &&
+          <DailyPowerFactorPanel assessment={result.daily_power_factor} />}
+        {result && <ExecutionBillPanel key={status?.simulation_id ?? result.metadata.generated_at} result={result} />}
+      </> }}
     />
   );
 }

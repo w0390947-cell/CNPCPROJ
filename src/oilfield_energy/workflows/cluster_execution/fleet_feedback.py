@@ -49,14 +49,19 @@ def run_device_feedback(
     on_step: Callable[[ClusterSafetyStep], None] | None = None,
     terminal_energy_bounds: dict[str, dict[str, tuple[float, float]]] | None = None,
     energy_checkpoints: dict[int, dict[str, dict[str, tuple[float, float]]]] | None = None,
+    controller: ClusterSafetyController | None = None,
+    scale_rejected_economic: bool = False,
 ) -> FleetClusterFeedback:
     """Propose from completed observations and commit each minute jointly."""
     if update_minutes < 1:
         raise ValueError("cluster update interval must be positive")
-    try:
-        controller = ClusterSafetyController(domain)
-    except ValueError as error:
-        return FleetClusterFeedback((), ClusterSafetyEvidence(domain=bind_cluster_domain(domain), failure=str(error)))
+    if controller is None:
+        try:
+            controller = ClusterSafetyController(domain)
+        except ValueError as error:
+            return FleetClusterFeedback((), ClusterSafetyEvidence(domain=bind_cluster_domain(domain), failure=str(error)))
+    elif controller.domain is not domain or controller.minute != 0:
+        raise ValueError("prepared cluster controller must belong to this domain at minute zero")
     names = tuple(region.region for region in domain.regions)
     windows: list[FleetClusterWindow] = []
     target: tuple[TubeCommand, ...] = ()
@@ -97,7 +102,7 @@ def run_device_feedback(
                     minute, (), str(error), ac_assessed=error.ac_assessed,
                     failed_quality=error.quality if isinstance(error, AssessedIntervalPlanFailure) else None,
                 )
-            except (ValueError, FloatingPointError, RuntimeError) as error:
+            except (ValueError, FloatingPointError, RuntimeError, TimeoutError) as error:
                 window = FleetClusterWindow(minute, (), str(error))
             windows.append(window)
             if on_window is not None:
@@ -131,6 +136,7 @@ def run_device_feedback(
                 reason,
                 external=external(minute) if external is not None else None,
                 command_energy_bounds=bounds,
+                scale_rejected_economic=scale_rejected_economic,
             )
             command_window_changed = command_window_changed or step.source == "scheduled_command"
         except ValidationError:

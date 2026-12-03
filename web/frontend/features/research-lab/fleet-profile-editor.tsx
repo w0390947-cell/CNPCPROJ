@@ -57,7 +57,7 @@ export function FleetBranches({
           </tr>
         </thead>
         <tbody>
-          {!branches.length && (
+          {!branches.length && !profile?.isolated_branches?.length && (
             <EmptyTableRow
               columns={branchFields.length + 2}
               message={profile ? '暂无仿真支路' : emptyMessage}
@@ -99,6 +99,15 @@ export function FleetBranches({
               </tr>
             );
           })}
+          {profile?.isolated_branches?.map((branch) => (
+            <tr key={branch.branch_id}>
+              <th scope="row">{branch.branch_id}</th>
+              <td>断开</td>
+              <td colSpan={branchFields.length}>
+                {branch.from_bus_id} ↔ {branch.to_bus_id}（末端退出计算）
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>

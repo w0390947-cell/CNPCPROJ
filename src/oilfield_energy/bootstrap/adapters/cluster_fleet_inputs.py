@@ -3,10 +3,13 @@
 from dataclasses import dataclass, replace
 from collections.abc import Callable
 from functools import lru_cache
+from typing import Literal
 
 from oilfield_energy.kernel.observability import ExecutionObserver
-from oilfield_energy.modules.dispatch.contracts import ComputationQualityPolicy
+from oilfield_energy.modules.dispatch.contracts import ClusterIntervalObjective, ComputationQualityPolicy
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
+from oilfield_energy.modules.resources.api import point_box
+from oilfield_energy.modules.resources.contracts import MultiDeviceState, StartupAssessment
 from oilfield_energy.modules.studies.api import generate_external_cycle
 from oilfield_energy.modules.studies.contracts import (
     ExternalCycle,
@@ -14,11 +17,14 @@ from oilfield_energy.modules.studies.contracts import (
     SecondInputPolicy,
 )
 from oilfield_energy.workflows.cluster_execution.api import (
+    ClusterSafetyController,
     FleetClusterFeedback,
     FleetClusterWindow,
     bind_cluster_domain,
+    certify_cluster_network_boxes,
 )
 from oilfield_energy.workflows.cluster_execution.contracts import (
+    ClusterEnergyTarget,
     ClusterForecast,
     ClusterRegionDomain,
     ClusterSafetyDomain,
@@ -27,17 +33,21 @@ from oilfield_energy.workflows.cluster_execution.contracts import (
     ClusterSafetyStep,
 )
 
+from oilfield_energy.workflows.research_case.contracts_fleet import FleetNetworkObjective
 from oilfield_energy.workflows.single_execution.contracts import SingleInitialPreview
 
 from .cluster_fleet import run_cluster_fleet_feedback
+from .cluster_finite_plan import build_cluster_finite_backup
 from .fleet_environment import firm_interval_inputs, fleet_start_state, forecast_minutes, single_envelope
 from .fleet_startup import StartupRegion, resolve_startup, startup_kind
 from .single_fleet_execution import display_forecast, fleet_initial_network
 from .single_fleet_input import (
+    FleetNetworkIdentity,
     FleetProfile,
     prepare_interval_profile,
     profile_load_events,
 )
+from .single_interval import IntervalNumericalPorts
 
 
 @dataclass(frozen=True)
@@ -48,17 +58,54 @@ class ClusterFleetProfile:
     startup_generation_fraction: float | None
     revision: str
     tie_names: tuple[str, ...] = ()
+    backup_mode: Literal["invariant", "finite_study"] = "invariant"
+    network_objective: FleetNetworkObjective | None = None
 
     @property
     def rolling_horizon_intervals(self) -> int | None:
-        return _rolling_limit(self.profiles)
+        return _rolling_limit(self.profiles, self.network_objective)
 
 
-def _rolling_limit(profiles: tuple[tuple[str, FleetProfile], ...]) -> int | None:
+@dataclass(frozen=True)
+class _PreparedClusterStart:
+    domain: ClusterSafetyDomain
+    ports: tuple[IntervalNumericalPorts, ...]
+    observe: Callable[[int], tuple[ClusterForecast, ...]]
+    external: Callable[[int], tuple[ExternalCycle, ...]]
+    identities: tuple[FleetNetworkIdentity, ...]
+    controller: ClusterSafetyController | None
+    continuation_failure: str
+
+
+def _rolling_limit(
+    profiles: tuple[tuple[str, FleetProfile], ...],
+    network_objective: FleetNetworkObjective | None,
+) -> int | None:
+    declared = [profile.study.rolling_horizon_intervals for _, profile in profiles]
+    if network_objective is not None:
+        declared.append(network_objective.rolling_horizon_intervals)
     return min(
-        (limit for _, profile in profiles if (limit := profile.study.rolling_horizon_intervals) is not None),
+        (limit for limit in declared if limit is not None),
         default=None,
     )
+
+
+def _backup_energy_targets(ports: tuple[IntervalNumericalPorts, ...]) -> tuple[ClusterEnergyTarget, ...]:
+    targets = []
+    for port in ports:
+        end = len(port.domain.forecasts)
+        for row in port.inputs.storage_checkpoints:
+            targets.append(ClusterEnergyTarget(
+                region=port.region, device_id=row.storage_id, minute=row.minute,
+                low_mwh=row.low_mwh, high_mwh=row.high_mwh,
+            ))
+        for storage in port.inputs.storage:
+            bounds = storage.terminal_bounds(port.inputs.terminal_energy_tolerance_mwh)
+            if bounds is not None:
+                targets.append(ClusterEnergyTarget(
+                    region=port.region, device_id=storage.id, minute=end, low_mwh=bounds[0], high_mwh=bounds[1],
+                ))
+    return tuple(targets)
 
 
 def _prepare_cluster_start(
@@ -71,7 +118,9 @@ def _prepare_cluster_start(
     external_policy: SecondInputPolicy,
     startup_generation_fraction: float | None = None,
     events: tuple[ScenarioEvent, ...] = (),
-):
+    prepare_execution: bool = False,
+    backup_mode: Literal["invariant", "finite_study"] = "invariant",
+) -> _PreparedClusterStart:
     """Use one synchronized simulation clock and independent PCS state per member."""
     if (
         len(profiles) < 2
@@ -99,6 +148,7 @@ def _prepare_cluster_start(
             time_limit=solver_seconds,
             storage_enabled=storage_enabled,
             energy_events=profile.storage_energy_events,
+            cluster_member=True,
         )
         identities.append(identity)
         plant = display_forecast(profile, port.domain.network.buses)
@@ -134,12 +184,14 @@ def _prepare_cluster_start(
             pv_nameplate_error=external_policy.renewable_fraction,
             initial_condition="case_energy_declared_resources",
             replay_external_excursions=any(execution_events),
+            terminal_boundary="study_end" if backup_mode == "finite_study" else "last_declared_envelope_persists",
             source="启动时保留实测和指定值，联合计算各区域其余出力并校核区域与总并网点。",
         ),
         regions=tuple(regions),
         import_limit_mw=import_limit_mw,
         pf_target=min_power_factor,
         context_id="pending",
+        energy_targets=_backup_energy_targets(tuple(ports)) if backup_mode == "finite_study" else (),
     )
 
     @lru_cache(maxsize=1)
@@ -181,30 +233,65 @@ def _prepare_cluster_start(
             member.study, initial_domain, single_envelope(port.domain, observation), r.initial,
             startup_generation_fraction,
         ))
-    states, checks = resolve_startup(tuple(startup_regions), solver_seconds, (import_limit_mw, min_power_factor))
-    domain = domain.model_copy(update={"regions": tuple(
-        r.model_copy(update={"initial": state, "startup": check})
-        for r, state, check in zip(regions, states, checks, strict=True)
-    )})
-    return domain, tuple(ports), observe, external, tuple(identities)
+    def initial_domain(
+        states: tuple[MultiDeviceState, ...], checks: tuple[StartupAssessment, ...],
+    ) -> ClusterSafetyDomain:
+        return domain.model_copy(update={"regions": tuple(
+            r.model_copy(update={"initial": state, "startup": check})
+            for r, state, check in zip(regions, states, checks, strict=True)
+        )})
+
+    controller: ClusterSafetyController | None = None
+    opening_domain: ClusterSafetyDomain | None = None
+    continuation_failure = ""
+
+    def check_candidate(
+        states: tuple[MultiDeviceState, ...], checks: tuple[StartupAssessment, ...],
+    ) -> None:
+        nonlocal controller, opening_domain, continuation_failure
+        candidate = initial_domain(states, checks)
+        # The opening point belongs to both the actual observation and the
+        # first disturbance envelope. A clamped command still starts here.
+        certify_cluster_network_boxes(candidate, tuple(point_box(state) for state in states), 0)
+        if opening_domain is None:
+            opening_domain = candidate
+        if prepare_execution:
+            try:
+                controller = ClusterSafetyController(
+                    candidate,
+                    build_finite_backup=(lambda bound: build_cluster_finite_backup(bound, tuple(ports), solver_seconds))
+                    if backup_mode == "finite_study" else None,
+                )
+            except ValueError as error:
+                continuation_failure = str(error)
+                raise
+
+    states, checks = resolve_startup(
+        tuple(startup_regions), solver_seconds, (import_limit_mw, min_power_factor),
+        check_candidate=check_candidate,
+    )
+    prepared_domain = controller.domain if controller is not None else opening_domain or initial_domain(states, checks)
+    return _PreparedClusterStart(
+        prepared_domain, tuple(ports), observe, external, tuple(identities), controller, continuation_failure,
+    )
 
 
 def preview_cluster_member(profile: ClusterFleetProfile, region: str, *, storage_enabled: bool,
                            solver_seconds: float, external_policy: SecondInputPolicy,
                            events: tuple[ScenarioEvent, ...]) -> SingleInitialPreview:
-    domain, ports, observe, _, identities = _prepare_cluster_start(
+    prepared = _prepare_cluster_start(
         profile.profiles, import_limit_mw=profile.import_limit_mw, min_power_factor=profile.min_power_factor,
         storage_enabled=storage_enabled, solver_seconds=solver_seconds, external_policy=external_policy,
-        startup_generation_fraction=profile.startup_generation_fraction, events=events,
+        startup_generation_fraction=profile.startup_generation_fraction, events=events, backup_mode=profile.backup_mode,
     )
-    index = next(i for i, member in enumerate(domain.regions) if member.region == region)
-    member, local = domain.regions[index], ports[index].domain
+    index = next(i for i, member in enumerate(prepared.domain.regions) if member.region == region)
+    member, local = prepared.domain.regions[index], prepared.ports[index].domain
     assert member.startup is not None
     return SingleInitialPreview(
         revision=profile.revision, region=region, initialization=startup_kind(member.startup),
         initial=member.initial, network=local.network, devices=local.devices,
-        initial_network=fleet_initial_network(profile.profiles[index][1], identities[index], local,
-            member.initial, single_envelope(local, observe(0)[index]), member.startup),
+        initial_network=fleet_initial_network(profile.profiles[index][1], prepared.identities[index], local,
+            member.initial, single_envelope(local, prepared.observe(0)[index]), member.startup),
     )
 
 
@@ -223,29 +310,47 @@ def execute_cluster_profiles(
     on_step: Callable[[ClusterSafetyStep], None] | None = None,
     quality_policy: ComputationQualityPolicy | None = None,
     trace: ExecutionObserver | None = None,
+    backup_mode: Literal["invariant", "finite_study"] = "invariant",
+    network_objective: FleetNetworkObjective | None = None,
 ) -> FleetClusterFeedback:
-    domain, ports, observe, external, _ = _prepare_cluster_start(
+    prepared = _prepare_cluster_start(
         profiles, import_limit_mw=import_limit_mw, min_power_factor=min_power_factor,
         storage_enabled=storage_enabled, solver_seconds=solver_seconds, external_policy=external_policy,
-        startup_generation_fraction=startup_generation_fraction, events=events,
+        startup_generation_fraction=startup_generation_fraction, events=events, prepare_execution=True,
+        backup_mode=backup_mode,
     )
+    domain = prepared.domain
     if on_initial is not None:
-        on_initial(bind_cluster_domain(domain))
+        on_initial(domain if prepared.controller is not None else bind_cluster_domain(domain))
     regions = domain.regions
     checks = tuple(r.startup for r in regions if r.startup is not None)
     if any(not c.certified for c in checks):
         failure = "；".join(f"{r.region} {c.reason}" for r, c in zip(regions, checks, strict=True) if not c.certified)
         return FleetClusterFeedback((), ClusterSafetyEvidence(domain=bind_cluster_domain(domain), failure=failure))
+    if prepared.controller is None:
+        return FleetClusterFeedback((), ClusterSafetyEvidence(
+            domain=bind_cluster_domain(domain), failure=prepared.continuation_failure,
+        ))
 
     return run_cluster_fleet_feedback(
         domain,
-        tuple(ports),
+        prepared.ports,
         solver_seconds=solver_seconds,
-        observe=observe,
-        external=external,
+        observe=prepared.observe,
+        external=prepared.external,
         on_window=on_window,
         on_step=on_step,
-        rolling_horizon_intervals=_rolling_limit(profiles),
+        rolling_horizon_intervals=_rolling_limit(profiles, network_objective),
         quality_policy=quality_policy,
         trace=trace,
+        controller=prepared.controller,
+        objective=_interval_objective(network_objective),
     )
+
+
+def _interval_objective(config: FleetNetworkObjective | None) -> ClusterIntervalObjective | None:
+    if config is None:
+        return None
+    if config.method == "economic_reference_v1":
+        return ClusterIntervalObjective("cost")
+    return ClusterIntervalObjective("loss", config.voltage_budget_pu2)

@@ -1,6 +1,7 @@
 import type { Evidence } from './client';
 import { inputRevision, recipeForRun } from './run-input-view.ts';
 import { validationExplanation } from '@/shared/lib/execution-display-text';
+import { summarizeLocalOperation } from '../../shared/lib/local-operation-summary';
 
 import { describeModelSettings } from '@/shared/lib/simulation-preferences';
 
@@ -22,6 +23,7 @@ export const statuses = {
 export function formatResearchReport(e: Evidence) {
   const { status, input, result } = e;
   const local = result?.local_operation;
+  const objective = result?.cluster_objectives;
   const taskState = local?.failure || status.local_operation_incomplete
     ? '未完成'
     : stateNames[status.state];
@@ -186,12 +188,25 @@ export function formatResearchReport(e: Evidence) {
       '，计划 ' +
       input.request.steps +
       ' × ' + (stepMinutes ?? '未记录') + ' 分钟。',
-    ...[status.error_message, local
-      ? local.failure ?? '现行运行已完成'
-      : result?.executive_summary.headline].filter(
+    ...[status.error_message, ...(local
+      ? [summarizeLocalOperation(local).headline, local.failure]
+      : [result?.executive_summary.headline])].filter(
       Boolean,
     ),
-    ...(result && !local && result.executive_summary.total_active_loss_mwh != null
+    ...(objective
+      ? [
+          objective.voltage_budget_pu2 == null
+            ? '集群规划目标为购电及储能吞吐费用最小化。'
+            : `集群规划在 ${objective.voltage_budget_pu2} pu² 的平均电压平方偏差预算内最小化网损。`,
+          objective.reference
+            ? `参考计划有功网损 ${objective.reference.active_loss_mwh.toFixed(6)} MWh，平均电压偏差 ${objective.reference.mean_voltage_deviation_pu.toFixed(6)} pu。`
+            : '未取得全天参考计划。',
+          objective.sampled
+            ? `执行采样覆盖 ${objective.metered_minutes} / ${objective.requested_minutes} 分钟，有功网损 ${objective.sampled.active_loss_mwh.toFixed(6)} MWh，平均电压偏差 ${objective.sampled.mean_voltage_deviation_pu.toFixed(6)} pu。`
+            : '暂无执行采样计量。',
+        ]
+      : []),
+    ...(result && !local && !objective && result.executive_summary.total_active_loss_mwh != null
       ? [
           '网损合计 ' +
             result.executive_summary.total_active_loss_mwh +

@@ -118,7 +118,7 @@ def admit_tracking_target(
             -3,
         ):
             p = requested[0] + shift
-            if domain.network.pf_min < 1:
+            if domain.network.enforce_power_factor and domain.network.pf_min < 1:
                 p = max(p, abs(q) / tan(acos(domain.network.pf_min)) + 0.02)
             if domain.network.pcc_min_mw <= p <= domain.network.pcc_max_mw:
                 for candidate in ((p, requested[1]), (p, q)):

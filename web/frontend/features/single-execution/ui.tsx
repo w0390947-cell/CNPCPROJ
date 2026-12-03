@@ -272,7 +272,7 @@ function SingleExecutionFeedback({ execution: e }: { execution: SingleExecution 
       )}
       <p>
         执行从声明初态开始，启动前过渡未评估；后续规划继承已完成的 P/Q
-        和储能能量。经济指标及参考曲线采用计划口径。
+        和储能能量。实际执行费用见“证据与结论”。
       </p>
     </>
   );

@@ -5,12 +5,14 @@ import pytest
 
 from oilfield_energy.bootstrap.adapters.single_fleet_execution import preview_fleet
 from oilfield_energy.bootstrap.adapters.single_fleet_input import profile_load_events
+from oilfield_energy.modules.power_flow.api import DailyPowerFactorLine
 from oilfield_energy.modules.studies.contracts import (
     RandomExecutionEvent,
     ScenarioEvent,
     SecondInputPolicy,
 )
 from oilfield_energy.service import ResearchSimulationRequest, run_simulation
+from oilfield_energy.workflows.research_case.contracts import LocalOperatingRules
 
 from tests.integration.service.test_fleet_submission import (
     mixed_storage_profile,
@@ -45,6 +47,37 @@ def passive(p=2, q=0.1):
 
 def check(result, code):
     return next(c for c in result.validation_items if c.code == code)
+
+
+def test_daily_line_assessment_allows_pointwise_shortfalls_in_either_mode():
+    case = passive(p=2, q=1.1)
+    line = DailyPowerFactorLine(
+        branch_id=case.study.network["branches"][0]["branch_id"],
+        label="Incomer", station_bus="load",
+    )
+    assert run(case).single_execution.completed_minutes == 0
+    study = type(case.study).model_validate({
+        **case.study.model_dump(), "daily_power_factor_lines": [line.model_dump()],
+    })
+    optimized = run(replace(case, study=study))
+    local = run(replace(case, study=study.model_copy(update={"local_rules": LocalOperatingRules()})))
+    assert optimized.single_execution.completed_minutes == 60
+    assert check(optimized, "SINGLE_SAFETY_CONTINUATION").passed
+    assert check(optimized, "DAILY_LINE_POWER_FACTOR").assessment_status == "unknown"
+    for result in (optimized, local):
+        safety = result.execution_network
+        assert safety.basis == "sampled_ac_points" and safety.completed_minutes == 60 and safety.stop is None
+        assert all(row.assessed_minutes == 60 for row in safety.checks)
+        assert {row.kind: row.violation_minutes for row in safety.checks} == {
+            "reverse_flow": 0, "import_below_minimum": 0, "import_above_maximum": 0,
+            "voltage": 0, "branch_capacity": 0, "power_factor": 60,
+        }
+        evidence = result.daily_power_factor
+        assert evidence.pcc_warning_minutes == 60
+        (row,) = evidence.rows
+        assert row.status == "incomplete" and row.metered_minutes == 60
+        assert row.import_mwh == pytest.approx(2)
+        assert row.reactive_import_mvarh == pytest.approx(1.1)
 
 
 @pytest.mark.parametrize("first_load,accepted", [(2.01, 4), (2.12, 3)])
@@ -215,9 +248,14 @@ def test_wind_disturbance_keeps_the_declared_load_curve(wind, load_error):
                 s.available_mw for s in noisy.simulation.external.samples
             ]
     if not wind:
+        local = run(replace(case, study=case.study.model_copy(update={"local_rules": LocalOperatingRules()})))
+        assert nominal.execution_bill.comparison_input_sha256 == local.execution_bill.comparison_input_sha256
+        assert varied.execution_bill.comparison_input_sha256 != local.execution_bill.comparison_input_sha256
+        assert nominal.execution_bill.full_period_cost_cny == pytest.approx(local.execution_bill.full_period_cost_cny)
+        assert nominal.execution_bill.metered_charges.purchased_mwh == pytest.approx(3.5, rel=0.0001)
         for result in (nominal, varied):
             assert result.executive_summary.overall_passed
-            assert result.executive_summary.optimized_economic_cost_cny == pytest.approx(1400.05, abs=0.005)
+            assert result.executive_summary.reference_plan_cost_cny == pytest.approx(1400.05, abs=0.005)
             costs = [p.result.economic_cost_cny for p in result.single_execution.unified.economic_proposals]
             assert costs == pytest.approx([200, 400, 400, 400], rel=0.0001)
 

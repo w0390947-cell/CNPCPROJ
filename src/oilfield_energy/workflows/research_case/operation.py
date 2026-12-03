@@ -6,10 +6,10 @@ from functools import lru_cache
 from math import sqrt
 
 from oilfield_energy.modules.control.contracts import PlantInputs
-from oilfield_energy.modules.power_flow.api import radial_point_observation
-from oilfield_energy.modules.power_flow.contracts import RadialEnvelope
+from oilfield_energy.modules.power_flow.api import DailyLineMeter, ExecutionNetworkMonitor, radial_point_observation
+from oilfield_energy.modules.power_flow.contracts import ExecutionNetworkFinding, RadialEnvelope
 from oilfield_energy.modules.resources.contracts import MultiDeviceModel
-from oilfield_energy.modules.studies.api import generate_external_cycle
+from oilfield_energy.modules.studies.api import generate_external_cycle, sampled_energy_mwh
 from oilfield_energy.modules.studies.contracts import (
     ExternalSample,
     ExecutionEvent,
@@ -38,6 +38,8 @@ class RegionalOperation:
         region: str | None,
         sampling: SecondInputPolicy,
         branch_ids: tuple[str, ...] = (),
+        line_meter: DailyLineMeter | None = None,
+        network_monitor: ExecutionNetworkMonitor | None = None,
     ):
         rules = study.local_rules
         if rules is None:
@@ -58,6 +60,10 @@ class RegionalOperation:
         self.devices = model.resources
         self.coordinates = tuple(self.network.buses.index(r.bus) for r in self.devices)
         self.rows = (*study.wind, *study.pv, *study.storage, *study.svg)
+        self.reactive_setpoints = [
+            row.initial_q.value if row.initial_q else (getattr(row, "startup_mvar", None) or 0.0)
+            for row in self.rows
+        ]
         self.energy = {s.id: s.initial_mwh for s in study.storage}
         local_start = study.start.astimezone(timezone(timedelta(hours=8)))
         self.start_second_of_day = (
@@ -67,6 +73,7 @@ class RegionalOperation:
         self.plant = plant
         self.pv = tuple(i for i, r in enumerate(self.devices) if r.kind == "pv")
         self.wind = tuple(i for i, r in enumerate(self.devices) if r.kind == "wind")
+        self.storage = tuple(i for i, r in enumerate(self.devices) if r.kind == "storage")
         self.svg = tuple(i for i, r in enumerate(self.devices) if r.kind == "svg")
         self.controller = LocalPvController(
             rules,
@@ -75,9 +82,12 @@ class RegionalOperation:
             study.pcc_max_mw,
         )
         self.svg_controller = LocalSvgController(network, model, study.svg, branch_ids)
+        self.line_meter = line_meter
+        self.network_monitor = network_monitor
+        self.regional_pf_warning = 0.9 if line_meter is not None else study.min_power_factor
         self.observe = lru_cache(maxsize=32)(
             lambda p, q: radial_point_observation(
-                self.network, p, q, branch_powers=bool(self.svg_controller.meters)
+                self.network, p, q, branch_powers=bool(self.svg_controller.meters) or line_meter is not None
             )
         )
         self.regulate_svg = lru_cache(maxsize=16)(
@@ -118,11 +128,7 @@ class RegionalOperation:
                     -(row.capacity_mwh - energy) / (hours * row.eta_charge),
                     min(target, (energy - row.minimum_mwh) * row.eta_discharge / hours),
                 )
-            q = (
-                row.initial_q.value
-                if row.initial_q
-                else (getattr(row, "startup_mvar", None) or 0.0)
-            )
+            q = self.reactive_setpoints[i]
             q_limit = sqrt(max(0.0, device.s_mva**2 - p**2))
             if device.q_over_p is not None:
                 q_limit = min(q_limit, abs(p) * device.q_over_p)
@@ -174,13 +180,25 @@ class RegionalOperation:
         ]  # each left-hand sample owns exactly one integration step
         scheduled = dict.fromkeys(self.rules.storage_schedule_mw, 0.0)
         svg_evidence: dict[str, SvgPowerFactorEvidence] = {}
+        metering = []
         for index, sample in enumerate(samples):
             targets = self.storage_targets(
                 external.start_second + index * self.sampling.step_seconds
             )
-            flow, powers, reactive, loss, svg_readings = self.operating_point(
-                sample, targets
-            )
+            try:
+                flow, powers, reactive, loss, svg_readings = self.operating_point(sample, targets)
+                if self.network_monitor:
+                    self.network_monitor.record(minute, index * self.sampling.step_seconds, flow)
+            except (ValueError, ArithmeticError) as error:
+                if self.network_monitor:
+                    self.network_monitor.record_gap(ExecutionNetworkFinding(
+                        minute=minute, sample_second=index * self.sampling.step_seconds,
+                        reason=str(error) or "无法取得实际交流运行点",
+                    ))
+                raise
+            # Advance SVG setpoints only for an executed sample, never during a preview.
+            for i in self.svg:
+                self.reactive_setpoints[i] = reactive[i]
             for key, reading in svg_readings.items():
                 previous = svg_evidence.get(key)
                 if previous is None or (
@@ -193,7 +211,11 @@ class RegionalOperation:
                 scheduled[key] += target / len(samples)
             pcc.append(flow.pcc_p_mw)
             qcc.append(flow.pcc_q_mvar)
-            purchases.append(max(0.0, flow.pcc_p_mw) * dt)
+            if self.line_meter is not None:
+                metering.append((flow, dt))
+            imported, cycled = sampled_energy_mwh(flow.pcc_p_mw, (powers[i] for i in self.storage), dt)
+            purchases.append(imported)
+            throughput += cycled
             losses.append(loss * dt)
             min_v = min(min_v, min(flow.voltage_pu))
             max_v = max(max_v, max(flow.voltage_pu))
@@ -220,7 +242,6 @@ class RegionalOperation:
                     self.energy[row.id] -= dt * (
                         p / row.eta_discharge if p > 0 else p * row.eta_charge
                     )
-                    throughput += dt * abs(p)
         violations = tuple(
             name
             for name, breached in (
@@ -235,10 +256,14 @@ class RegionalOperation:
                     or max_v > study.max_voltage_pu + 1e-8,
                 ),
                 ("支路容量", loading > 1 + 1e-8),
-                ("功率因数", min_pf < study.min_power_factor - 1e-8),
+                ("功率因数", min_pf < self.regional_pf_warning - 1e-8),
             )
             if breached
         )
+        if self.network_monitor:
+            self.network_monitor.finish_minute(minute)
+        if self.line_meter is not None:
+            self.line_meter.record(minute, metering)
         return (
             OperatingMinute(
                 decision=decision,
@@ -319,7 +344,7 @@ def simulate_local_regions(
             name: RegionalOperatingLimits(
                 min_import_mw=member.study.pcc_min_mw,
                 max_import_mw=member.study.pcc_max_mw,
-                min_power_factor=member.study.min_power_factor,
+                min_power_factor=member.regional_pf_warning,
                 min_voltage_pu=member.study.min_voltage_pu,
                 max_voltage_pu=member.study.max_voltage_pu,
             )

@@ -1,6 +1,7 @@
 """Offline execution under held or native-second inputs and quasi-static AC."""
 
 from fractions import Fraction as F
+from collections.abc import Iterable
 
 from oilfield_energy.kernel.enclosures import lower, upper
 from oilfield_energy.modules.power_flow.api import certify_ac_box, refine_ac_balance_certificate
@@ -18,6 +19,11 @@ from oilfield_energy.modules.resources.contracts import (
 
 from .contracts_external import ExternalCycle, ExternalLoad
 from .contracts_sampling import ExecutionTrace, SampledNetworkMetrics
+
+
+def sampled_energy_mwh(pcc_mw: float, storage_mw: Iterable[float], hours: float) -> tuple[float, float]:
+    """Gross imported energy and AC storage throughput over one metering interval."""
+    return max(0.0, pcc_mw) * hours, sum(abs(power) for power in storage_mw) * hours
 
 
 def _axis_total(axis: tuple[PowerInterval, ...]) -> PowerInterval:

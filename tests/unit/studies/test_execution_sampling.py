@@ -1,6 +1,6 @@
 """Independent lossless-network values and honest non-certification."""
 
-from oilfield_energy.modules.studies.api import simulate_execution_path
+from oilfield_energy.modules.studies.api import sampled_energy_mwh, simulate_execution_path
 from oilfield_energy.modules.studies.contracts import ExternalCycle, ExternalLoad, ExternalSample, SecondInputPolicy
 from oilfield_energy.modules.power_flow.contracts import (
     EnvelopeBranch,
@@ -8,6 +8,11 @@ from oilfield_energy.modules.power_flow.contracts import (
 )
 from oilfield_energy.modules.resources.contracts import MultiDeviceModel, MultiDeviceState, TubeCommand
 from tests.support.path_sampling import case, network
+
+
+def test_billing_counts_only_import_and_counts_each_storage_direction():
+    assert sampled_energy_mwh(-2, (3, -3), 0.25) == (0, 1.5)
+    assert sampled_energy_mwh(2, (), 0.25) == (0.5, 0)
 
 
 def test_second_network_values_match_independent_balance_and_refined_grid():

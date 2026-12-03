@@ -173,6 +173,18 @@ def test_local_operation_interruption_preserves_readable_result_and_history(tmp_
     assert evidence.requested_minutes == 15
     assert len(evidence.regions["A"]) == 3
     assert evidence.failure == "A 第 3 分钟无法取得运行点：injected AC failure"
+    safety = saved.execution_network
+    assert safety.basis == "sampled_ac_points" and safety.sample_seconds == 10
+    assert safety.completed_minutes == 3 and safety.requested_minutes == 15
+    assert safety.missing_point_minutes == 1 and safety.first_missing_point.minute == 3
+    assert safety.stop.stage == "execution" and safety.stop.at.reason == evidence.failure
+    assert safety.unproven_minutes is None
+    assert all(check.assessed_minutes == 3 for check in safety.checks)
+    archived = SimulationResult.model_validate(saved.model_dump(exclude={"execution_network"}))
+    assert archived.execution_network.basis == "archived_summary"
+    assert archived.execution_network.missing_point_minutes is None
+    assert archived.execution_network.checks[0].assessed_minutes == 0
+    assert archived.execution_network.stop == safety.stop
     assert saved.executive_summary.headline == "现行运行未完成"
     assert saved.executive_summary.assessment_status == "not_applicable"
     assert saved.validation_items == []

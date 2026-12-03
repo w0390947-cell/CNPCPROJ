@@ -17,5 +17,12 @@
     "inventory_complete": true,
     "mapping_confirmed": true,
     "metering_scopes_confirmed": true
-  }
+  },
+  "markdown-word-count.statusBarCounts": {
+    "words": true,
+    "lines": true,
+    "characters": true,
+    "charactersWithSpaces": false
+  },
+  "markdown-word-count.selectionCount": true
 }

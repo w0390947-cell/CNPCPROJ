@@ -15,6 +15,8 @@ from ..contracts_hourly import (
 def bind_network(
     model: Model, inputs: IntervalDispatchInput, reserve: IntervalNetworkReserve,
     start: IntervalConicStart | None = None,
+    *,
+    measure_losses: bool = False,
 ):
     base = inputs.base_mva
     p_injection = defaultdict(list)
@@ -71,10 +73,11 @@ def bind_network(
         q_injection[line.parent].append(-base * q_send)
         p_injection[line.child].append(base * p_receive)
         q_injection[line.child].append(base * q_receive)
-        if inputs.load_margin:
+        if measure_losses or inputs.load_margin:
             active_losses.append(base * line.r_pu * current)
+        if inputs.load_margin:
             reactive_losses.append(base * line.x_pu * current)
-    return p_injection, q_injection, active_losses, reactive_losses
+    return p_injection, q_injection, active_losses, reactive_losses, voltage
 
 
 def bind_load_balance(

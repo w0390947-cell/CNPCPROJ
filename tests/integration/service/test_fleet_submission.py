@@ -8,10 +8,10 @@ import pytest
 
 from oilfield_energy.modules.dispatch.contracts import JOINT_PQ_MODEL
 from oilfield_energy.modules.studies.contracts import RenewableExecutionEvent
-from oilfield_energy.workflows.single_execution.api import verify_unified_execution
+from oilfield_energy.workflows.single_execution.api import optimized_execution_bill, verify_unified_execution
 from oilfield_energy.bootstrap.adapters.single_fleet_execution import preview_fleet
 from oilfield_energy.bootstrap.adapters.single_fleet_input import FleetProfile
-from oilfield_energy.workflows.research_case.contracts import SingleFleetProfile
+from oilfield_energy.workflows.research_case.contracts import LocalOperatingRules, SingleFleetProfile
 from oilfield_energy.workflows.research_case.contracts_inventory import InventoryRegion
 from oilfield_energy.service import ResearchSimulationRequest, SimulationResult, run_simulation
 from oilfield_energy.web_api import create_app
@@ -221,7 +221,7 @@ def test_saved_fleet_uses_normal_submission(tmp_path, equipment):
         assert all(item.code != "SINGLE_ECONOMIC_REQUIREMENT" for item in result.validation_items)
         assert "baseline" not in result.solver
         if not equipment:
-            assert result.executive_summary.optimized_economic_cost_cny == 0
+            assert result.executive_summary.reference_plan_cost_cny == 0
         starts, inputs = planning_trace(client, status_url)
         assert [e["source"] for e in inputs] == ["reference"]
         assert [e["node"] for e in starts] == ["misocp", "scip", "ac_check"]
@@ -273,6 +273,27 @@ def cluster_source(profiles, import_limit, minimum_pf):
     return case
 
 
+def test_local_reverse_sample_survives_positive_minute_average():
+    profile = startup_profile("A", 0.4, 0)
+    wind = profile.study.wind[0].model_copy(update={"available_mw": (0.25,) * 4})
+    study = profile.study.model_copy(update={"wind": (wind,), "local_rules": LocalOperatingRules()})
+    event = RenewableExecutionEvent(
+        event_type="wind_surge", event_id="surge", target="A", device_id="wind_0",
+        start_second=20, end_second=30, magnitude=2,
+    )
+    result = run_simulation(ResearchSimulationRequest(
+        region="A", steps=4, sample_step_seconds=10,
+        disturbance={"load_fraction": 0, "renewable_fraction": 0},
+    ), input_case=replace(profile, study=study, execution_events=(event,)))
+    assert result.local_operation.regions["A"][0].pcc_mw > 0
+    reverse = next(check for check in result.execution_network.checks if check.kind == "reverse_flow")
+    assert reverse.assessed_minutes == 60 and reverse.violation_minutes == 1
+    assert (reverse.first.minute, reverse.first.sample_second, reverse.first.component) == (0, 20, "pcc")
+    assert reverse.first.value < 0 and reverse.first.limit == 0
+    assert result.execution_network.stop is None
+    assert result.executive_summary.headline == "现行运行已完成，存在越限"
+
+
 @pytest.mark.parametrize("end_second,completed", [(40, 60), (80, 1)])
 def test_wind_excursion_recertifies_only_from_an_admissible_boundary(end_second, completed):
     profile = startup_profile("A", 2, 0.1)
@@ -285,12 +306,45 @@ def test_wind_excursion_recertifies_only_from_an_admissible_boundary(end_second,
     proof = result.single_execution.unified
     row = proof.steps[0]
     assert len(proof.steps) == completed, proof.reason
+    bill = result.execution_bill
+    assert bill.completed_minutes == bill.metered_minutes == completed and bill.requested_minutes == 60
+    safety = result.execution_network
+    assert safety.completed_minutes == completed and safety.missing_point_minutes == 0
+    assert all(check.assessed_minutes == completed and not check.violation_minutes for check in safety.checks)
+    assert bill.metered_charges.purchase_cost_cny > 0
+    assert bill.full_period_cost_cny == (bill.metered_charges.total_cny if completed == 60 else None)
+    assert bill.full_period_purchased_mwh == (bill.metered_charges.purchased_mwh if completed == 60 else None)
+    legacy = bill.model_dump(exclude={"full_period_purchased_mwh"})
+    assert type(bill).model_validate(legacy) == bill
+    with pytest.raises(ValueError, match="full-period PCC import"):
+        type(bill).model_validate({**legacy, "full_period_purchased_mwh": 0})
+    assert result.executive_summary.reference_plan_cost_cny is not None
+    assert "optimized_economic_cost_cny" not in result.comparison
     assert all(point.status == "certified" for point in row.simulation.network)
     assert row.simulation.interval_certified == (True,) * 6
     assert row.first_forecast_excursion.model_dump() == {
         "second": 20, "subject": "wind_0", "constraint": "minute_availability",
     }
     if completed == 60:
+        assert safety.stop is None and safety.unproven_minutes == 0
+        archived = result.model_dump(mode="json", exclude={"execution_bill", "execution_network"})
+        archived["executive_summary"]["optimized_economic_cost_cny"] = archived["executive_summary"].pop("reference_plan_cost_cny")
+        restored = SimulationResult.model_validate_json(json.dumps(archived))
+        assert restored.execution_bill.metered_charges == bill.metered_charges
+        assert restored.execution_bill.comparison_input_sha256 is None
+        assert restored.execution_network.basis == "archived_summary"
+        assert all(not check.assessed_minutes for check in restored.execution_network.checks)
+        assert restored.executive_summary.reference_plan_cost_cny == result.executive_summary.reference_plan_cost_cny
+        gap = row.model_copy(update={"simulation": None})
+        incomplete = result.single_execution.model_copy(update={
+            "unified": proof.model_copy(update={"steps": (gap, *proof.steps[1:])}),
+        })
+        unmetered = optimized_execution_bill(incomplete, profile.study.purchase_price, 15,
+                                            profile.study.storage_throughput_cny_per_mwh)
+        assert unmetered.completed_minutes == 60 and unmetered.metered_minutes == 59
+        assert unmetered.first_unmetered_minute == 0 and unmetered.metering_issue
+        assert unmetered.full_period_cost_cny is None
+        assert unmetered.full_period_purchased_mwh is None
         assert proof.status == "passed"
         assert row.external_continuation == "certified"
         successor = proof.plans[row.plan_index + 1]
@@ -302,6 +356,8 @@ def test_wind_excursion_recertifies_only_from_an_admissible_boundary(end_second,
         assert proof.status == "assumption_violated"
         assert row.external_continuation == "unproven"
         assert "renewable availability" in row.external_failure
+        assert safety.unproven_minutes == 1 and safety.first_unproven.sample_second == 60
+        assert safety.stop.stage == "execution" and safety.stop.at.reason == proof.reason
     verify_unified_execution(proof)
 
 
@@ -330,15 +386,35 @@ def test_clear_storage_target_survives_save_and_reopen(tmp_path):
     with running_client(create_app(root=tmp_path)) as client:
         saved = client.post(path, source)
         assert saved.status_code == 200, saved.body
-        draft = client.get(path + "/draft").json()
-        storage = draft["case"]["fleet_profile"]["storage"]
-        assert [d.get("terminal_mwh") for d in storage] == [None, 1, 0]
-        storage[1]["terminal_mwh"] = None
-        response = client.put(path + "?expected_revision=" + draft["input_sha256"], json=draft["case"])
+        opened = client.get(path + "/draft")
+        assert opened.status_code == 200, opened.body
+        draft = opened.json()
+        case = draft["case"]
+        assert all("terminal_mwh" not in device for device in case["fleet_profile"]["storage"])
+        events = case["storage_energy_events"]
+        assert len(events) == 2
+        assert {
+            event["device_id"]: (
+                event["event_type"], event["target"], event["deadline_minute"],
+                event["target_mwh"], event["tolerance_mwh"],
+            )
+            for event in events
+        } == {
+            "return": ("storage_energy_target", "A", 60, 1.0, 0.001),
+            "zero": ("storage_energy_target", "A", 60, 0.0, 0.001),
+        }
+        remaining = [event for event in events if event["device_id"] != "return"]
+        case["storage_energy_events"] = remaining
+        response = client.put(path + "?expected_revision=" + draft["input_sha256"], json=case)
         assert response.status_code == 200, response.body
-        reopened = client.get(path + "/draft").json()["case"]["fleet_profile"]["storage"]
-        assert [d.get("terminal_mwh") for d in reopened] == [None, None, 0]
-        assert reopened[1]["initial_mwh"] == 1
+        reopened = client.get(path + "/draft")
+        assert reopened.status_code == 200, reopened.body
+        reopened_case = reopened.json()["case"]
+        assert reopened_case["storage_energy_events"] == remaining
+        assert {
+            device["id"]: device["initial_mwh"]
+            for device in reopened_case["fleet_profile"]["storage"]
+        } == {"free": 1.0, "return": 1.0, "zero": 0.0}
 
 
 @pytest.mark.parametrize("cluster", [False, True])
@@ -409,6 +485,10 @@ def test_failed_forecast_returns_unknown_plan_and_identifies_the_critical_minute
     assert check.code == "AC_NETWORK" and "分钟" in check.explanation and "0.9" in check.explanation
     assert result.comparison == {} and result.executive_summary.optimized_economic_cost_cny is None
     assert not result.timeseries and result.single_execution.completed_minutes == 0
+    assert result.execution_bill.completed_minutes == 0
+    assert result.execution_bill.metered_charges is None and result.execution_bill.full_period_cost_cny is None
+    assert result.execution_network.stop.stage == "reference"
+    assert result.execution_network.missing_point_minutes == 0
 
 
 def test_explicit_device_violation_is_preserved_even_if_the_network_passes():
@@ -465,6 +545,34 @@ def test_cluster_startup_obeys_joint_limits_and_records_unavailable_results(tmp_
         assert a.startup.sources["wind_0"].p_mw == "measured"
 
 
+@pytest.mark.parametrize("fixed", [False, True])
+def test_cluster_startup_certifies_the_opening_disturbance_envelope(fixed):
+    from oilfield_energy.bootstrap.adapters.cluster_fleet_inputs import ClusterFleetProfile, preview_cluster_member
+    from oilfield_energy.modules.studies.contracts import SecondInputPolicy
+
+    source = fleet_source(("svg",))
+    region = InventoryRegion.model_validate({**source["network"]["regions"][0], "id": "A"})
+    study = source["fleet_profile"]
+    study.update(p_load_mw=[[0, 1.0]] * 4, q_load_mvar=[[0, 0.325]] * 4,
+                 purchase_price=[400] * 4, min_power_factor=0.95)
+    study["svg"][0]["startup_mvar"] = 0 if fixed else None
+    a = FleetProfile(SingleFleetProfile.model_validate(study), region, "a" * 64)
+    b = startup_profile("B", 2, 0)
+    cluster = ClusterFleetProfile((("A", a), ("B", b)), 8, 0.95, None, "c" * 64)
+    sampling = SecondInputPolicy(step_seconds=10, load_fraction=0.02, renewable_fraction=0)
+
+    preview = preview_cluster_member(cluster, "A", storage_enabled=True, solver_seconds=15,
+                                     external_policy=sampling, events=())
+    startup = preview.initial_network.startup
+    assert startup.certified is not fixed
+    if fixed:
+        assert preview.initial.q_mvar == (0.0,)
+        assert "power factor envelope" in startup.reason
+    else:
+        assert startup.proposal_method == "startup_reactive_balance"
+        assert preview.initial.q_mvar == pytest.approx((0.2,))
+
+
 def test_cluster_job_records_one_joint_solver_and_ac_replay_per_window(tmp_path):
     case = cluster_source(tuple(startup_profile(name, 2, 0.1) for name in ("A", "B")), 6, 0.9)
     path = "/api/research/cases/" + "c" * 32
@@ -494,6 +602,46 @@ def test_cluster_job_records_one_joint_solver_and_ac_replay_per_window(tmp_path)
         (minute, node) for minute in (0, 15, 30, 45) for node in ("misocp", "scip", "ac_check")
     ]
     assert all(e["region"] is None for e in starts)
+
+
+def test_finite_cluster_backup_crosses_a_failed_rolling_update(monkeypatch):
+    from oilfield_energy.bootstrap.adapters import cluster_fleet
+    from oilfield_energy.bootstrap.adapters.cluster_fleet_inputs import ClusterFleetProfile
+    from oilfield_energy.workflows.cluster_execution.api import replay_cluster_safety, verify_cluster_continuation
+
+    first = startup_profile("A", 2, 0.1)
+    second = startup_profile("B", 2, 0.1)
+    profile = ClusterFleetProfile((("A", first), ("B", second)), 8, 0.9, None, "a" * 64,
+                                  backup_mode="finite_study")
+
+    normal_plan = cluster_fleet.coordinate_fleet_window
+
+    def fail_later(domain, ports, states, minute, seconds, **kwargs):
+        if minute >= 15:
+            raise TimeoutError("forced solver timeout")
+        return normal_plan(domain, ports, states, minute, seconds, **kwargs)
+
+    monkeypatch.setattr(cluster_fleet, "coordinate_fleet_window", fail_later)
+    result = run_simulation(ResearchSimulationRequest(
+        scenario_type="cluster_coordination", region="A", steps=4, sample_step_seconds=10,
+        disturbance={"load_fraction": 0, "renewable_fraction": 0},
+    ), input_case=profile)
+    stored = SimulationResult.model_validate_json(result.model_dump_json()).cluster_execution.safety
+    assert not stored.failure
+    assert stored.initial_continuation.valid_until_minute == 60
+    assert not stored.initial_continuation.terminal_commands
+    assert not stored.continuations
+    assert verify_cluster_continuation(stored.domain, stored.initial_continuation) == 60
+    assert len(stored.steps) == 60
+    assert stored.steps[0].source == "economic"
+    assert [(s.minute, s.source, s.reason) for s in stored.steps[15:17]] == [
+        (minute, "backup", "forced solver timeout") for minute in range(15, 17)
+    ]
+    assert replay_cluster_safety(stored) == 60
+    shortened = stored.initial_continuation.model_copy(update={"valid_until_minute": 59})
+    with pytest.raises(ValueError, match="cover the declared finite study"):
+        verify_cluster_continuation(stored.domain, shortened)
+
 
 def test_minute_zero_event_and_measured_power_match_in_preview_and_run(tmp_path):
     source = fleet_source(("wind",))

@@ -1,6 +1,8 @@
 """Causal single-region orchestration; numerical engines are injected."""
 
 from .admission import admit_tracking_target
+from .billing import execution_bill, optimized_execution_bill
+from .network_audit import archived_network_assessment, network_execution_stop
 from .certificates import (
     certify_unified_plan,
     certify_unified_terminal,
@@ -23,6 +25,10 @@ from .tracking import certify_tracking_target
 from .unified import UnifiedSingleController, verify_unified_execution
 
 __all__ = [
+    "archived_network_assessment",
+    "network_execution_stop",
+    "execution_bill",
+    "optimized_execution_bill",
     "RollingPlanner",
     "planning_ceilings",
     "prepare_certified_cycle",

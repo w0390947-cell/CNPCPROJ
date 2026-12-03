@@ -15,6 +15,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .cluster_fleet_evidence import FleetLiveEvidence as FleetLiveEvidence, report_cluster_fleet as report_cluster_fleet
+from .cluster_objective_report import report_cluster_objectives as report_cluster_objectives
 from oilfield_energy.workflows.cluster_execution.api import FleetClusterWindow as FleetClusterWindow
 from .cluster_fleet_inputs import ClusterFleetProfile as ClusterFleetProfile
 from .cluster_fleet_inputs import execute_cluster_profiles as execute_cluster_profiles

@@ -39,7 +39,8 @@ def test_fleet_reference_and_rolling_quality_ignore_fixed_request_budget():
         assert row.selected_attempt == 1
         assert row.attempts[0].budget_seconds == 180
         assert row.attempts[0].model_lower_bound_cny <= row.attempts[0].objective_cny + 1e-6
-    assert result.executive_summary.optimized_economic_cost_cny == result.comparison["optimized_economic_cost_cny"]
+    assert result.executive_summary.reference_plan_cost_cny is not None
+    assert "optimized_economic_cost_cny" not in result.comparison
     assert "baseline_economic_cost_cny" not in result.comparison
     assert all("p_grid_baseline_mw" not in point.model_dump() for point in result.timeseries)
     recorded = SimulationResult.model_validate_json(result.model_dump_json())

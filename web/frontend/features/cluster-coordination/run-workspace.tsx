@@ -28,6 +28,7 @@ import { ComputationQualityDetails } from '@/features/computation-quality';
 import { ClusterExecutionPanel } from './execution-panel';
 import { ClusterCoordinationEvidence, ClusterReferencePlan } from './planning-playback';
 import { ClusterConditionsNetwork } from './conditions-network';
+import { ClusterNetworkObjectives } from './network-objectives';
 import { recordedClusterMembers } from './recorded-members';
 import {
   clusterCheckLocation,
@@ -555,6 +556,7 @@ function ClusterRunView({
                 <ExecutionStages stages={recordedExecution.stages} />
               </>
             )}
+            {result?.cluster_objectives && <ClusterNetworkObjectives report={result.cluster_objectives} />}
             {result?.cluster_execution && (
               <DynamicTrackingDetails
                 regions={

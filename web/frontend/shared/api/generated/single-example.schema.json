@@ -453,6 +453,11 @@
           "maximum": 1,
           "title": "Pf Min",
           "type": "number"
+        },
+        "enforce_power_factor": {
+          "default": true,
+          "title": "Enforce Power Factor",
+          "type": "boolean"
         }
       },
       "required": [

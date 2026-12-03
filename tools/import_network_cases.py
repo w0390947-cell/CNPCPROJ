@@ -34,6 +34,9 @@ from oilfield_energy.workflows.research_case.contracts_inventory import (
 )
 
 
+INDEPENDENT_SUPPLY_SOURCE = "各成员通过各自的并网点独立受电。仿真不通过跨区联络线送电。总受电上限取成员上限之和。"
+
+
 def install(
     pack: NetworkInventory,
     port: int,
@@ -62,7 +65,7 @@ def install(
                     profiles[name].pcc_max_mw for name in network.members
                 ),
                 min_power_factor=0.95,
-                source="研究基准采用各成员 PCC 独立供电、跨区联络线开放的假设。总受电上限取成员上限之和。",
+                source=INDEPENDENT_SUPPLY_SOURCE,
             )
             if len(network.members) > 1
             else None,
@@ -179,7 +182,7 @@ def upgrade_saved(directory: Path, baseline: InventoryBaseline) -> list[str]:
                             study.pcc_max_mw for study in studies if study is not None
                         ),
                         min_power_factor=0.95,
-                        source="研究基准采用各成员 PCC 独立供电、跨区联络线开放的假设。总受电上限取成员上限之和。",
+                        source=INDEPENDENT_SUPPLY_SOURCE,
                     ),
                 }
             )

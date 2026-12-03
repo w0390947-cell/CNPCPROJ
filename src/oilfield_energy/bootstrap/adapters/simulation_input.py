@@ -63,6 +63,8 @@ def load_simulation_input(envelope: dict):
             startup_generation_fraction=frozen.case.cluster_limits.startup_generation_fraction,
             revision=frozen.revision,
             tie_names=tuple(tie.name for tie in frozen.case.network.ties),
+            backup_mode=frozen.case.cluster_limits.backup_mode,
+            network_objective=frozen.case.cluster_limits.network_objective,
         )
     if envelope.get("research_version") == 3:
         frozen = FrozenFleetRun.model_validate(envelope)

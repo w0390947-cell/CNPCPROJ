@@ -172,10 +172,10 @@ def radial_proposal_margins(
             (
                 p - network.pcc_min_mw - 1e-5,
                 network.pcc_max_mw - p - 1e-5,
-                tangent * p - q - 1e-5,
-                tangent * p + q - 1e-5,
             )
         )
+        if network.enforce_power_factor:
+            margins.extend((tangent * p - q - 1e-5, tangent * p + q - 1e-5))
     return tuple(margins)
 
 
@@ -395,8 +395,8 @@ def _certify_ac_box(
                 reasons.append("branch envelope")
             if plow < F(network.pcc_min_mw) or phigh > F(network.pcc_max_mw):
                 reasons.append("PCC import envelope")
-            if plow < 0 or max(abs(qlow), abs(qhigh)) ** 2 * pf**2 > plow**2 * (
-                1 - pf**2
+            if network.enforce_power_factor and (
+                plow < 0 or max(abs(qlow), abs(qhigh)) ** 2 * pf**2 > plow**2 * (1 - pf**2)
             ):
                 reasons.append("power factor envelope")
             certificate = ACBoxCertificate(

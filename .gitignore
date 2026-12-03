@@ -240,6 +240,8 @@ $RECYCLE.BIN/
 !/docs/modeling/Storage_Reserve.md
 !/docs/modeling/Storage_Tracking.md
 !/docs/modeling/yanan-reference-network.md
+!/docs/modeling/yanan-optimized-batch.md
+!/docs/modeling/yanan-cluster-objectives.md
 
 /todo/
 

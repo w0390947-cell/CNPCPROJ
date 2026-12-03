@@ -27,7 +27,10 @@ def replay_cluster_safety(evidence: ClusterSafetyEvidence) -> int:
         if identity not in verified:
             verify_cluster_continuation(evidence.domain, continuation)
             verified.add(identity)
-    controller = ClusterSafetyController(evidence.domain)
+    initial = evidence.initial_continuation
+    controller = ClusterSafetyController(
+        evidence.domain, build_finite_backup=(lambda _: initial) if initial.valid_until_minute is not None else None,
+    )
     if controller.plan != evidence.initial_continuation:
         raise ValueError("initial continuation replay differs")
     events = {e.start_minute: e for e in evidence.reserve_events}

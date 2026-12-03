@@ -1,5 +1,6 @@
 """Build and independently check minute-zero fleet states on the observed network."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from oilfield_energy.modules.dispatch.adapters.startup_search import (
@@ -95,6 +96,8 @@ def resolve_startup(
     regions: tuple[StartupRegion, ...],
     seconds: float,
     joint_limits: tuple[float, float] | None = None,
+    *,
+    check_candidate: Callable[[tuple[MultiDeviceState, ...], tuple[StartupAssessment, ...]], None] | None = None,
 ):
     return initialize_fleets(
         tuple(_coordinates(r) for r in regions),
@@ -102,4 +105,5 @@ def resolve_startup(
         joint_limits,
         certify_joint_pcc,
         search_startup_point,
+        check_candidate=check_candidate,
     )

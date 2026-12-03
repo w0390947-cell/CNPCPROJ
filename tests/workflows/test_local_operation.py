@@ -134,7 +134,7 @@ def test_local_fleets_share_clock_without_invoking_optimizers(monkeypatch):
     )
     assert single.local_operation and joint.local_operation
     for result in (single, joint):
-        assert result.executive_summary.headline == "现行运行已完成"
+        assert result.executive_summary.headline == "现行运行已完成，存在越限"
         assert result.executive_summary.assessment_status == "not_applicable"
         assert not result.executive_summary.overall_passed
         assert result.validation_items == []
@@ -150,6 +150,10 @@ def test_local_fleets_share_clock_without_invoking_optimizers(monkeypatch):
     assert single.topology_nodes and joint.topology_nodes
     rows = single.local_operation.regions["A"]
     assert len(rows) == 30 and not single.local_operation.failure
+    assert single.execution_bill.metered_minutes == 30 and joint.execution_bill is None
+    assert single.execution_bill.full_period_purchased_mwh == pytest.approx(sum(row.purchased_mwh for row in rows))
+    assert single.execution_bill.full_period_cost_cny == pytest.approx(
+        sum(row.purchase_cost_cny + row.throughput_cost_cny for row in rows))
     assert any("并网点受电" in r.violations for r in rows)
     assert any(r.decision.action == "curtail" for r in rows)
     for device in members[0][1].study.storage:

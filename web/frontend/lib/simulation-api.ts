@@ -1,5 +1,5 @@
 import type { ResearchSimulationRequest, SimulationRequestRecord, SolverOptions } from '../shared/api/generated/research-case';
-import type { ReferenceEconomics } from '../shared/api/generated/economics';
+import type { ClusterObjectiveReport, ExecutionBill, ReferenceEconomics } from '../shared/api/generated/economics';
 import type { Patent2Evidence } from '../shared/api/generated/patent2';
 import type { ComputationQualityReport } from '../shared/api/generated/computation-quality';
 import type { JobStatus, RunHistoryEntry } from '../shared/api/generated/job-status';
@@ -27,6 +27,10 @@ export type { ScenarioEvent } from '../shared/api/generated/study-events';
 export type { TimeSeriesPoint as SimulationPoint } from '../shared/api/generated/timeseries';
 import type { TimeSeriesPoint as SimulationPoint } from '../shared/api/generated/timeseries';
 export type SimulationResult<Region extends string = string> = {
+  cluster_objectives?: ClusterObjectiveReport | null;
+  execution_bill?: ExecutionBill | null;
+  execution_network?: import('../shared/api/generated/execution-network').ExecutionNetworkAssessment | null;
+  daily_power_factor?: import('../shared/api/generated/daily-power-factor').DailyPowerFactorAssessment | null;
   local_operation?: import('../shared/api/generated/local-operation').OperatingEvidence | null;
   storage_energy_event_results?: StorageEnergyEventResult[] | null;
   patent2_evidence?: Patent2Evidence | null;
@@ -74,6 +78,7 @@ export type SimulationResult<Region extends string = string> = {
     assessment_status?: 'not_applicable' | null;
     headline: string;
     optimized_economic_cost_cny: number | null;
+    reference_plan_cost_cny?: number | null;
     optimized_peak_import_mw: number | null;
     total_active_loss_mwh: number | null;
   };

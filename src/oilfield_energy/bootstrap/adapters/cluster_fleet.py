@@ -13,6 +13,7 @@ from oilfield_energy.modules.dispatch.api import forecast_pcc_reserve, solve_for
 from oilfield_energy.modules.dispatch.contracts import (
     ClusterIntervalDispatchSolution,
     ClusterIntervalDispatchInput,
+    ClusterIntervalObjective,
     AssessedIntervalPlanFailure, ComputationQualityPolicy, IntervalNoSolution,
     OptimizationAttempt, ReactivePlanningPolicy, UncertifiedIntervalPlan,
     IntervalLoadMargin, IntervalNetworkReserve,
@@ -21,22 +22,46 @@ from oilfield_energy.modules.power_flow.contracts import NetworkEnvelopeFailure,
 from oilfield_energy.modules.resources.contracts import DeviceState
 from oilfield_energy.modules.studies.contracts import ExternalCycle
 from oilfield_energy.workflows.cluster_execution.api import (
+    ClusterSafetyController,
     FleetClusterFeedback,
     FleetClusterWindow,
     ForecastReview, ReserveKey, forecast_ac_check, load_deviation, scheduled_box,
     certify_cluster_joint_boxes,
+    observe_objectives, summarize_objectives,
     run_device_feedback,
 )
 from oilfield_energy.workflows.cluster_execution.contracts import (
     ClusterForecast,
     ClusterSafetyDomain,
     ClusterSafetyStep,
+    ClusterObjectiveMetrics,
+    ExecutionCheck,
     RegionalExecution,
 )
 
 from .single_interval import IntervalNumericalPorts, checkpoint_transition, first_interval_commands
 from .single_planning import prepare_joint_pq
 from .interval_pf_recovery import PFHeadroom, candidate_ac_span, certified_interval_plan, interval_headroom, record_pf_recovery
+
+
+def nominal_cluster_objectives(
+    domain: ClusterSafetyDomain,
+    joint_request: ClusterIntervalDispatchInput,
+    plans: tuple[RegionalExecution, ...],
+) -> ClusterObjectiveMetrics:
+    samples = []
+    for region, (_, request), plan in zip(domain.regions, joint_request.regions, plans, strict=True):
+        ids = tuple(device.resource_id for device in region.devices.resources)
+        for period, (p, q, tariff) in enumerate(zip(
+            request.p_load_mw, request.q_load_mvar, request.purchase_price, strict=True,
+        )):
+            point = observe_objectives(
+                region.network, region.devices, p, q,
+                tuple(plan.resource_p_mw[id_][period] for id_ in ids),
+                tuple(plan.resource_q_mvar[id_][period] for id_ in ids),
+            )
+            samples.append((point, request.clock.duration(period) / 60, tariff, request.storage_throughput_price))
+    return summarize_objectives(samples)
 
 
 def coordinate_fleet_window(
@@ -48,6 +73,7 @@ def coordinate_fleet_window(
     *, stop_period: int | None = None,
     terminal_targets: tuple[dict[str, float], ...] | None = None,
     trace: ExecutionObserver | None = None,
+    objective: ClusterIntervalObjective | None = None,
 ) -> tuple[RegionalExecution, ...]:
     """Produce independently checked regional plans on the same joint PCC axis."""
     if len(ports) != len(domain.regions) or any(
@@ -102,6 +128,7 @@ def coordinate_fleet_window(
             min_power_factor=domain.pf_target, solver_seconds=seconds,
             pf_headroom_mvar=interval_headroom(margins, None, minute, step, periods),
             network_reserve=tuple(reserves[None, t] for t in range(periods)),
+            objective=objective or ClusterIntervalObjective(),
         )
         transitions = {
             name: prepare_joint_pq(
@@ -115,7 +142,30 @@ def coordinate_fleet_window(
                     else solve_cluster_intervals(joint, trace=scope))
         review = ForecastReview(reserves, SCIP_FEASIBILITY_TOLERANCE)
         with candidate_ac_span(scope) as begin_ac:
-            return _checked_cluster_plan(domain, ports, states, minute, joint, solution, review, begin_ac)
+            plans = _checked_cluster_plan(domain, ports, states, minute, joint, solution, review, begin_ac)
+            if objective is None:
+                return plans
+            metrics = nominal_cluster_objectives(domain, joint, plans)
+            budget = objective.voltage_budget_pu2
+            if budget is not None and metrics.mean_voltage_deviation_pu2 > budget + SCIP_FEASIBILITY_TOLERANCE:
+                raise UncertifiedIntervalPlan(
+                    f"独立交流复算的平均电压平方偏差 {metrics.mean_voltage_deviation_pu2:.8f} pu²"
+                    f" 超过本窗口目标预算 {budget:.8f} pu²。"
+                )
+            if objective.mode == "cost":
+                return tuple(plan.model_copy(update={"joint_network_objectives": metrics}) for plan in plans)
+            checks = () if budget is None else (ExecutionCheck(
+                code="CLUSTER_VOLTAGE_OBJECTIVE_BUDGET", label="联合计划电压偏差预算的独立交流复算",
+                status="passed", actual=metrics.mean_voltage_deviation_pu2, limit=budget, unit="pu²",
+                reason="按各计划时段的标称工况计算，统计六区非并网参考母线。",
+            ),)
+            return tuple(plan.model_copy(update={
+                "joint_network_objectives": metrics,
+                "checks": (*plan.checks, *checks),
+                "solver_objective_cny": None,
+                "solver_lower_bound_cny": None,
+                "solver_relative_gap": solution.relative_gap if isfinite(solution.relative_gap) else None,
+            }) for plan in plans)
 
     plans, checks = certified_interval_plan(solve_and_check, bases, solver_seconds, reserves=reserves,
                                            trace=scope, source="reference" if minute == 0 else "rolling")
@@ -186,7 +236,9 @@ def _solve_quality_window(
         except UncertifiedIntervalPlan as error:
             cause = error.__cause__
             status = cause.status if isinstance(cause, IntervalNoSolution) else "uncertified"
-            return error, OptimizationAttempt(budget_seconds=seconds, solver_status=status, feasible=False)
+            return error, OptimizationAttempt(
+                budget_seconds=seconds, solver_status=status, feasible=False, budget_exhausted=error.budget_exhausted,
+            )
         objectives = [row.solver_objective_cny for row in candidates]
         return candidates, OptimizationAttempt(
             budget_seconds=seconds, feasible=True,
@@ -214,6 +266,8 @@ def run_cluster_fleet_feedback(
     rolling_horizon_intervals: int | None = None,
     quality_policy: ComputationQualityPolicy | None = None,
     trace: ExecutionObserver | None = None,
+    controller: ClusterSafetyController | None = None,
+    objective: ClusterIntervalObjective | None = None,
 ) -> FleetClusterFeedback:
     """Use completed device states for each window and commit each minute jointly."""
     steps = {port.inputs.step_minutes for port in ports}
@@ -239,7 +293,7 @@ def run_cluster_fleet_feedback(
         nonlocal reference
         stop_period = None
         terminal_targets = None
-        if reference and rolling_horizon_intervals is not None:
+        if minute and rolling_horizon_intervals is not None and (reference or objective is not None):
             last_checkpoint = max(
                 (row.minute for port in ports for row in port.inputs.storage_checkpoints if row.minute > minute),
                 default=minute,
@@ -247,15 +301,17 @@ def run_cluster_fleet_feedback(
             stop = max(minute // step_minutes + rolling_horizon_intervals,
                        (last_checkpoint + step_minutes - 1) // step_minutes)
             if stop < periods:
-                terminal_targets = tuple(
-                    port.reference_targets(plan, stop)
-                    for port, plan in zip(ports, reference, strict=True)
-                )
+                if reference:
+                    terminal_targets = tuple(
+                        port.reference_targets(plan, stop)
+                        for port, plan in zip(ports, reference, strict=True)
+                    )
                 stop_period = stop
 
         def solve(seconds: float) -> tuple[RegionalExecution, ...]:
             return coordinate_fleet_window(domain, ports, states, minute, seconds,
-                                          stop_period=stop_period, terminal_targets=terminal_targets, trace=trace)
+                                          stop_period=stop_period, terminal_targets=terminal_targets, trace=trace,
+                                          objective=objective)
 
         plans = _solve_quality_window(solve, quality_policy) if quality_policy else solve(solver_seconds)
         if minute == 0:
@@ -270,6 +326,8 @@ def run_cluster_fleet_feedback(
         external=external,
         on_window=on_window,
         on_step=on_step,
+        controller=controller,
+        scale_rejected_economic=objective is not None,
         energy_checkpoints=energy_checkpoints,
         terminal_energy_bounds={
             port.region: {device.id: band for device in port.inputs.storage

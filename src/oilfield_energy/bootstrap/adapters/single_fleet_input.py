@@ -3,6 +3,7 @@
 from collections import Counter
 from dataclasses import dataclass
 from hashlib import sha256
+import json
 from math import exp
 from typing import Literal
 
@@ -27,7 +28,7 @@ from oilfield_energy.modules.resources.contracts import (
     TubeStorage,
 )
 from oilfield_energy.modules.studies.contracts import (
-    DeviceCommandEvent, EventType, ExecutionEvent, RenewableExecutionEvent, ScenarioEvent,
+    DeviceCommandEvent, EventType, ExecutionEvent, RenewableExecutionEvent, ScenarioEvent, SecondInputPolicy,
 )
 from oilfield_energy.workflows.research_case.contracts_hour import HourStudyInput
 from oilfield_energy.workflows.research_case.api import profile_energy_events
@@ -90,6 +91,19 @@ class FleetProfile:
 
     def energy_events(self) -> tuple[StorageEnergyEvent, ...]:
         return profile_energy_events(self.study, self.region.id, self.storage_energy_events)
+
+    def billing_inputs(self, sampling: SecondInputPolicy, events: tuple[ScenarioEvent, ...] | list[ScenarioEvent]) -> str:
+        """Identify the common experiment inputs, independent of operating strategy."""
+        inputs = {
+            "region": self.region.id,
+            "study": self.study.model_dump(mode="json", exclude={"local_rules", "assumptions"}),
+            "sampling": sampling.model_dump(mode="json"),
+            "events": [e.model_dump(mode="json") for e in events],
+            "execution_events": [e.model_dump(mode="json") for e in self.execution_events],
+            "energy_events": [e.model_dump(mode="json") for e in self.energy_events()],
+            "commands": [e.model_dump(mode="json") for e in self.device_command_events],
+        }
+        return sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
 
 def validate_execution_events(
@@ -200,6 +214,8 @@ def verify_fleet_profile(study: SingleFleetProfile, region: InventoryRegion | Fl
         if not isinstance(first, str) or not isinstance(last, str):
             raise ValueError("profile branch requires two named endpoints")
         supplied[frozenset((first, last))] += 1
+    for stub in study.isolated_branches:
+        supplied[frozenset((stub.from_bus_id, stub.to_bus_id))] += 1
     if (
         len(included) != len(buses)
         or set(included) & set(study.excluded_bus_ids)
@@ -238,6 +254,7 @@ def prepare_interval_profile(
     time_limit: float | None = None,
     storage_enabled: bool = True,
     energy_events: tuple[StorageEnergyEvent, ...] | None = None,
+    cluster_member: bool = False,
 ):
     if isinstance(study, HourStudyInput):
         time_limit = study.solver_seconds if time_limit is None else time_limit
@@ -270,6 +287,7 @@ def prepare_interval_profile(
         pcc_min_mw=study.pcc_min_mw,
         pcc_max_mw=study.pcc_max_mw,
         pf_min=study.min_power_factor,
+        enforce_power_factor=cluster_member or not study.daily_power_factor_lines,
     )
     policy = single_execution_policy()
     dynamics = policy.dynamic_tracking
@@ -296,7 +314,10 @@ def prepare_interval_profile(
                     bus=device.bus,
                     kind="pv" if kind == "pv" else "wind",
                     p=PowerInterval(low=0, high=rated),
-                    q=PowerInterval(low=-device.reactive_limit_mvar, high=device.reactive_limit_mvar),
+                    q=PowerInterval(
+                        low=0.0 if device.reactive_injection_only else -device.reactive_limit_mvar,
+                        high=device.reactive_limit_mvar,
+                    ),
                     s_mva=device.apparent_mva or rated,
                     q_over_p=device.reactive_over_active,
                     alpha_p=pv_alpha if kind == "pv" else alpha,
@@ -476,6 +497,7 @@ def prepare_interval_profile(
             IntervalRenewable(
                 d.id, d.bus, d.available_mw, d.apparent_mva or installed[d.id].capacity / (1000 if installed[d.id].kind == "pv" else 1),
                 d.reactive_limit_mvar, d.reactive_over_active,
+                reactive_injection_only=d.reactive_injection_only,
             ) for d in renewable
         ),
         svgs=tuple(
@@ -494,6 +516,7 @@ def prepare_interval_profile(
         pcc_min_mw=study.pcc_min_mw,
         shunt_q_mvar=network.shunt_q_mvar,
         min_power_factor=study.min_power_factor,
+        enforce_power_factor=network.enforce_power_factor,
         storage_throughput_price=study.storage_throughput_cny_per_mwh,
         solver_seconds=60.0 if time_limit is None else time_limit,
     )

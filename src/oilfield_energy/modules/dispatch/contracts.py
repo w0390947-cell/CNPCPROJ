@@ -10,6 +10,7 @@ from .contracts_dlr_directional import (
 from dataclasses import dataclass, field
 from .contracts_hourly import (
     ClusterIntervalDispatchInput as ClusterIntervalDispatchInput,
+    ClusterIntervalObjective as ClusterIntervalObjective,
     ClusterIntervalDispatchSolution as ClusterIntervalDispatchSolution,
     IntervalBranch as IntervalBranch,
     IntervalSvg as IntervalSvg,

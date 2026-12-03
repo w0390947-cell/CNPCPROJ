@@ -50,7 +50,7 @@ class ClusterSafetyPolicy(SafetyValue):
     initial_condition: Literal[
         "case_energy_idle_resources", "case_energy_declared_resources"
     ] = "case_energy_idle_resources"
-    terminal_boundary: Literal["last_declared_envelope_persists"] = (
+    terminal_boundary: Literal["last_declared_envelope_persists", "study_end"] = (
         "last_declared_envelope_persists"
     )
     source: str = (
@@ -99,6 +99,14 @@ class ClusterRegionDomain(SafetyValue):
         return self
 
 
+class ClusterEnergyTarget(SafetyValue):
+    region: str
+    device_id: str
+    minute: int = Field(gt=0)
+    low_mwh: float = Field(ge=0)
+    high_mwh: float = Field(ge=0)
+
+
 class ClusterSafetyDomain(SafetyValue):
     policy: ClusterSafetyPolicy
     regions: tuple[ClusterRegionDomain, ...]
@@ -108,6 +116,7 @@ class ClusterSafetyDomain(SafetyValue):
     delivery_policy: ReserveDeliveryPolicy | None = None
     context_id: str
     device_command_events: tuple[DeviceCommandEvent, ...] = Field(default=(), exclude_if=lambda value: not value)
+    energy_targets: tuple[ClusterEnergyTarget, ...] = Field(default=(), exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def identities(self) -> "ClusterSafetyDomain":
@@ -123,6 +132,20 @@ class ClusterSafetyDomain(SafetyValue):
             isinstance(r.devices, MultiDeviceModel) for r in self.regions
         ):
             raise ValueError("the reserve delivery certificate requires an explicit PCS product")
+        if self.policy.terminal_boundary == "study_end":
+            if self.reserve_policy is not None or not all(isinstance(r.devices, MultiDeviceModel) for r in self.regions):
+                raise ValueError("finite cluster backup requires independent fleet devices without a reserve product")
+        elif self.energy_targets:
+            raise ValueError("cluster backup energy targets require the finite study boundary")
+        storage = {
+            (r.region, item.resource_id): item.energy_mwh for r in self.regions
+            if isinstance(r.devices, MultiDeviceModel) for item in r.devices.storages
+        }
+        for target in self.energy_targets:
+            band = storage.get((target.region, target.device_id))
+            if (band is None or target.minute > len(self.regions[0].forecasts)
+                    or not band.low <= target.low_mwh <= target.high_mwh <= band.high):
+                raise ValueError("cluster backup energy target is outside its device or study bounds")
         return self
 
 
@@ -155,6 +178,7 @@ class ClusterContinuation(SafetyValue):
     terminal: tuple[DeviceBox, ...]
     terminal_commands: tuple[TubeCommand, ...]
     terminal_proof_digest: str
+    valid_until_minute: int | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def axes(self) -> "ClusterContinuation":
@@ -166,6 +190,11 @@ class ClusterContinuation(SafetyValue):
             raise ValueError("continuation axes differ")
         if any(s.minute != self.start_minute + i for i, s in enumerate(self.steps)):
             raise ValueError("continuation clock differs")
+        if self.valid_until_minute is not None and (
+            self.valid_until_minute != self.start_minute + len(self.steps)
+            or self.terminal_commands or self.terminal_proof_digest
+        ):
+            raise ValueError("finite continuation requires explicit proof through its study boundary")
         return self
 
 

@@ -321,7 +321,7 @@ class IntervalNumericalPorts:
         (proposal, evidence), checks, selected_reserves = selected
         bounds = [(c.pcc_p_mw, c.pcc_q_mvar) for row in evidence for c in row
                   if c.pcc_p_mw is not None and c.pcc_q_mvar is not None]
-        check = forecast_ac_check(step, bounds, inputs.min_power_factor)
+        check = forecast_ac_check(step, bounds, inputs.min_power_factor if inputs.enforce_power_factor else None)
         result = record_pf_recovery(proposal.result, (*checks, check))
         if quality is not None:
             result = result.model_copy(update={"optimization_quality": (quality,)})

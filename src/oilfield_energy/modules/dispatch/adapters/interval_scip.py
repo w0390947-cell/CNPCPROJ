@@ -67,6 +67,8 @@ class _IntervalVariables:
     energy: dict[str, list[Variable]]
     reactive: dict[str, list[Variable | float]]
     joint_pq: JointPQVariables | None
+    loss_mwh: Expr
+    voltage_deviation_bus_hours: Expr
 
 
 def _validate(inputs: IntervalDispatchInput) -> None:
@@ -159,11 +161,12 @@ def _validate(inputs: IntervalDispatchInput) -> None:
 def _converter_q(
     model: Model, p, s_mva: float | None, limit: float, ratio: float | None = None,
     start: IntervalConicStart | None = None,
+    *, injection_only: bool = False,
 ):
     if s_mva is None:
         return 0.0
     cap = min(s_mva, limit)
-    q = model.addVar(lb=-cap, ub=cap) if cap else 0.0
+    q = model.addVar(lb=0.0 if injection_only else -cap, ub=cap) if cap else 0.0
     apparent_limit(model, p, q, s_mva, start)
     if ratio is not None:
         model.addCons(q <= ratio * p)
@@ -186,8 +189,13 @@ def _add_region(
     inputs: IntervalDispatchInput,
     joint_pq: PQPlanningInput | None = None,
     start: IntervalConicStart | None = None,
+    *,
+    track_voltage_deviation: bool = False,
+    track_active_losses: bool = False,
 ) -> _IntervalVariables:
     objective: list[Expr] = []
+    loss_energy: list[Expr] = []
+    voltage_deviations: list[Expr] = []
     periods = range(len(inputs.purchase_price))
     renewable: dict[str, list[Variable]] = {
         device.id: [] for device in inputs.renewables
@@ -208,7 +216,18 @@ def _add_region(
         hours = inputs.clock.duration(period) / 60
         margin = inputs.load_margin[period] if inputs.load_margin else IntervalLoadMargin(0.0, 0.0)
         reserve = inputs.network_reserve[period] if inputs.network_reserve else IntervalNetworkReserve()
-        network_p, network_q, active_losses, reactive_losses = bind_network(model, inputs, IntervalNetworkReserve(), start)
+        network_p, network_q, active_losses, reactive_losses, voltage = bind_network(
+            model, inputs, IntervalNetworkReserve(), start, measure_losses=track_active_losses,
+        )
+        if track_active_losses:
+            loss_energy.append(hours * quicksum(active_losses))
+        if track_voltage_deviation:
+            for bus, squared_voltage in voltage.items():
+                if bus != inputs.pcc:
+                    deviation = model.addVar()
+                    model.addCons(deviation >= squared_voltage - 1)
+                    model.addCons(deviation >= 1 - squared_voltage)
+                    voltage_deviations.append(hours * deviation)
         p_injection = defaultdict(list)
         q_injection = defaultdict(list)
         for device in inputs.renewables:
@@ -222,6 +241,7 @@ def _add_region(
                 device.reactive_limit_mvar,
                 device.reactive_over_active,
                 start,
+                injection_only=device.reactive_injection_only,
             )
             reactive[device.id].append(reactive_output)
             q_injection[device.bus].append(reactive_output)
@@ -281,14 +301,15 @@ def _add_region(
             model.addCons(grid_q <= target.q_mvar + target.q_band_mvar)
         # The branch-flow relaxation can overestimate loss. Avoid relying on
         # that extra active demand or reactive compensation to meet PCC PF.
-        p_floor = grid_p - quicksum(active_losses) - margin.p_mw
+        p_floor = grid_p - quicksum(active_losses if inputs.load_margin else ()) - margin.p_mw
         q_floor = grid_q - quicksum(reactive_losses) - margin.q_mvar
-        headroom = inputs.pf_headroom_mvar[period] if inputs.pf_headroom_mvar else 0.0
-        q_limit = tan_phi * p_floor - headroom
-        model.addCons(grid_q + margin.q_mvar + reserve.pf_positive_mvar <= q_limit)
-        model.addCons(-grid_q + margin.q_mvar + reserve.pf_negative_mvar <= q_limit)
-        if reactive_losses:
-            model.addCons(-q_floor + reserve.pf_negative_mvar <= q_limit)
+        if inputs.enforce_power_factor:
+            headroom = inputs.pf_headroom_mvar[period] if inputs.pf_headroom_mvar else 0.0
+            q_limit = tan_phi * p_floor - headroom
+            model.addCons(grid_q + margin.q_mvar + reserve.pf_positive_mvar <= q_limit)
+            model.addCons(-grid_q + margin.q_mvar + reserve.pf_negative_mvar <= q_limit)
+            if reactive_losses:
+                model.addCons(-q_floor + reserve.pf_negative_mvar <= q_limit)
         pcc_p.append(grid_p)
         pcc_q.append(grid_q)
         pcc_p_floor.append(p_floor)
@@ -298,11 +319,12 @@ def _add_region(
         bind_load_balance(model, inputs.buses, network_p, network_q, p_injection, q_injection,
                           inputs.p_load_mw[period], inputs.q_load_mvar[period])
         for scenario in reserve.load_scenarios:
-            network_p, network_q, _, _ = bind_network(model, inputs, reserve, start)
+            network_p, network_q, _, _, _ = bind_network(model, inputs, reserve, start)
             scenario_p = model.addVar(lb=inputs.pcc_min_mw, ub=inputs.pcc_max_mw)
             scenario_q = model.addVar(lb=-model.infinity())
-            model.addCons(scenario_q <= tan_phi * scenario_p)
-            model.addCons(-scenario_q <= tan_phi * scenario_p)
+            if inputs.enforce_power_factor:
+                model.addCons(scenario_q <= tan_phi * scenario_p)
+                model.addCons(-scenario_q <= tan_phi * scenario_p)
             network_p[inputs.pcc].append(scenario_p)
             network_q[inputs.pcc].append(scenario_q)
             bind_load_balance(model, inputs.buses, network_p, network_q, p_injection, q_injection,
@@ -378,8 +400,9 @@ def _add_region(
                 import_q = pcc_q[t] + plan.injection_change_to_endpoint(t, k, "q")
                 model.addCons(import_p >= inputs.pcc_min_mw + reserve.import_low_mw)
                 model.addCons(import_p <= inputs.pcc_max_mw - reserve.import_high_mw)
-                model.addCons(import_q + reserve.pf_positive_mvar <= tan_phi * import_p)
-                model.addCons(-import_q + reserve.pf_negative_mvar <= tan_phi * import_p)
+                if inputs.enforce_power_factor:
+                    model.addCons(import_q + reserve.pf_positive_mvar <= tan_phi * import_p)
+                    model.addCons(-import_q + reserve.pf_negative_mvar <= tan_phi * import_p)
             for i in range(len(joint_pq.devices.resources)):
                 endpoint = plan.nodes[i, t, h, "p"]
                 previous = joint_pq.initial.p_mw[i] if t == 0 else plan.nodes[i, t - 1, joint_pq.transition(t - 1), "p"]
@@ -405,6 +428,8 @@ def _add_region(
         energy,
         reactive,
         plan,
+        quicksum(loss_energy),
+        quicksum(voltage_deviations),
     )
 
 
@@ -525,13 +550,33 @@ def solve_cluster_intervals(
     model = _model("cluster-interval-dispatch", inputs.solver_seconds)
     try:
         with trace.span("misocp"):
-            regions = {name: _add_region(model, region, (joint_pq or {}).get(name)) for name, region in inputs.regions}
+            objective = inputs.objective
+            track_voltage = objective.mode == "voltage" or objective.voltage_budget_pu2 is not None
+            regions = {
+                name: _add_region(
+                    model, region, (joint_pq or {}).get(name),
+                    track_voltage_deviation=track_voltage, track_active_losses=objective.mode == "loss",
+                )
+                for name, region in inputs.regions
+            }
             _add_joint_pcc(model, inputs, regions, periods)
-            model.setObjective(quicksum(region.cost for region in regions.values()), "minimize")
+            cost = quicksum(region.cost for region in regions.values())
+            loss = quicksum(region.loss_mwh for region in regions.values())
+            voltage = quicksum(region.voltage_deviation_bus_hours for region in regions.values())
+            if track_voltage:
+                bus_hours = sum(
+                    (len(region.buses) - 1) * region.clock.boundary(periods) / 60
+                    for _, region in inputs.regions
+                )
+                if bus_hours:
+                    voltage = voltage / bus_hours
+            if objective.voltage_budget_pu2 is not None:
+                model.addCons(voltage <= objective.voltage_budget_pu2)
+            model.setObjective({"cost": cost, "voltage": voltage, "loss": loss}[objective.mode], "minimize")
         solution, status, gap = _solve(model, trace)
         return ClusterIntervalDispatchSolution(
             status=status,
-            objective_cny=float(model.getSolObjVal(solution)),
+            objective_cny=float(model.getSolVal(solution, cost)),
             relative_gap=gap,
             regions={
                 name: _result(model, solution, region, status, gap)

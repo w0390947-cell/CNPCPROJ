@@ -54,7 +54,8 @@ export function NetworkEvidence({
           <p>
             过程 PCC P {interval(path?.pcc_p_mw)} MW；Q{' '}
             {interval(path?.pcc_q_mvar)} Mvar。受电限值 [{net.pcc_min_mw},{' '}
-            {net.pcc_max_mw}] MW；功率因数下限 {net.pf_min}
+            {net.pcc_max_mw}] MW。
+            {net.enforce_power_factor === false ? '逐点功率因数告警线 0.90' : `功率因数下限 ${net.pf_min}`}
             。这些区间和认证结论均来自后台，页面不重新进行潮流或安全认证。
           </p>
           <EvidenceTable label="节点电压包络">

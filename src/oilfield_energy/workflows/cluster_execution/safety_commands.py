@@ -1,6 +1,8 @@
 """Shared economic-target projection; deliberately performs no task admission."""
 
 # pyright: strict
+from collections.abc import Iterator
+
 from oilfield_energy.modules.control.api import adjust_energy_checkpoint, approach_device_command
 from oilfield_energy.modules.resources.contracts import DeviceState, TubeCommand
 from .contracts_safety import ClusterSafetyDomain
@@ -50,3 +52,27 @@ def terminal_energy_commands(
                                  bounds[region.region]) if region.region in bounds else command
         for region, state, command in zip(domain.regions, states, commands, strict=True)
     )
+
+
+def scaled_economic_commands(
+    domain: ClusterSafetyDomain, retained: tuple[TubeCommand, ...], target: tuple[TubeCommand, ...],
+) -> Iterator[tuple[tuple[TubeCommand, ...], str]]:
+    """Approach a plan from the retained command while keeping its storage energy schedule."""
+    seen = {retained, target}
+    for fraction, reactive_only in ((0.5, False), (0.25, False), (0.25, True), (0.125, True), (0.0625, True)):
+        commands = tuple(
+            TubeCommand(
+                p_mw=tuple(
+                    old if reactive_only or resource.kind == "storage" else old + fraction * (new - old)
+                    for resource, old, new in zip(region.devices.resources, base.p_mw, goal.p_mw, strict=True)
+                ),
+                q_mvar=tuple(
+                    old + fraction * (new - old) for old, new in zip(base.q_mvar, goal.q_mvar, strict=True)
+                ),
+            )
+            for region, base, goal in zip(domain.regions, retained, target, strict=True)
+        )
+        if commands not in seen:
+            seen.add(commands)
+            channel = "仅调整无功" if reactive_only else "调整非储能有功及无功"
+            yield commands, f"按计划与认证备用之间的 {fraction:.1%} 差额{channel}，保留备用储能有功。"

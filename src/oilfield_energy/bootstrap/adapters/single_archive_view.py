@@ -1,13 +1,18 @@
 """Read historical interval results through the current result view contract."""
 
+import json
 from math import hypot
+from pydantic import ValidationError
 
+from oilfield_energy.workflows.research_case.contracts import SingleFleetProfile
+from oilfield_energy.workflows.single_execution.api import optimized_execution_bill
 from oilfield_energy.workflows.research_case.contracts_hour import (
     FrozenHourRun,
     HourStudyInput,
     HourStudyResult,
 )
 from oilfield_energy.workflows.single_execution.contracts import (
+    ExecutionBill,
     SingleExecution,
     SingleInputRecord,
 )
@@ -15,6 +20,30 @@ from oilfield_energy.workflows.single_execution.contracts import (
 from .research_case import resolve_hour_network
 from oilfield_energy.modules.studies.contracts import SecondInputPolicy
 from oilfield_energy.workflows.cluster_execution.contracts import ExecutionPolicy
+
+
+def archived_execution_bill(execution: SingleExecution) -> ExecutionBill | None:
+    """Price stored paths only when the original execution tariff is identifiable."""
+    unified = execution.unified
+    if unified is None:
+        return None
+    domain = unified.domain
+    if domain.economic_rates is not None and len(domain.economic_prices_cny_per_mwh) == execution.total_minutes:
+        return optimized_execution_bill(execution, domain.economic_prices_cny_per_mwh, 1,
+                                        domain.economic_rates.storage_throughput_cny_per_mwh)
+    record = execution.input_record
+    if record is None or record.snapshot_scope != "reference_and_execution":
+        return None
+    try:
+        snapshot = json.loads(record.input_snapshot_json)
+        if not isinstance(snapshot, dict) or not isinstance(snapshot.get("study"), dict):
+            return None
+        study = SingleFleetProfile.model_validate(snapshot["study"])
+    except (json.JSONDecodeError, ValidationError):
+        return None
+    if study.periods * study.step_minutes != execution.total_minutes:
+        return None
+    return optimized_execution_bill(execution, study.purchase_price, study.step_minutes, study.storage_throughput_cny_per_mwh)
 
 
 def archived_single_result(
