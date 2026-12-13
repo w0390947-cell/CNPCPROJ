@@ -1,16 +1,18 @@
 """Aggregate independent runs or render a predeclared deadline/reserve grid."""
 
 import argparse
+import json
 from collections.abc import Sequence
 from hashlib import sha256
 from pathlib import Path
-import json
+
 from oilfield_energy.workflows.baseline_study.api import run_summary
 from oilfield_energy.workflows.paper_reporting.api import deadline_heatmap
 from oilfield_energy.workflows.paper_reporting.contracts import HeatmapRequest
+
+from .adapters.paper_metric_files import read_metrics
 from .adapters.paper_plot_files import render_pages
 from .adapters.source_snapshot import source_digest
-from .adapters.paper_metric_files import read_metrics
 
 
 def main(argv: Sequence[str]) -> None:

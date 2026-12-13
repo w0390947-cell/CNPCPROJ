@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from oilfield_energy import job_worker
+from oilfield_energy.entrypoints import legacy_simulation_worker
 from oilfield_energy.bootstrap.adapters.inventory_fleet import InventoryBaseline, prepare_inventory_baseline
 from oilfield_energy.bootstrap.adapters.single_fleet_input import FleetProfile
 from oilfield_energy.job_manager import JobStatus, SimulationJobManager, progress_status, write_job_status
@@ -123,8 +124,8 @@ def test_worker_stays_in_saving_state_until_result_is_readable(
             raise OSError("injected disk failure")
         original_write(path, payload)
 
-    monkeypatch.setattr(job_worker, "run_simulation", compute)
-    monkeypatch.setattr(job_worker, "atomic_write_json", write_result)
+    monkeypatch.setattr(legacy_simulation_worker, "run_simulation", compute)
+    monkeypatch.setattr(legacy_simulation_worker, "atomic_write_json", write_result)
     if save_fails:
         with pytest.raises(OSError, match="disk failure"):
             job_worker.run_session(tmp_path)

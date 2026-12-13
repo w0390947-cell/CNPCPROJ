@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import type { JobStatus, SimulationResult } from '@/lib/simulation-api';
+import type { JobStatus, SimulationResult } from '@/shared/api/simulation-client';
 import {
   completedExecution,
   LiveExecution,

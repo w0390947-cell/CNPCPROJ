@@ -4,16 +4,18 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction as F
 from math import inf, nextafter, sqrt
+from typing import cast
 
-from pyscipopt import Expr, Model, Variable, quicksum
+from pyscipopt import Expr, Model, Variable
 from pyscipopt.scip import Solution
 
 from oilfield_energy.modules.resources.contracts import TubeCommand
 
 from ..application_pq import Axis, PQRow, iter_pq_planning_rows
-from ..contracts_pq import PQPlanningInput, PQPlanningWitness
 from ..contracts_hourly import StorageEnergyCheckpoint
+from ..contracts_pq import PQPlanningInput, PQPlanningWitness
 from .interval_conic_start import IntervalConicStart
+from .misocp_execution import sum_scalar_expressions as quicksum
 
 Scalar = Expr | float
 NodeKey = tuple[int, int, int, Axis]
@@ -21,31 +23,35 @@ NodeKey = tuple[int, int, int, Axis]
 
 def _bind_row(model: Model, nodes: Mapping[NodeKey, Scalar], row: PQRow, name: str) -> None:
     """Bind single-variable limits directly. Keep contradictions for SCIP to report."""
-    terms = []
+    terms: list[tuple[float, Scalar]] = []
     for term in row.terms:
         value = nodes[term.resource, term.window, term.step, term.axis]
         if term.coefficient and not (isinstance(value, (int, float)) and value == 0):
             terms.append((term.coefficient, value))
     if not terms and (row.upper == 0 or not row.equality and row.upper >= 0):
         return
-    if len(terms) == 1 and isinstance(terms[0][1], Variable):
+    if len(terms) == 1:
         coefficient, variable = terms[0]
-        low, high = variable.getLbOriginal(), variable.getUbOriginal()
-        if abs(coefficient) == 1:
-            bound = coefficient * row.upper
-            lower = row.equality or coefficient < 0
-            upper = row.equality or coefficient > 0
-            if not ((lower and bound > high) or (upper and bound < low)):
-                if lower and bound > low:
-                    model.chgVarLb(variable, bound)
-                if upper and bound < high:
-                    model.chgVarUb(variable, bound)
-                return
-        elif not row.equality:
-            # Round outward before declaring the entire interval feasible.
-            extreme = high if coefficient > 0 else low
-            if not model.isInfinity(abs(extreme)) and nextafter(coefficient * extreme, inf) <= row.upper:
-                return
+        if isinstance(variable, Variable):
+            low, high = variable.getLbOriginal(), variable.getUbOriginal()
+            if abs(coefficient) == 1:
+                bound = coefficient * row.upper
+                lower = row.equality or coefficient < 0
+                upper = row.equality or coefficient > 0
+                if not ((lower and bound > high) or (upper and bound < low)):
+                    if lower and bound > low:
+                        model.chgVarLb(variable, bound)
+                    if upper and bound < high:
+                        model.chgVarUb(variable, bound)
+                    return
+            elif not row.equality:
+                # Round outward before declaring the entire interval feasible.
+                extreme = high if coefficient > 0 else low
+                if (
+                    not model.isInfinity(abs(extreme))
+                    and nextafter(coefficient * extreme, inf) <= row.upper
+                ):
+                    return
     expression = quicksum(coefficient * value for coefficient, value in terms)
     model.addCons(expression == row.upper if row.equality else expression <= row.upper, name=name)
 
@@ -62,8 +68,8 @@ class StorageEndpoints:
 
 @dataclass(frozen=True)
 class StorageThroughput:
-    charge_mwh: tuple[Scalar, ...]
-    discharge_mwh: tuple[Scalar, ...]
+    charge_mwh: tuple[Expr, ...]
+    discharge_mwh: tuple[Expr, ...]
 
 
 @dataclass(frozen=True)
@@ -75,9 +81,13 @@ class JointPQVariables:
     def injection_change_to_endpoint(self, period: int, minute: int, axis: Axis):
         last = self.inputs.transition(period)
         return quicksum(
-            self.nodes[i, period, last, axis] - (
-                self.nodes[i, period, minute, axis] if minute else self.nodes[i, period - 1, self.inputs.transition(period - 1), axis]
-            ) for i in range(len(self.inputs.devices.resources))
+            self.nodes[i, period, last, axis]
+            - (
+                self.nodes[i, period, minute, axis]
+                if minute
+                else self.nodes[i, period - 1, self.inputs.transition(period - 1), axis]
+            )
+            for i in range(len(self.inputs.devices.resources))
         )
 
     def witness(self, model: Model, solution: Solution) -> PQPlanningWitness:
@@ -91,7 +101,8 @@ class JointPQVariables:
             )
 
         def command(t: int, k: int, p_axis: Axis, q_axis: Axis) -> TubeCommand:
-            ps, qs = [], []
+            ps: list[float] = []
+            qs: list[float] = []
             for i, device in enumerate(x.devices.resources):
                 p = number(self.nodes[i, t, k, p_axis])
                 q = number(self.nodes[i, t, k, q_axis])
@@ -99,10 +110,7 @@ class JointPQVariables:
                 ceiling = x.p_ceiling_mw[boundary - (p_axis == "up")][i]
                 if p_axis == "p" and k == x.transition(t):
                     ceiling = min(
-                        row[i]
-                        for row in x.p_ceiling_mw[
-                            boundary : x.clock.boundary(t + 1) + 1
-                        ]
+                        row[i] for row in x.p_ceiling_mw[boundary : x.clock.boundary(t + 1) + 1]
                     )
                 active = min(ceiling, max(device.p.low, p))
                 cap = sqrt(max(0.0, device.s_mva**2 - active**2))
@@ -120,9 +128,7 @@ class JointPQVariables:
                     cap = nextafter(cap, 0.0)
                 reactive = min(device.q.high, cap, max(device.q.low, -cap, q))
                 if max(abs(p - active), abs(q - reactive)) > 1e-6:
-                    raise RuntimeError(
-                        "nominal command exceeds physical normalization tolerance"
-                    )
+                    raise RuntimeError("nominal command exceeds physical normalization tolerance")
                 ps.append(active)
                 qs.append(reactive)
             return TubeCommand(p_mw=tuple(ps), q_mvar=tuple(qs))
@@ -137,7 +143,16 @@ class JointPQVariables:
         )
 
 
-def linear_power_areas(model: Model, ap, an, bp, bn, pmax: float, name: str, start: IntervalConicStart | None = None):
+def linear_power_areas(
+    model: Model,
+    ap: Scalar,
+    an: Scalar,
+    bp: Scalar,
+    bn: Scalar,
+    pmax: float,
+    name: str,
+    start: IntervalConicStart | None = None,
+) -> tuple[Variable, Expr]:
     """Encode the signed linear-segment means, including a zero crossing.
 
     Endpoint sign decompositions are mutually exclusive. At rest, the
@@ -163,7 +178,7 @@ def _storage_path(
     start: IntervalConicStart | None,
 ) -> dict[str, StorageThroughput]:
     indices = {r.resource_id: i for i, r in enumerate(x.devices.resources)}
-    result = {}
+    result: dict[str, StorageThroughput] = {}
     bounds = {(c.storage_id, c.minute): c for c in storage_checkpoints}
     for store in x.storages:
         key = store.resource_id
@@ -176,10 +191,12 @@ def _storage_path(
         previous = max(0.0, initial), max(0.0, -initial)
         lo, hi = store.energy_mwh.low, store.energy_mwh.high
         ec, ed = store.eta_charge, store.eta_discharge
-        charge_mwh, discharge_mwh = [], []
+        charge_mwh: list[Expr] = []
+        discharge_mwh: list[Expr] = []
         for t in range(x.planning_steps):
             hold = (x.clock.duration(t) - x.transition(t)) / 60
-            charge, discharge = [], []
+            charge: list[Scalar] = []
+            discharge: list[Scalar] = []
             energy = quicksum([endpoint.energy[t]])
             for k in range(1, x.transition(t) + 1):
                 label = f"{name}.{key}[{t},{k}]"
@@ -197,16 +214,26 @@ def _storage_path(
                     model.addCons(nodes[i, t, k, "p"] == positive - negative)
                     model.addCons(positive <= device.p.high * mode)
                     model.addCons(negative <= -device.p.low * (1 - mode))
-                if start is not None and mode is not None and isinstance(positive, Variable) and isinstance(negative, Variable):
+                if (
+                    start is not None
+                    and mode is not None
+                    and isinstance(positive, Variable)
+                    and isinstance(negative, Variable)
+                ):
                     previous_charge = start.storage_mode(
-                        key, x.start_step + x.clock.boundary(t) + k, t, previous_charge=previous_charge,
-                        mode=mode, charge_mode=endpoint_step,
-                        positive=positive, negative=negative,
+                        key,
+                        x.start_step + x.clock.boundary(t) + k,
+                        t,
+                        previous_charge=previous_charge,
+                        mode=mode,
+                        charge_mode=endpoint_step,
+                        positive=positive,
+                        negative=negative,
                     )
                 ap, an = previous
                 if pmax == 0:
                     area, negative_area = 0.0, 0.0
-                elif isinstance(ap, float) and isinstance(an, float) and ap == an == 0:
+                elif isinstance(ap, float) and isinstance(an, float) and ap == an == 0.0:
                     area, negative_area = positive / 2, negative / 2
                 else:
                     area, negative_area = linear_power_areas(
@@ -229,8 +256,7 @@ def _storage_path(
             discharge_mwh.append(quicksum(discharge) + hold * endpoint.discharge[t])
             model.addCons(
                 endpoint.energy[t + 1]
-                == energy
-                + hold * (ec * endpoint.charge[t] - endpoint.discharge[t] / ed),
+                == energy + hold * (ec * endpoint.charge[t] - endpoint.discharge[t] / ed),
                 name=f"{name}.{key}.energy[{t}]",
             )
         result[key] = StorageThroughput(tuple(charge_mwh), tuple(discharge_mwh))
@@ -252,13 +278,12 @@ def bind_joint_pq(
     steps = inputs.planning_steps
     ids = {r.resource_id for r in inputs.devices.resources}
     if (
-        ids != active.keys()
-        or ids != reactive.keys()
-        or {s.resource_id for s in inputs.storages} != storage.keys()
+        ids != set(active)
+        or ids != set(reactive)
+        or {s.resource_id for s in inputs.storages} != set(storage)
         or any(len(v) != steps for v in (*active.values(), *reactive.values()))
         or any(
-            (len(s.energy), len(s.charge), len(s.discharge))
-            != (steps + 1, steps, steps)
+            (len(s.energy), len(s.charge), len(s.discharge)) != (steps + 1, steps, steps)
             for s in storage.values()
         )
     ):
@@ -289,13 +314,16 @@ def bind_joint_pq(
                                 inputs.devices.aggregate_q_ramp_mvar,
                             )
                         )
-                        value = low if low == high else model.addVar(
-                            name=f"{name}.{key}.{axis}[{t},{k}]", lb=low, ub=high
+                        value = (
+                            low
+                            if low == high
+                            else model.addVar(name=f"{name}.{key}.{axis}[{t},{k}]", lb=low, ub=high)
                         )
-                    nodes[i, t, k, axis] = value
+                    nodes[i, t, k, cast(Axis, axis)] = value
                 if device.q_over_p is not None:
                     ratio = (1 - 1e-6) * device.q_over_p
-                    for p_axis, q_axis in (("p", "q"), ("up", "uq")):
+                    ratio_axes: tuple[tuple[Axis, Axis], ...] = (("p", "q"), ("up", "uq"))
+                    for p_axis, q_axis in ratio_axes:
                         for sign in (-1, 1):
                             model.addCons(
                                 quicksum([sign * nodes[i, t, k, q_axis]])
@@ -304,5 +332,7 @@ def bind_joint_pq(
     for j, row in enumerate(iter_pq_planning_rows(inputs)):
         _bind_row(model, nodes, row, f"{name}.row[{j}]")
     return JointPQVariables(
-        inputs, nodes, _storage_path(model, inputs, nodes, storage, name, storage_checkpoints, start)
+        inputs,
+        nodes,
+        _storage_path(model, inputs, nodes, storage, name, storage_checkpoints, start),
     )

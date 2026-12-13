@@ -2,9 +2,9 @@
 """Service sensitivity summaries resampled by complete paired run, not events."""
 
 from .contracts_service_metrics import (
-    ServiceAssessment,
-    PairedServiceThreshold,
     SERVICE_THRESHOLDS,
+    PairedServiceThreshold,
+    ServiceAssessment,
 )
 from .service_metrics import service_threshold_summary
 from .statistics import paired_mean_interval

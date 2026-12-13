@@ -5,25 +5,25 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
 from importlib.metadata import PackageNotFoundError, version
-from typing import Any, Literal
+from typing import Literal
 
-from oilfield_energy.data import ProjectCase
 from oilfield_energy.workflows.cluster_execution.contracts import ExecutionPolicy
+from oilfield_energy.workflows.simulation.contracts_numerical import ProjectCase
 from oilfield_energy.workflows.single_execution.contracts import SingleInputRecord
 
-from .study_json import encode_study_json
 from .source_snapshot import source_digest
+from .study_json import encode_study_json
 
 
 @dataclass(frozen=True)
 class SingleRunCapture:
     record: SingleInputRecord
 
-    def with_execution(self, inputs: dict[str, Any]) -> SingleInputRecord:
+    def with_execution(self, inputs: dict[str, object]) -> SingleInputRecord:
         payload = json.loads(self.record.input_snapshot_json)
         payload["execution_inputs"] = inputs
         snapshot = encode_study_json(payload).decode("utf-8")
-        return SingleInputRecord(**{
+        return SingleInputRecord.model_validate({
             **self.record.model_dump(),
             "snapshot_scope": "reference_and_execution",
             "input_snapshot_json": snapshot,
@@ -32,7 +32,7 @@ class SingleRunCapture:
 
 
 def capture_single_inputs(
-    case: ProjectCase, policy: ExecutionPolicy, inputs: dict[str, Any], *,
+    case: ProjectCase, policy: ExecutionPolicy, inputs: dict[str, object], *,
     phase: Literal["before_run", "before_execution"] = "before_run",
 ) -> SingleRunCapture:
     versions = {"python": platform.python_version()}

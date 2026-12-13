@@ -13,7 +13,7 @@ from oilfield_energy.bootstrap.adapters.cluster_fleet_inputs import ClusterFleet
 from oilfield_energy.bootstrap.adapters.research_catalog import freeze_network
 from oilfield_energy.bootstrap.adapters.simulation_input import load_simulation_input
 from oilfield_energy.bootstrap.adapters.single_fleet_input import FleetProfile
-from oilfield_energy.workflows.research_case.api import freeze
+from oilfield_energy.workflows.research_case.api import editor_energy_events, freeze
 from oilfield_energy.workflows.research_case.contracts import ResearchCase
 from oilfield_energy.workflows.research_case.contracts_inventory import NetworkResearchCase
 from oilfield_energy.web_api import create_app
@@ -904,7 +904,10 @@ def test_update_keeps_default_identity_history_and_pinned_cluster(client, tmp_pa
     assert updated["input_sha256"] != old_revision
     assert client.put(url, json=updated["case"]).json() == updated
     assert client.get(source_path + "/draft?revision=" + old_revision).json() == original
-    assert client.get("/api/research/versions/" + old_revision).json() == old_case
+    archived = client.get("/api/research/versions/" + old_revision).json()
+    frozen = NetworkResearchCase.model_validate(archived)
+    assert freeze_network(frozen)[0] == old_revision
+    assert editor_energy_events(frozen).model_dump(mode="json") == old_case
     assert client.get("/api/research/runs/" + old_job + "/input").json()["revision"] == old_revision
 
     # Default publication on service startup must leave the new catalog version in place.
@@ -923,7 +926,7 @@ def test_update_keeps_default_identity_history_and_pinned_cluster(client, tmp_pa
     assert old_cluster_run.status_code == 202, old_cluster_run.body
     old_cluster_job = old_cluster_run.json()["simulation_id"]
     old_cluster_record = client.get("/api/research/runs/" + old_cluster_job + "/input").json()
-    assert old_cluster_record["member_inputs"][0] == old_case
+    assert old_cluster_record["member_inputs"][0] == archived
 
     cluster_revision = client.get(cluster + "/draft").json()
     cluster_case = cluster_revision["case"]

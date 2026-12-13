@@ -1,0 +1,29 @@
+{
+  "winter": {
+    "first_minute": 1007,
+    "stop_minute": 1440,
+    "seconds": 25980,
+    "rating_mva": 16.489123688055713,
+    "net_mwh": 138.18674311039717,
+    "max_stock_credit_mwh": 2.8499999999999996,
+    "sample_allowance_mwh": 0.0008334333333333333,
+    "minimum_import_mwh": 135.33590967706385,
+    "missing_mwh": 16.33940039492846,
+    "average_required_mw": 18.753243835158962,
+    "violating_instants_even_at_max_discharge": 11635
+  },
+  "spring": {
+    "second": 86399,
+    "rating_mva": 16.489123688055713,
+    "seeded_lower_mw": 16.447125309642065,
+    "stress_lower_mw": 16.48967703367736,
+    "stress_amplitude": 0.99,
+    "scope": "common and load positive, local generation negative, envelope only, zero final battery power"
+  },
+  "autumn": {
+    "second": 0,
+    "required_mw": 17.646882511429528,
+    "rating_mva": 16.489123688055713,
+    "scope": "zero initial battery power only"
+  }
+}

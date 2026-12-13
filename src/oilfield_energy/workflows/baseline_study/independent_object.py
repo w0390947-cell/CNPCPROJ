@@ -1,14 +1,16 @@
 # pyright: strict
 """Closed-loop independent object; controller certificates remain model-relative."""
 
+from oilfield_energy.modules.power_flow.api import independent_ac_observation
 from oilfield_energy.modules.resources.api import validation_device_path
 from oilfield_energy.modules.resources.contracts import (
-    ValidationObjectSettings,
     TubeCommand,
+    ValidationObjectSettings,
 )
-from oilfield_energy.modules.power_flow.api import independent_ac_observation
 from oilfield_energy.workflows.cluster_execution.api import cluster_model_at
-from .contracts import StudyInput, Frame, Decision, StepResult, Commands
+
+from .contracts import Commands, Decision, Frame, StepResult, StudyInput
+from .physical_scope import single_storage_model
 from .plant import advance_object, emergency_commands
 
 
@@ -25,22 +27,18 @@ class IndependentObject:
             + "; numerical observations do not certify continuous-time safety."
         )
 
-    def __call__(
-        self, study: StudyInput, frame: Frame, decision: Decision
-    ) -> StepResult:
+    def __call__(self, study: StudyInput, frame: Frame, decision: Decision) -> StepResult:
         if frame.minute != self.next_minute:
             raise ValueError("independent object requires consecutive causal minutes")
         commands = decision.command or emergency_commands(study, frame)
         if decision.command is None:
-            decision = decision.model_copy(
-                update={"command": commands, "source": "emergency"}
-            )
+            decision = decision.model_copy(update={"command": commands, "source": "emergency"})
         previous = self.previous or tuple(
             TubeCommand(p_mw=s.p_mw, q_mvar=s.q_mvar) for s in frame.states
         )
         paths = tuple(
             validation_device_path(
-                cluster_model_at(r, frame.minute),
+                single_storage_model(cluster_model_at(r, frame.minute)),
                 s,
                 u,
                 self.settings,

@@ -3,10 +3,12 @@
 
 from itertools import product
 from typing import Literal
-from .contracts import Commands
-from .contracts_experiment import TemporalPrefixFamily
+
 from oilfield_energy.modules.resources.contracts import TubeCommand
 from oilfield_energy.workflows.cluster_execution.contracts import ClusterSafetyDomain
+
+from .contracts import Commands
+from .contracts_experiment import TemporalPrefixFamily
 
 
 def temporal_prefixes(

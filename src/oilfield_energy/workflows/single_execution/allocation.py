@@ -8,20 +8,54 @@ from oilfield_energy.modules.resources.api import (
     midpoint_state,
 )
 from oilfield_energy.modules.resources.contracts import (
-    TubeCommand,
+    DeviceBox,
     DeviceModel,
+    TubeCommand,
+    TubeResource,
 )
 
 from .contracts_unified import UnifiedDomain, UnifiedPlanCertificate
 from .network import device_model_at, forecast_at
 
 
+def renewable_regulators(
+    domain: UnifiedDomain, initial: DeviceBox, start: int, end: int,
+) -> tuple[int, ...]:
+    """Rank renewable balancing channels when all idle PCS are already on target."""
+    if (
+        not domain.research.preserve_idle_inventory or not domain.energy_tasks
+        or domain.economic_objective != "purchased_energy" or domain.protected_energy_schedule is not None
+    ):
+        return ()
+    for i, device in enumerate(domain.devices.resources):
+        if device.kind != "storage":
+            continue
+        task = next((row for row in domain.energy_tasks if row.resource_id in (device.resource_id, None)), None)
+        if task is None or task.deadline_step < end or initial.p_mw[i].low != 0 or initial.p_mw[i].high != 0:
+            return ()
+        energy = task.interval(initial)
+        if not task.energy_mwh.low <= energy.low <= energy.high <= task.energy_mwh.high:
+            return ()
+    # A regulating renewable starts from half its firm capacity in tracking_goals.
+    # Bound its two-sided headroom by the achievable movement in one cycle.
+    models = tuple(device_model_at(domain, k) for k in range(start, end + 1))
+    headroom: dict[int, tuple[float, float]] = {}
+    for i, device in enumerate(domain.devices.resources):
+        if device.kind in ("wind", "pv"):
+            cap = min(model.resources[i].p.high for model in models)
+            room = min(device.ramp_p_mw, device.alpha_p * cap / 2)
+            if room > 0:
+                headroom[i] = (room, cap)
+    return tuple(sorted(headroom, key=headroom.__getitem__, reverse=True))
+
+
 def allocation_options(
-    domain: UnifiedDomain, preferred: tuple[int | None, int | None]
+    domain: UnifiedDomain, preferred: tuple[int | None, int | None], renewable: tuple[int, ...] = (),
 ) -> tuple[tuple[int | None, int | None, bool, bool], ...]:
     """Dynamic local, shared, constant-envelope, then alternate regulators."""
     p, q = preferred
     options = [(p, q, False, True), (p, q, True, True), (p, q, False, False)]
+    options.extend((i, q, False, True) for i in renewable if i != p)
     resources = domain.devices.resources
     active = tuple(i for i, r in enumerate(resources) if r.p.high > r.p.low) or (None,)
     reactive = tuple(i for i, r in enumerate(resources) if r.q.high > r.q.low) or (
@@ -30,7 +64,7 @@ def allocation_options(
     options.extend(
         (i, j, False, True) for i in active for j in reactive if (i, j) != preferred
     )
-    return tuple(options[: domain.research.allocation_search_budget])
+    return tuple(dict.fromkeys(options))[: domain.research.allocation_search_budget]
 
 
 def _sum_projection(
@@ -128,8 +162,7 @@ def future_model(domain: UnifiedDomain, step: int, end: int) -> DeviceModel:
     still have to be certified. It does not label a rejected state unreachable.
     """
     model = device_model_at(domain, step)
-    resources = list(model.resources)
-    renewables = [i for i, r in enumerate(resources) if r.kind in ("wind", "pv")]
+    renewables = [i for i, r in enumerate(model.resources) if r.kind in ("wind", "pv")]
     if not renewables:
         return model
     last = model if end == step else device_model_at(domain, end)
@@ -137,19 +170,53 @@ def future_model(domain: UnifiedDomain, step: int, end: int) -> DeviceModel:
     for k in range(end - 1, step - 1, -1):
         current = model if k == step else device_model_at(domain, k)
         for i in renewables:
-            r, bound = resources[i], bounds[i]
-            cap = current.resources[i].p.high
-            decay = (
-                max(bound, model.settling_resolution) / (1 - r.alpha_p)
-                if r.alpha_p < 1
-                else cap
+            bounds[i] = _renewable_braking_cap(
+                current.resources[i], bounds[i], model.settling_resolution, False,
             )
-            bounds[i] = min(cap, bound + 0.98 * r.ramp_p_mw, decay)
-    for i in renewables:
-        r = resources[i]
-        resources[i] = r.model_copy(
-            update={"p": r.p.model_copy(update={"high": bounds[i]})}
-        )
+    return _cap_renewables(model, bounds)
+
+
+def renewable_braking_models(
+    domain: UnifiedDomain, *, fast_decrease: frozenset[int] = frozenset(),
+) -> tuple[DeviceModel, ...]:
+    """Construct the reserved limits at minute boundaries 1 through the deadline in one pass."""
+    end = len(domain.forecasts)
+    last = device_model_at(domain, end)
+    bounds = {i: r.p.high for i, r in enumerate(last.resources) if r.kind in ("wind", "pv")}
+    models = [last]
+    for step in range(end - 1, 0, -1):
+        model = device_model_at(domain, step)
+        bounds = {
+            i: _renewable_braking_cap(
+                model.resources[i], bound, model.settling_resolution, True,
+                near_limit=i in fast_decrease,
+            )
+            for i, bound in bounds.items()
+        }
+        models.append(_cap_renewables(model, bounds))
+    return tuple(reversed(models))
+
+
+def _renewable_braking_cap(
+    resource: TubeResource, bound: float, resolution: float, reserve_command_margin: bool,
+    *, near_limit: bool = False,
+) -> float:
+    movement = 0.98 * resource.ramp_p_mw
+    if reserve_command_margin:
+        # Leave headroom for the LP endpoint bound and for inward rounding of the state tube.
+        bound = max(resource.p.low, bound - min(1.2 * resolution, (bound - resource.p.low) / 50))
+        movement = (0.998 if near_limit else 0.96) * resource.ramp_p_mw
+    decay = (
+        max(bound, resolution) / (1 - resource.alpha_p) if resource.alpha_p < 1 else resource.p.high
+    )
+    return min(resource.p.high, bound + movement, decay)
+
+
+def _cap_renewables(model: DeviceModel, bounds: dict[int, float]) -> DeviceModel:
+    resources = list(model.resources)
+    for i, high in bounds.items():
+        resource = resources[i]
+        resources[i] = resource.model_copy(update={"p": resource.p.model_copy(update={"high": high})})
     return model.model_copy(update={"resources": tuple(resources)})
 
 

@@ -1,12 +1,15 @@
 # pyright: strict
 """Signed residuals of recorded actual states against the authoritative model limits."""
 
-from math import hypot, sqrt
 from fractions import Fraction
+from math import hypot, sqrt
+
 from oilfield_energy.modules.resources.api import linear_storage_energy
 from oilfield_energy.workflows.cluster_execution.api import cluster_model_at
-from .contracts import StudyInput, StudyResult, ObjectSample, PhysicalStep
+
+from .contracts import ObjectSample, PhysicalStep, StudyInput, StudyResult
 from .contracts_assessment import ConstraintMarginSummary
+from .physical_scope import single_storage_model
 
 # Units and physical observation tolerances match plant.py; PF residuals are MW,
 # not dimensionless differences of power factors near zero active power.
@@ -40,7 +43,7 @@ def sample_margins(
     for region, state, network in zip(
         study.domain.regions, sample.states, sample.networks, strict=True
     ):
-        model = cluster_model_at(region, minute)
+        model = single_storage_model(cluster_model_at(region, minute))
         identity = region.region
         put(
             "energy",
@@ -77,9 +80,7 @@ def sample_margins(
                 identity + ":" + bus,
             )
         for i, (line, sending, receiving) in enumerate(
-            zip(
-                limits.branches, network.sending_mva, network.receiving_mva, strict=True
-            )
+            zip(limits.branches, network.sending_mva, network.receiving_mva, strict=True)
         ):
             put("branch_sending", line.rating_mva - sending, f"{identity}:branch-{i}")
             put(
@@ -107,8 +108,7 @@ def sample_margins(
         put("cluster_import", min(p, study.domain.import_limit_mw - p), "cluster")
         put(
             "cluster_pf",
-            max(0.0, p) * sqrt(1 - study.domain.pf_target**2)
-            - abs(q) * study.domain.pf_target,
+            max(0.0, p) * sqrt(1 - study.domain.pf_target**2) - abs(q) * study.domain.pf_target,
             "cluster",
         )
     return {k: tuple(v) for k, v in values.items()}
@@ -141,11 +141,7 @@ def physical_constraint_margins(
     inapplicable = set[str]()
     if not any(r.network.branches for r in study.domain.regions):
         inapplicable.update(("branch_sending", "branch_receiving"))
-    if not any(
-        x.q_over_p is not None
-        for r in study.domain.regions
-        for x in r.devices.resources
-    ):
+    if not any(x.q_over_p is not None for r in study.domain.regions for x in r.devices.resources):
         inapplicable.add("device_q_over_p")
 
     def record(
@@ -170,9 +166,7 @@ def physical_constraint_margins(
     for step in steps:
         expected = tuple(range(0, 61, study.settings.sampling_seconds))
         available = {s.second: s for s in step.samples}
-        if len(available) != len(step.samples) or any(
-            k not in expected for k in available
-        ):
+        if len(available) != len(step.samples) or any(k not in expected for k in available):
             raise ValueError("actual margin observation clock differs")
         for second in expected:
             sample = available.get(second)
@@ -185,29 +179,22 @@ def physical_constraint_margins(
                     step.minute + second / 60,
                     weight,
                     sample is None
-                    or (
-                        key in network_keys and any(n is None for n in sample.networks)
-                    ),
+                    or (key in network_keys and any(n is None for n in sample.networks)),
                 )
         active: list[tuple[float, str]] = []
         reactive: list[tuple[float, str]] = []
         for region, before, after in zip(
             study.domain.regions, step.before, step.after, strict=True
         ):
-            model = cluster_model_at(region, step.minute)
+            model = single_storage_model(cluster_model_at(region, step.minute))
             active.extend(
                 (x.ramp_p_mw - abs(b - a), region.region + ":" + x.resource_id)
-                for x, a, b in zip(
-                    model.resources, before.p_mw, after.p_mw, strict=True
-                )
+                for x, a, b in zip(model.resources, before.p_mw, after.p_mw, strict=True)
             )
             reactive.append(
                 (
                     model.aggregate_q_ramp_mvar
-                    - sum(
-                        abs(b - a)
-                        for a, b in zip(before.q_mvar, after.q_mvar, strict=True)
-                    ),
+                    - sum(abs(b - a) for a, b in zip(before.q_mvar, after.q_mvar, strict=True)),
                     region.region,
                 )
             )
@@ -237,16 +224,14 @@ def physical_constraint_margins(
     return tuple(summaries)
 
 
-def linear_energy_margin(
-    study: StudyInput, result: StudyResult
-) -> ConstraintMarginSummary:
+def linear_energy_margin(study: StudyInput, result: StudyResult) -> ConstraintMarginSummary:
     """Exact critical points under the declared linear-power object only."""
     values: list[tuple[float, float, str]] = []
     for step in result.steps:
         for region, before, after in zip(
             study.domain.regions, step.before, step.after, strict=True
         ):
-            model = cluster_model_at(region, step.minute)
+            model = single_storage_model(cluster_model_at(region, step.minute))
             i = next(i for i, r in enumerate(model.resources) if r.kind == "storage")
             a, b = Fraction(before.p_mw[i]), Fraction(after.p_mw[i])
             times = [Fraction(0), Fraction(1)]
@@ -256,9 +241,7 @@ def linear_energy_margin(
                 energy = before.energy_mwh + float(
                     t * linear_storage_energy(a, a + t * (b - a), model)
                 )
-                margin = min(
-                    energy - model.energy_mwh.low, model.energy_mwh.high - energy
-                )
+                margin = min(energy - model.energy_mwh.low, model.energy_mwh.high - energy)
                 values.append((margin, step.minute + float(t), region.region))
     worst = min(values)
     return ConstraintMarginSummary(

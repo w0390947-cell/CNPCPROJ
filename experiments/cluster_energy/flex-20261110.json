@@ -1,0 +1,208 @@
+{
+  "seed": 20261110,
+  "scope": "hypothetical_not_an_operating_result",
+  "target_mwh": 683.7185023126327,
+  "fixed": {
+    "feasible": true,
+    "objective": 728.6853330413329,
+    "purchased_mwh": 728.6853330413333,
+    "moved_mwh": {
+      "xinghe": 0.0,
+      "huaziping": 0.0,
+      "pingqiao": 0.0,
+      "yushu": 0.0,
+      "shaji": 0.0,
+      "xinzhai": 0.0
+    }
+  },
+  "windows": {
+    "1": {
+      "max": {
+        "feasible": true,
+        "objective": 728.1548833677648,
+        "purchased_mwh": 728.1548833677648,
+        "moved_mwh": {
+          "xinghe": 66.0750185097161,
+          "huaziping": 15.121490504002443,
+          "pingqiao": 13.620650237748084,
+          "yushu": 62.780559772093994,
+          "shaji": 75.82539277703043,
+          "xinzhai": 192.82111181968358
+        }
+      },
+      "fraction": {
+        "feasible": false
+      },
+      "moved": {
+        "feasible": false
+      }
+    },
+    "2": {
+      "max": {
+        "feasible": true,
+        "objective": 725.5817127921318,
+        "purchased_mwh": 725.5817127921317,
+        "moved_mwh": {
+          "xinghe": 76.71672068829643,
+          "huaziping": 15.933588682714257,
+          "pingqiao": 15.200328783113994,
+          "yushu": 64.66756434222737,
+          "shaji": 86.61693437749287,
+          "xinzhai": 205.93163360351298
+        }
+      },
+      "fraction": {
+        "feasible": false
+      },
+      "moved": {
+        "feasible": false
+      }
+    },
+    "4": {
+      "max": {
+        "feasible": true,
+        "objective": 725.3557773220871,
+        "purchased_mwh": 725.3557773220871,
+        "moved_mwh": {
+          "xinghe": 82.27168435486563,
+          "huaziping": 18.022859957234843,
+          "pingqiao": 16.15244102886274,
+          "yushu": 68.62375121741637,
+          "shaji": 102.16143421061551,
+          "xinzhai": 217.64125143030688
+        }
+      },
+      "fraction": {
+        "feasible": false
+      },
+      "moved": {
+        "feasible": false
+      }
+    },
+    "6": {
+      "max": {
+        "feasible": true,
+        "objective": 704.0178960378896,
+        "purchased_mwh": 704.0178960378897,
+        "moved_mwh": {
+          "xinghe": 85.507150160501,
+          "huaziping": 17.99920916401333,
+          "pingqiao": 16.507593938694562,
+          "yushu": 70.3303173802985,
+          "shaji": 89.80934904389396,
+          "xinzhai": 223.07921538624421
+        }
+      },
+      "fraction": {
+        "feasible": false
+      },
+      "moved": {
+        "feasible": false
+      }
+    },
+    "8": {
+      "max": {
+        "feasible": true,
+        "objective": 725.3557773220872,
+        "purchased_mwh": 725.3557773220871,
+        "moved_mwh": {
+          "xinghe": 83.28468743979093,
+          "huaziping": 17.780002056196004,
+          "pingqiao": 17.58248213112762,
+          "yushu": 70.25370243800765,
+          "shaji": 100.4933097017479,
+          "xinzhai": 228.31720192252914
+        }
+      },
+      "fraction": {
+        "feasible": false
+      },
+      "moved": {
+        "feasible": false
+      }
+    },
+    "12": {
+      "max": {
+        "feasible": true,
+        "objective": 649.0447309282126,
+        "purchased_mwh": 649.0447309282124,
+        "moved_mwh": {
+          "xinghe": 71.03562273911123,
+          "huaziping": 18.379801009546707,
+          "pingqiao": 17.217090873989207,
+          "yushu": 71.98222268954203,
+          "shaji": 86.3008300986327,
+          "xinzhai": 232.70748369242858
+        }
+      },
+      "fraction": {
+        "feasible": true,
+        "objective": 0.32722801296965465,
+        "purchased_mwh": 683.7185023126326,
+        "moved_mwh": {
+          "xinghe": 26.129629319119516,
+          "huaziping": 0.826755674024192,
+          "pingqiao": 1.3889817085832186,
+          "yushu": 3.3810827898797307,
+          "shaji": 24.996293923134303,
+          "xinzhai": 1.5784557813327442
+        }
+      },
+      "moved": {
+        "feasible": true,
+        "objective": 44.966830728701225,
+        "purchased_mwh": 683.7185023126319,
+        "moved_mwh": {
+          "xinghe": 28.248989751900112,
+          "huaziping": 0.18373245535422345,
+          "pingqiao": 0.29667583232744743,
+          "yushu": 0.0,
+          "shaji": 16.237432689119448,
+          "xinzhai": 0.0
+        }
+      }
+    },
+    "24": {
+      "max": {
+        "feasible": true,
+        "objective": 649.0447309282124,
+        "purchased_mwh": 649.0447309282124,
+        "moved_mwh": {
+          "xinghe": 70.12685200768443,
+          "huaziping": 18.535196547004272,
+          "pingqiao": 17.2204707994794,
+          "yushu": 71.64867177154179,
+          "shaji": 86.0333965132362,
+          "xinzhai": 236.34820520347904
+        }
+      },
+      "fraction": {
+        "feasible": true,
+        "objective": 0.3272280129696569,
+        "purchased_mwh": 683.7185023126324,
+        "moved_mwh": {
+          "xinghe": 26.394870050210983,
+          "huaziping": 0.6288003935354867,
+          "pingqiao": 0.8760547938775697,
+          "yushu": 3.917993183777633,
+          "shaji": 24.497597889723096,
+          "xinzhai": 1.5784557813327442
+        }
+      },
+      "moved": {
+        "feasible": true,
+        "objective": 44.966830728700835,
+        "purchased_mwh": 683.7185023126324,
+        "moved_mwh": {
+          "xinghe": 21.951060831209748,
+          "huaziping": 0.18373245535422345,
+          "pingqiao": 0.29667583232744743,
+          "yushu": 0.0,
+          "shaji": 22.535361609809407,
+          "xinzhai": 0.0
+        }
+      }
+    }
+  },
+  "seconds": 3.5508404000429437
+}

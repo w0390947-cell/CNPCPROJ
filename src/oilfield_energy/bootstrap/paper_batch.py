@@ -1,23 +1,24 @@
 """Freeze prepared inputs or explicitly execute a source-bound serial batch."""
 
 import argparse
+import json
+import os
+import subprocess
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from hashlib import sha256
-import json
-import os
 from pathlib import Path
-import subprocess
-import sys
 from time import perf_counter
 
 from oilfield_energy.runtime.worker_process import stop_owned_worker
-from oilfield_energy.workflows.study_execution.api import execute_batch
-from oilfield_energy.workflows.study_execution.contracts import StudyRun, StudyResult
 from oilfield_energy.workflows.study_execution.adapters.local_archive import (
     LocalStudyArchive,
 )
-from .adapters.paper_batch_contracts import FrozenBatch, BatchWorkerRequest
+from oilfield_energy.workflows.study_execution.api import execute_batch
+from oilfield_energy.workflows.study_execution.contracts import StudyResult, StudyRun
+
+from .adapters.paper_batch_contracts import BatchWorkerRequest, FrozenBatch
 from .adapters.paper_bundle import (
     freeze_bundle,
     result_inventory,

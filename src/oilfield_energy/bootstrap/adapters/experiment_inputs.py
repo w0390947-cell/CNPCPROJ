@@ -2,20 +2,20 @@
 
 # pyright: strict
 
+from typing import Literal
+
 from oilfield_energy.workflows.baseline_study.contracts import (
     DeadlineTask,
+    PaperPreparation,
+    Profile,
     ScenarioSpec,
     StudyInput,
-    PaperPreparation,
-)
-from oilfield_energy.workflows.baseline_study.contracts import (
-    Profile,
     TemporalPrefixFamily,
 )
 from oilfield_energy.workflows.cluster_execution.contracts import ExecutionPolicy
+
 from .baseline_inputs import prepare_packaged_study
 from .baseline_planner_contracts import HierarchicalPlannerSettings, PackagedStudyRecipe
-from typing import Literal
 
 COMMITMENTS = (0.365043994, 0.245889962, 0.230274278)
 

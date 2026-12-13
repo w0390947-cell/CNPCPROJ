@@ -6,9 +6,11 @@ reuse the production backward/forward sweep or its voltage centres.
 """
 
 from math import isfinite
+
 import numpy as np
 from numpy.typing import NDArray
-from .contracts_envelope import RadialEnvelope, ACPointObservation
+
+from .contracts_envelope import ACPointObservation, RadialEnvelope
 
 
 def independent_ac_observation(

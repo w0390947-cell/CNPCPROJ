@@ -13,9 +13,12 @@ def _detach_windows_stdin() -> int:
     Detach both Python's stream and the OS standard handle BEFORE starting the
     blocking watcher. The duplicated, non-inheritable descriptor owns the pipe.
     """
+    if sys.platform != "win32":
+        raise RuntimeError("Windows stdin detachment requires Windows")
+
     import ctypes
-    from ctypes import wintypes
     import msvcrt
+    from ctypes import wintypes
 
     original = sys.stdin
     if original is None:

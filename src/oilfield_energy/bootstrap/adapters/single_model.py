@@ -2,7 +2,7 @@
 
 from math import exp
 
-from oilfield_energy.data import MicrogridData, ProjectCase
+from oilfield_energy.modules.grid.api import validate_legacy_network_alignment
 from oilfield_energy.modules.power_flow.contracts import (
     EnvelopeBranch,
     PowerInterval,
@@ -12,10 +12,10 @@ from oilfield_energy.modules.resources.contracts import (
     TubeDeviceModel,
     TubeResource,
 )
-from oilfield_energy.network_model import validate_legacy_network_alignment
 from oilfield_energy.workflows.cluster_execution.contracts import (
     ExecutionPolicy,
 )
+from oilfield_energy.workflows.simulation.contracts_numerical import MicrogridData, ProjectCase
 from oilfield_energy.workflows.single_execution.contracts import InitialBranch
 
 

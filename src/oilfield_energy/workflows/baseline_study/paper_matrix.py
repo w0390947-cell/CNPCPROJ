@@ -1,11 +1,13 @@
 # pyright: strict
 """Frozen recipe matrices. Enumeration never prepares or runs an experiment."""
 
-from .contracts_preparation import PaperPreparation
-from .contracts_catalog import ScenarioSpec, ServiceFamily
-from .catalog import experiment_catalog, service_scenario
 from typing import get_args
+
 from oilfield_energy.modules.resources.contracts import ValidationObjectSettings
+
+from .catalog import experiment_catalog, service_scenario
+from .contracts_catalog import ScenarioSpec, ServiceFamily
+from .contracts_preparation import PaperPreparation
 from .scenarios import recovery_scan
 
 

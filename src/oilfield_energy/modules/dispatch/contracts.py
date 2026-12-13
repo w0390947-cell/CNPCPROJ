@@ -1,59 +1,6 @@
 """Immutable MW/MWh/CNY values; no solver or transport dependencies."""
 
-from .contracts_dlr_directional import (
-    DLRStorage as DLRStorage,
-    DirectionalPacket as DirectionalPacket,
-    DirectionalCycleRequest as DirectionalCycleRequest,
-    DirectionalCycleResult as DirectionalCycleResult,
-)
-
 from dataclasses import dataclass, field
-from .contracts_hourly import (
-    ClusterIntervalDispatchInput as ClusterIntervalDispatchInput,
-    ClusterIntervalObjective as ClusterIntervalObjective,
-    ClusterIntervalDispatchSolution as ClusterIntervalDispatchSolution,
-    IntervalBranch as IntervalBranch,
-    IntervalSvg as IntervalSvg,
-    IntervalDispatchInput as IntervalDispatchInput,
-    IntervalDispatchSolution as IntervalDispatchSolution,
-    IntervalLoadMargin as IntervalLoadMargin,
-    IntervalLoadPoint as IntervalLoadPoint,
-    IntervalNetworkReserve as IntervalNetworkReserve,
-    IntervalNoSolution as IntervalNoSolution,
-    UncertifiedIntervalPlan as UncertifiedIntervalPlan,
-    LoadDeviation as LoadDeviation,
-    IntervalPccTarget as IntervalPccTarget,
-    IntervalRenewable as IntervalRenewable,
-    IntervalStorage as IntervalStorage,
-    StorageEnergyCheckpoint as StorageEnergyCheckpoint,
-)
-from .contracts_dlr import DLRDevice as DLRDevice, DLRPacket as DLRPacket
-from .contracts_dlr import (
-    DLRCycleRequest as DLRCycleRequest,
-    DLRCycleResult as DLRCycleResult,
-)
-from .contracts_safcf import EnergySoftBounds as EnergySoftBounds
-from .contracts_safcf_study import (
-    SAFCFRecoveryModel as SAFCFRecoveryModel,
-    SAFCFPriceScenario as SAFCFPriceScenario,
-    SAFCFRecoveryTraining as SAFCFRecoveryTraining,
-    SAFCFRecoverySettings as SAFCFRecoverySettings,
-    SAFCFRecoveryResult as SAFCFRecoveryResult,
-    SAFCFWeightValidation as SAFCFWeightValidation,
-    SAFCFPriceForecastSettings as SAFCFPriceForecastSettings,
-    SAFCFTrainingRequest as SAFCFTrainingRequest,
-    SAFCFRunRequest as SAFCFRunRequest,
-    SAFCFValidationRequest as SAFCFValidationRequest,
-)
-from .contracts_safcf import FutureCostCut as FutureCostCut
-from .contracts_safcf import PiecewiseFutureCost as PiecewiseFutureCost
-from .contracts_safcf import StorageRecourse as StorageRecourse
-from .contracts_safcf import RecourseEstimate as RecourseEstimate
-from .contracts_safcf import SAFCFTraining as SAFCFTraining
-from .contracts_safcf import (
-    SAFCFDecisionInput as SAFCFDecisionInput,
-    SAFCFDecision as SAFCFDecision,
-)
 from math import exp, isclose, isfinite
 from numbers import Real
 from typing import Annotated, Literal
@@ -67,19 +14,127 @@ from pydantic import (
     model_validator,
 )
 
-from .contracts_security import (
-    PlanningSecurityConfig as PlanningSecurityConfig,
-    SecurityThresholdInput as SecurityThresholdInput,
-    SecurityThresholds as SecurityThresholds,
-)
-from .contracts_network import (
-    JointNetworkEvidence as JointNetworkEvidence,
-)
 from .contracts_ac_recovery import (
     ACRecoveryAttempt as ACRecoveryAttempt,
+)
+from .contracts_ac_recovery import (
     ACRecoveryEvidence as ACRecoveryEvidence,
+)
+from .contracts_ac_recovery import (
     ACRecoveryPhase as ACRecoveryPhase,
+)
+from .contracts_ac_recovery import (
     ACRecoveryPolicy as ACRecoveryPolicy,
+)
+from .contracts_dlr import (
+    DLRCycleRequest as DLRCycleRequest,
+)
+from .contracts_dlr import (
+    DLRCycleResult as DLRCycleResult,
+)
+from .contracts_dlr import DLRDevice as DLRDevice
+from .contracts_dlr import DLRPacket as DLRPacket
+from .contracts_dlr_directional import (
+    DirectionalCycleRequest as DirectionalCycleRequest,
+)
+from .contracts_dlr_directional import (
+    DirectionalCycleResult as DirectionalCycleResult,
+)
+from .contracts_dlr_directional import (
+    DirectionalPacket as DirectionalPacket,
+)
+from .contracts_dlr_directional import (
+    DLRStorage as DLRStorage,
+)
+from .contracts_feeder_active import (
+    FeederActiveHorizon as FeederActiveHorizon,
+)
+from .contracts_feeder_active import (
+    FeederActiveLoad as FeederActiveLoad,
+)
+from .contracts_feeder_active import (
+    FeederActivePlan as FeederActivePlan,
+)
+from .contracts_feeder_active import (
+    FeederActiveSettings as FeederActiveSettings,
+)
+from .contracts_feeder_active import (
+    FeederClippingMode as FeederClippingMode,
+)
+from .contracts_feeder_active import (
+    ObservedActiveInputs as ObservedActiveInputs,
+)
+from .contracts_feeder_active import (
+    SlotStorageSchedule as SlotStorageSchedule,
+)
+from .contracts_feeder_redispatch import FeederRedispatchWindow as FeederRedispatchWindow
+from .contracts_hourly import (
+    PURCHASE_ENERGY_TOLERANCE_MWH as PURCHASE_ENERGY_TOLERANCE_MWH,
+)
+from .contracts_hourly import (
+    ClusterIntervalDispatchInput as ClusterIntervalDispatchInput,
+)
+from .contracts_hourly import (
+    ClusterIntervalDispatchSolution as ClusterIntervalDispatchSolution,
+)
+from .contracts_hourly import (
+    ClusterIntervalObjective as ClusterIntervalObjective,
+)
+from .contracts_hourly import (
+    IntervalBranch as IntervalBranch,
+)
+from .contracts_hourly import (
+    IntervalDispatchInput as IntervalDispatchInput,
+)
+from .contracts_hourly import (
+    IntervalDispatchSolution as IntervalDispatchSolution,
+)
+from .contracts_hourly import (
+    IntervalLoadMargin as IntervalLoadMargin,
+)
+from .contracts_hourly import (
+    IntervalLoadPoint as IntervalLoadPoint,
+)
+from .contracts_hourly import (
+    IntervalNetworkReserve as IntervalNetworkReserve,
+)
+from .contracts_hourly import (
+    IntervalNoSolution as IntervalNoSolution,
+)
+from .contracts_hourly import (
+    IntervalPccTarget as IntervalPccTarget,
+)
+from .contracts_hourly import (
+    IntervalRenewable as IntervalRenewable,
+)
+from .contracts_hourly import (
+    IntervalStorage as IntervalStorage,
+)
+from .contracts_hourly import (
+    IntervalSvg as IntervalSvg,
+)
+from .contracts_hourly import (
+    LoadDeviation as LoadDeviation,
+)
+from .contracts_hourly import (
+    RegionalLossVoltageOption as RegionalLossVoltageOption,
+)
+from .contracts_hourly import (
+    SingleEconomicObjective as SingleEconomicObjective,
+)
+from .contracts_hourly import (
+    StorageEnergyCheckpoint as StorageEnergyCheckpoint,
+)
+from .contracts_hourly import (
+    UncertifiedIntervalPlan as UncertifiedIntervalPlan,
+)
+from .contracts_legacy_result import DispatchAssessment as DispatchAssessment
+from .contracts_legacy_result import OptimizationResult as OptimizationResult
+from .contracts_legacy_result import RegionalDispatchLimits as RegionalDispatchLimits
+from .contracts_linear_dispatch import CommandNetworkResponse as CommandNetworkResponse
+from .contracts_linear_dispatch import LinearDispatchInput as LinearDispatchInput
+from .contracts_network import (
+    JointNetworkEvidence as JointNetworkEvidence,
 )
 from .contracts_network import (
     JointNetworkTarget as JointNetworkTarget,
@@ -87,14 +142,86 @@ from .contracts_network import (
 from .contracts_network import (
     NetworkCoordinationPolicy as NetworkCoordinationPolicy,
 )
-from .contracts_storage_window import StorageWindowTarget as StorageWindowTarget
-from .contracts_reserve import ReserveDeliveryPolicy as ReserveDeliveryPolicy
-from .contracts_reserve import ReserveRecoveryTask as ReserveRecoveryTask
 from .contracts_pq import (
     JOINT_PQ_MODEL as JOINT_PQ_MODEL,
+)
+from .contracts_pq import (
     PQPlanningInput as PQPlanningInput,
+)
+from .contracts_pq import (
     PQPlanningWitness as PQPlanningWitness,
 )
+from .contracts_renewable import LossCapLimit as LossCapLimit
+from .contracts_renewable import RenewableLossFloor as RenewableLossFloor
+from .contracts_renewable import RenewablePlanningRequest as RenewablePlanningRequest
+from .contracts_renewable import RenewablePlanningTopology as RenewablePlanningTopology
+from .contracts_renewable import SegmentedRenewableCorrection as SegmentedRenewableCorrection
+from .contracts_reserve import ReserveDeliveryPolicy as ReserveDeliveryPolicy
+from .contracts_reserve import ReserveRecoveryTask as ReserveRecoveryTask
+from .contracts_resource_schedule import (
+    ResourceSchedule as ResourceSchedule,
+)
+from .contracts_resource_schedule import (
+    ResourceType as ResourceType,
+)
+from .contracts_resource_schedule import (
+    validate_resource_schedules as validate_resource_schedules,
+)
+from .contracts_safcf import EnergySoftBounds as EnergySoftBounds
+from .contracts_safcf import FutureCostCut as FutureCostCut
+from .contracts_safcf import PiecewiseFutureCost as PiecewiseFutureCost
+from .contracts_safcf import RecourseEstimate as RecourseEstimate
+from .contracts_safcf import (
+    SAFCFDecision as SAFCFDecision,
+)
+from .contracts_safcf import (
+    SAFCFDecisionInput as SAFCFDecisionInput,
+)
+from .contracts_safcf import SAFCFTraining as SAFCFTraining
+from .contracts_safcf import StorageRecourse as StorageRecourse
+from .contracts_safcf_study import (
+    SAFCFPriceForecastSettings as SAFCFPriceForecastSettings,
+)
+from .contracts_safcf_study import (
+    SAFCFPriceScenario as SAFCFPriceScenario,
+)
+from .contracts_safcf_study import (
+    SAFCFRecoveryModel as SAFCFRecoveryModel,
+)
+from .contracts_safcf_study import (
+    SAFCFRecoveryResult as SAFCFRecoveryResult,
+)
+from .contracts_safcf_study import (
+    SAFCFRecoverySettings as SAFCFRecoverySettings,
+)
+from .contracts_safcf_study import (
+    SAFCFRecoveryTraining as SAFCFRecoveryTraining,
+)
+from .contracts_safcf_study import (
+    SAFCFRunRequest as SAFCFRunRequest,
+)
+from .contracts_safcf_study import (
+    SAFCFTrainingRequest as SAFCFTrainingRequest,
+)
+from .contracts_safcf_study import (
+    SAFCFValidationRequest as SAFCFValidationRequest,
+)
+from .contracts_safcf_study import (
+    SAFCFWeightValidation as SAFCFWeightValidation,
+)
+from .contracts_security import (
+    PlanningSecurityConfig as PlanningSecurityConfig,
+)
+from .contracts_security import (
+    PlanningSecurityTrajectory as PlanningSecurityTrajectory,
+)
+from .contracts_security import (
+    SecurityThresholdInput as SecurityThresholdInput,
+)
+from .contracts_security import (
+    SecurityThresholds as SecurityThresholds,
+)
+from .contracts_storage_window import StorageWindowTarget as StorageWindowTarget
 
 ACCOUNTING_VERSION = "dispatch-economics-v2"
 
@@ -284,6 +411,12 @@ class OptimizationAttempt(BaseModel):
     model_digest: str | None = Field(default=None, exclude_if=lambda v: v is None)
     budget_exhausted: bool = Field(default=False, exclude_if=lambda v: not v)
     reason: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    objective_mwh: float | None = Field(default=None, ge=0, exclude_if=lambda v: v is None)
+    model_lower_bound_mwh: float | None = Field(default=None, exclude_if=lambda v: v is None)
+    forecast_purchased_mwh: float | None = Field(default=None, ge=0, exclude_if=lambda v: v is None)
+    secondary_status: Literal["accepted", "rejected", "no_time"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 class OptimizationQuality(BaseModel):
@@ -334,7 +467,7 @@ class ComputationQualityReport(BaseModel):
     reference_optimizations: dict[str, tuple[OptimizationQuality, ...]]
     reference_coordination: tuple[CoordinationBudgetEvidence, ...]
     reference_ac_recovery: dict[str, ACRecoveryEvidence] = Field(default_factory=dict)
-    rolling_optimizations: dict[int, OptimizationQuality] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    rolling_optimizations: dict[int, OptimizationQuality] = Field(default_factory=dict[int, OptimizationQuality], exclude_if=lambda v: not v)
 
 
 class ReactivePlanningPolicy(BaseModel):
@@ -962,3 +1095,17 @@ class LegacyAdoptedScheduleRecord(ScheduleValue):
     microgrids: dict[str, dict[str, JsonValue]]
     cluster: dict[str, JsonValue]
     model_size: dict[str, int]
+
+
+@dataclass
+class ADMMIteration:
+    iteration: int
+    primal_residual: float
+    dual_residual: float
+    primal_tolerance: float
+    dual_tolerance: float
+    local_objective_cny: float
+    fresh_region_count: int
+    convergence_streak: int = 0
+    fallback_regions: list[str] = field(default_factory=list[str])
+    coordination: CoordinationIterationTrace | None = None

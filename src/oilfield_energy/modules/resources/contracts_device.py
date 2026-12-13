@@ -14,12 +14,12 @@ class TubeValue(BaseModel, frozen=True):
 InitialSource = Literal["measured", "specified", "computed", "equipment"]
 
 
-class InitialSources(TubeValue):
+class InitialSources(TubeValue, frozen=True):
     p_mw: InitialSource
     q_mvar: InitialSource
 
 
-class StartupAssessment(TubeValue):
+class StartupAssessment(TubeValue, frozen=True):
     sources: dict[str, InitialSources]
     proposal_method: str = ""
     search_settings: dict[str, float] = {}
@@ -39,6 +39,7 @@ class TubeResource(TubeValue, frozen=True):
     q_over_p: float | None = Field(default=None, ge=0)
     alpha_p: float = Field(gt=0, le=1)
     ramp_p_mw: float = Field(ge=0)
+    endpoint_p_max_mw: float | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
 
 
 class TubeDeviceModel(TubeValue, frozen=True):
@@ -92,14 +93,14 @@ class TubeTransition(TubeValue, frozen=True):
     path: TubeBox
 
 
-class TubeStorage(TubeValue):
+class TubeStorage(TubeValue, frozen=True):
     resource_id: str = Field(min_length=1)
     energy_mwh: Interval
     eta_charge: float = Field(gt=0, le=1)
     eta_discharge: float = Field(gt=0, le=1)
 
 
-class MultiDeviceModel(TubeValue):
+class MultiDeviceModel(TubeValue, frozen=True):
     """Minute response with an explicit energy axis, including an empty axis."""
 
     version: Literal["unified-multi-device-v1"] = "unified-multi-device-v1"
@@ -127,19 +128,19 @@ class MultiDeviceModel(TubeValue):
         return self
 
 
-class MultiDeviceState(TubeValue):
+class MultiDeviceState(TubeValue, frozen=True):
     p_mw: tuple[float, ...]
     q_mvar: tuple[float, ...]
     storage_energy_mwh: dict[str, float]
 
 
-class MultiDeviceBox(TubeValue):
+class MultiDeviceBox(TubeValue, frozen=True):
     p_mw: tuple[Interval, ...]
     q_mvar: tuple[Interval, ...]
     storage_energy_mwh: dict[str, Interval]
 
 
-class MultiDeviceTransition(TubeValue):
+class MultiDeviceTransition(TubeValue, frozen=True):
     initial: MultiDeviceBox
     command: TubeCommand
     endpoint: MultiDeviceBox

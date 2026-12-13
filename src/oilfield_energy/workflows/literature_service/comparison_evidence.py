@@ -1,20 +1,22 @@
 """Replay saved search prefixes and P continuation proofs without rerunning wall clocks."""
 
 from hashlib import sha256
+
 from oilfield_energy.modules.resources.api import point_box, tube_contains
 from oilfield_energy.workflows.baseline_study.api import commands_match
 from oilfield_energy.workflows.baseline_study.contracts import (
-    StudyInput,
-    Frame,
-    Commands,
     CandidateProposal,
+    Commands,
     Decision,
+    Frame,
+    StudyInput,
     TrialPath,
     TrialStep,
 )
 from oilfield_energy.workflows.cluster_execution.api import (
     certify_cluster_physical_step,
 )
+
 from .contracts_comparison import L1Request, L1Run, L1Step
 from .contracts_dlr_ac import DLRACRequest, ProjectionAttempt
 from .projection import project_reference

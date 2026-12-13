@@ -2,20 +2,24 @@
 
 from dataclasses import replace
 
-from oilfield_energy.data import ProjectCase
 from oilfield_energy.modules.control.contracts import (
     DeviceCheckpoint,
     DynamicTrackingPolicy,
 )
 from oilfield_energy.modules.dispatch.contracts import (
-    ComputationQualityPolicy,
     JOINT_PQ_MODEL,
+    ComputationQualityPolicy,
     PQPlanningInput,
     ReactivePlanningPolicy,
 )
 from oilfield_energy.modules.resources.contracts import DeviceState
-from oilfield_energy.modules.studies.contracts import DisturbanceSettings, SamplingStepSeconds, SecondInputPolicy
+from oilfield_energy.modules.studies.contracts import (
+    DisturbanceSettings,
+    SamplingStepSeconds,
+    SecondInputPolicy,
+)
 from oilfield_energy.workflows.cluster_execution.contracts import ExecutionPolicy
+from oilfield_energy.workflows.simulation.contracts_numerical import ProjectCase
 from oilfield_energy.workflows.single_execution.api import planning_ceilings
 from oilfield_energy.workflows.single_execution.contracts import UnifiedDomain
 

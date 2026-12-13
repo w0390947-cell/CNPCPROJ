@@ -1,6 +1,6 @@
 """Contracts for a conditional, all-inputs radial AC enclosure."""
 
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -58,9 +58,7 @@ class RadialEnvelope(EnvelopeValue, frozen=True):
         seen = {self.slack}
         for line in self.branches:
             if line.parent not in seen or line.child in seen or line.child >= n:
-                raise ValueError(
-                    "envelope requires a topologically ordered radial tree"
-                )
+                raise ValueError("envelope requires a topologically ordered radial tree")
             seen.add(line.child)
         if len(seen) != n:
             raise ValueError("disconnected envelope")
@@ -80,6 +78,25 @@ class ACPointObservation(EnvelopeValue, frozen=True):
     sending_q_mvar: tuple[float, ...] = Field(default=(), exclude_if=lambda values: not values)
     receiving_p_mw: tuple[float, ...] = Field(default=(), exclude_if=lambda values: not values)
     receiving_q_mvar: tuple[float, ...] = Field(default=(), exclude_if=lambda values: not values)
+
+
+class ACDispatchLinearization(NamedTuple):
+    """PCC P and Q, bus voltage, sending P/Q and receiving P/Q (network order).
+
+    Sensitivities are columns in the order of the caller's named injection buses.
+    Powers use MW and Mvar. Voltage uses pu.
+    """
+
+    center: tuple[float, ...]
+    active_columns: tuple[tuple[float, ...], ...]
+    reactive_columns: tuple[tuple[float, ...], ...]
+
+
+class BranchReactivePowerBounds(NamedTuple):
+    """Reactive power at both ends, signed along the parent-to-child axis."""
+
+    sending_q_mvar: tuple[PowerInterval, ...]
+    receiving_q_mvar: tuple[PowerInterval, ...]
 
 
 class ACBoxCertificate(EnvelopeValue, frozen=True):
@@ -106,18 +123,14 @@ class ACBoxCertificate(EnvelopeValue, frozen=True):
 
     @model_validator(mode="after")
     def complete(self) -> "ACBoxCertificate":
-        if (self.model == "radial-ac-disc-v2") != (
-            self.slack_voltage_input_pu is not None
-        ):
+        if (self.model == "radial-ac-disc-v2") != (self.slack_voltage_input_pu is not None):
             raise ValueError(
                 "An uncertain-source AC certificate must identify its voltage input range"
             )
         if self.balance_scope == "aggregate_constrained_box" and (
             self.aggregate_p_mw is None or self.aggregate_q_mvar is None
         ):
-            raise ValueError(
-                "correlated AC certificate requires its aggregate constraints"
-            )
+            raise ValueError("correlated AC certificate requires its aggregate constraints")
         if self.certified and (
             not self.voltage_center
             or len(self.voltage_center) != len(self.voltage_bounds)

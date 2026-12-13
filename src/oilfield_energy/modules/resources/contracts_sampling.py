@@ -1,7 +1,8 @@
 """Sampling a declared device path does not change its control period."""
 
-from pydantic import Field, model_validator
 from typing import Literal
+
+from pydantic import Field, model_validator
 
 from .contracts_device import MultiDeviceState, TubeState, TubeValue
 
@@ -53,19 +54,19 @@ class DevicePathTrace(TubeValue, frozen=True):
         return self
 
 
-class MultiDevicePathSample(TubeValue):
+class MultiDevicePathSample(TubeValue, frozen=True):
     elapsed_seconds: float = Field(ge=0)
     state: MultiDeviceState
 
 
-class StoragePathEvidence(TubeValue):
+class StoragePathEvidence(TubeValue, frozen=True):
     minimum_energy_mwh: float
     maximum_energy_mwh: float
     zero_crossing_seconds: float | None = None
     endpoint_energy_error_mwh: float = Field(ge=0)
 
 
-class MultiDevicePathTrace(TubeValue):
+class MultiDevicePathTrace(TubeValue, frozen=True):
     response_model: Literal["unified-multi-device-v1", "availability-limited-v1"] = (
         "unified-multi-device-v1"
     )
@@ -111,7 +112,7 @@ class PathRefinement(TubeValue, frozen=True):
     maximum_common_energy_error_mwh: float = Field(ge=0)
 
 
-class MultiDevicePathRefinement(TubeValue):
+class MultiDevicePathRefinement(TubeValue, frozen=True):
     traces: tuple[MultiDevicePathTrace, ...]
     maximum_common_power_error_mw: float = Field(ge=0)
     maximum_common_reactive_error_mvar: float = Field(ge=0)

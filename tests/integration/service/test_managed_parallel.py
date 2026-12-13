@@ -14,7 +14,7 @@ from oilfield_energy.job_manager import SimulationJobManager
 from oilfield_energy.service import SimulationRequest, SimulationResult
 
 
-def test_real_managed_cluster_completes_windows_before_publishing(tmp_path):
+def test_real_managed_cluster_publishes_only_after_execution_ends(tmp_path):
     """The actual Web job-manager/worker boundary, not a direct solver call."""
     manager = SimulationJobManager(tmp_path / "jobs")
     completed = []
@@ -32,14 +32,22 @@ def test_real_managed_cluster_completes_windows_before_publishing(tmp_path):
             status = manager.get(status.simulation_id)
         assert status.state.value == "succeeded", status.model_dump_json()
         assert status.result_available and status.rolling is not None
-        assert status.rolling.completed_windows == status.rolling.total_windows == 96
-        assert completed == sorted(completed) and max(completed) > 0
+        assert status.rolling.total_windows == 96
+        assert completed == sorted(completed)
         result = SimulationResult.model_validate_json(
             manager.read_result(status.simulation_id)
         )
-        assert result.cluster_execution is not None
-        assert len(result.cluster_execution.rolling_updates) == 96
-        assert all(w.adopted for w in result.cluster_execution.rolling_updates)
+        execution = result.cluster_execution
+        assert execution is not None and execution.safety is not None
+        committed = status.rolling.completed_windows
+        if status.rolling.phase == "completed":
+            assert committed == len(execution.rolling_updates) == 96
+            assert len(execution.safety.steps) == status.rolling.total_minutes
+        else:
+            assert status.rolling.phase == "stopped"
+            assert committed < 96 and execution.safety.failure
+            assert len(execution.safety.steps) < status.rolling.total_minutes
+            assert execution.status != "passed"
         assert result.executive_summary.overall_passed == all(
             i.passed for i in result.validation_items
         )

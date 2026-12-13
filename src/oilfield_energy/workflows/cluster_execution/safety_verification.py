@@ -9,8 +9,8 @@ from oilfield_energy.modules.dispatch.contracts import ReserveRecoveryTask
 from oilfield_energy.modules.resources.contracts import DeviceBox
 
 from .contracts_safety import ClusterContinuation, ClusterSafetyDomain
-from .safety_certificates import certify_step, certify_terminal, settled
 from .finite_backup import certify_finite_step, verify_finite_energy
+from .safety_certificates import TerminalCertificateCache, certify_step, settled
 from .safety_network import bind_cluster_domain
 from .safety_reserve import certify_state_reserve
 
@@ -73,38 +73,56 @@ def verify_cluster_continuation(
     This verifies the stored witness, including its unexecuted suffix; no
     midpoint simulation or new candidate search substitutes for a saved box.
     """
-    if (
-        continuation.context_id != bind_cluster_domain(domain).context_id
-        or continuation.context_id != domain.context_id
-    ):
-        raise ValueError("continuation does not belong to the declared domain")
-    if len(continuation.commands) != len(continuation.steps):
-        raise ValueError("continuation command/step axes differ")
-    finite = domain.policy.terminal_boundary == "study_end"
-    if finite:
-        if continuation.valid_until_minute != len(domain.regions[0].forecasts):
-            raise ValueError("backup must cover the declared finite study")
-        verify_finite_energy(domain, continuation.initial, continuation.start_minute)
-    else:
-        if continuation.valid_until_minute is not None:
-            raise ValueError("an invariant continuation cannot end at the study boundary")
-        digest = certify_terminal(domain, continuation.terminal_commands)
-        if digest != continuation.terminal_proof_digest:
-            raise ValueError("continuation terminal proof digest differs")
-    checker = certify_finite_step if finite else certify_step
-    boxes = continuation.initial
-    for offset, (commands, stored) in enumerate(
-        zip(continuation.commands, continuation.steps, strict=True)
-    ):
-        checked = checker(
-            domain, boxes, commands, continuation.start_minute + offset
-        )
-        if checked != stored:
-            raise ValueError(
-                f"saved continuation step {offset} differs from whole-box proof"
+    return ContinuationVerifier(domain).verify(continuation, tasks=tasks)
+
+
+class ContinuationVerifier:
+    """Verify several stored witnesses for one invocation and one declared domain."""
+
+    def __init__(self, domain: ClusterSafetyDomain) -> None:
+        self._domain = domain
+        self._context_id = bind_cluster_domain(domain).context_id
+        self._terminal_verifier = TerminalCertificateCache()
+
+    def verify(
+        self,
+        continuation: ClusterContinuation,
+        *,
+        tasks: tuple[ReserveRecoveryTask, ...] = (),
+    ) -> int:
+        domain = self._domain
+        if (
+            continuation.context_id != self._context_id
+            or continuation.context_id != domain.context_id
+        ):
+            raise ValueError("continuation does not belong to the declared domain")
+        if len(continuation.commands) != len(continuation.steps):
+            raise ValueError("continuation command/step axes differ")
+        finite = domain.policy.terminal_boundary == "study_end"
+        if finite:
+            if continuation.valid_until_minute != len(domain.regions[0].forecasts):
+                raise ValueError("backup must cover the declared finite study")
+            verify_finite_energy(domain, continuation.initial, continuation.start_minute)
+        else:
+            if continuation.valid_until_minute is not None:
+                raise ValueError("an invariant continuation cannot end at the study boundary")
+            digest = self._terminal_verifier(domain, continuation.terminal_commands)
+            if digest != continuation.terminal_proof_digest:
+                raise ValueError("continuation terminal proof digest differs")
+        checker = certify_finite_step if finite else certify_step
+        boxes = continuation.initial
+        for offset, (commands, stored) in enumerate(
+            zip(continuation.commands, continuation.steps, strict=True)
+        ):
+            checked = checker(
+                domain, boxes, commands, continuation.start_minute + offset
             )
-        boxes = checked.endpoints
-    if boxes != continuation.terminal or (not finite and not settled(domain, boxes, continuation.terminal_commands)):
-        raise ValueError("continuation final box is not its certified terminal subset")
-    verify_task_deadlines(domain, continuation, tasks)
-    return len(continuation.steps)
+            if checked != stored:
+                raise ValueError(
+                    f"saved continuation step {offset} differs from whole-box proof"
+                )
+            boxes = checked.endpoints
+        if boxes != continuation.terminal or (not finite and not settled(domain, boxes, continuation.terminal_commands)):
+            raise ValueError("continuation final box is not its certified terminal subset")
+        verify_task_deadlines(domain, continuation, tasks)
+        return len(continuation.steps)

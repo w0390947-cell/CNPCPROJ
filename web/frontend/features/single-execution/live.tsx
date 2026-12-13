@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { JobStatus, SimulationResult } from '../../lib/simulation-api';
+import type { JobStatus, SimulationResult } from '@/shared/api/simulation-client';
 import type {
   LiveInitial as Initial,
   LiveCycle as Cycle,
 } from '../../shared/api/simulation-live';
-import { getSimulationLive } from '@/lib/simulation-api';
+import { getSimulationLive } from '@/shared/api/simulation-client';
 import { referencePeriod } from '@/lib/simulation-presentation';
 import { clock, displayExecution } from './presentation';
 import { MonitoringPanels } from './monitoring';

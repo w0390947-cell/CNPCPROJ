@@ -1,16 +1,18 @@
 """Freeze exact files and reject drift before starting a prepared experiment."""
 
+import json
+import platform
 from hashlib import sha256
 from importlib.metadata import distributions
-import json
 from pathlib import Path
-import platform
 from zipfile import ZipFile
 
 from pydantic import BaseModel
+
 from oilfield_energy.modules.resources.contracts import ValidationObjectSettings
 from oilfield_energy.workflows.baseline_study.contracts import StudyInput
 from oilfield_energy.workflows.paper_realtime.contracts import AsyncSettings
+
 from .baseline_planner_contracts import PackagedStudyRecipe
 from .paper_batch_contracts import FrozenBatch, PaperBatchCase, PaperBatchRequest
 

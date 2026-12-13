@@ -3,7 +3,7 @@
 
 from math import isfinite, sqrt
 from random import Random
-from statistics import mean, NormalDist
+from statistics import NormalDist, mean
 
 
 def binary_rate_interval(passed: int, total: int) -> tuple[float, float] | None:

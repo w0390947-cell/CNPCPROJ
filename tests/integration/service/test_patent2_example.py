@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from fastapi import FastAPI
 
+from oilfield_energy.bootstrap.adapters import simulation
 from oilfield_energy.bootstrap.adapters import patent2_example as example
 from oilfield_energy.bootstrap.adapters.project_dataset import build_synthetic_case
 from oilfield_energy.service import SimulationResult, SimulationRequest, run_simulation
@@ -62,7 +63,7 @@ def test_service_passes_explicit_study_instead_of_generic_four_point_day(monkeyp
         np.testing.assert_array_equal(input_case.time_hours, [0, .25, .5, .75])
         assert [m.storage.e_initial_mwh for m in input_case.microgrids] == pytest.approx([.5, .4, .36])
         return Result()
-    monkeypatch.setattr(service, '_run_cluster', run)
+    monkeypatch.setattr(simulation, 'run_cluster_reference_simulation', run)
     run_simulation(fixed(patent2_case='low_energy'), live_callback=live_events.append)
     assert live_events[0]['kind'] == 'cluster_study'
     assert live_events[0]['inputs']['scenario'] == 'low_energy'

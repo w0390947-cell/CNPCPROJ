@@ -1,9 +1,9 @@
 # pyright: strict
 """Construct a disclosed common finite inner approximation, never an optimality oracle."""
 
+from collections import OrderedDict
 from hashlib import sha256
 from math import sqrt
-from collections import OrderedDict
 
 from oilfield_energy.modules.resources.api import point_box, tube_contains
 from oilfield_energy.modules.resources.contracts import TubeBox
@@ -35,6 +35,7 @@ from .contracts_paths import TrialStep as JointPathCertificate
 from .contracts_paths import (
     path_box_at as cluster_continuation_box_at,
 )
+from .physical_scope import single_storage_boxes, single_storage_model
 from .ports import PathBuilder
 
 
@@ -57,14 +58,13 @@ def basic_reserve_components(
 ) -> tuple[bool, bool] | None:
     """Shared energy and power criteria; failing these is not a full-call counterexample."""
     r = next(r for r in study.domain.regions if r.region == task.region)
-    b = boxes[
-        next(i for i, x in enumerate(study.domain.regions) if x.region == task.region)
-    ]
+    b = boxes[next(i for i, x in enumerate(study.domain.regions) if x.region == task.region)]
     policy, delivery = study.domain.reserve_policy, study.domain.delivery_policy
     if policy is None or delivery is None or task.required_mw > r.required_reserve_mw:
         return None
-    i = next(i for i, x in enumerate(r.devices.resources) if x.kind == "storage")
-    s = r.devices.resources[i]
+    model = single_storage_model(r.devices)
+    i = next(i for i, x in enumerate(model.resources) if x.kind == "storage")
+    s = model.resources[i]
     q = max(abs(b.q_mvar[i].low), abs(b.q_mvar[i].high))
     cap = sqrt(max(0.0, s.s_mva**2 - q**2))
     duration = (policy.support_minutes + delivery.response_minutes) / 60
@@ -76,10 +76,8 @@ def basic_reserve_components(
         and required <= s.ramp_p_mw
     )
     energy = (
-        b.energy_mwh.low
-        >= r.devices.energy_mwh.low + required * duration / r.devices.eta_discharge
-        and b.energy_mwh.high
-        <= r.devices.energy_mwh.high - required * duration * r.devices.eta_charge
+        b.energy_mwh.low >= model.energy_mwh.low + required * duration / model.eta_discharge
+        and b.energy_mwh.high <= model.energy_mwh.high - required * duration * model.eta_charge
     )
     return energy, power
 
@@ -104,13 +102,9 @@ def task_proofs(
             elif method == "B2-common":
                 continue
             else:
-                region = next(
-                    r for r in study.domain.regions if r.region == task.region
-                )
+                region = next(r for r in study.domain.regions if r.region == task.region)
                 if task.required_mw > region.required_reserve_mw:
-                    raise ValueError(
-                        "enhanced commitment requires a new full-call domain"
-                    )
+                    raise ValueError("enhanced commitment requires a new full-call domain")
                 if task.deadline_minute not in cache:
                     if study.settings.profile in ("full", "A1"):
                         event = certify_full_reserve_box(
@@ -135,13 +129,9 @@ def task_proofs(
                         cache[task.deadline_minute] = DeadlineProof(
                             task_id=task.task_id, verdict="passed", ablated_event=trial
                         )
-                proof = cache[task.deadline_minute].model_copy(
-                    update={"task_id": task.task_id}
-                )
+                proof = cache[task.deadline_minute].model_copy(update={"task_id": task.task_id})
         except ValueError as exc:
-            proof = DeadlineProof(
-                task_id=task.task_id, verdict="unknown", reason=str(exc)
-            )
+            proof = DeadlineProof(task_id=task.task_id, verdict="unknown", reason=str(exc))
         budget.check()
         proofs.append(proof)
     return tuple(proofs)
@@ -158,10 +148,8 @@ def build_path(
     initial = boxes
     steps: list[JointPathCertificate] = []
     for i, command in enumerate(prefix):
-        step = trial_step(
-            study.domain, boxes, command, frame.minute + i, study.settings.profile
-        )
-        boxes = step.endpoints
+        step = trial_step(study.domain, boxes, command, frame.minute + i, study.settings.profile)
+        boxes = single_storage_boxes(step.endpoints)
         steps.append(step)
     tail = trial_return(
         study.domain,
@@ -195,13 +183,9 @@ class TerminalCostSteps:
         self.networks = NetworkCertificateCache(study.domain)
         self.holds: OrderedDict[int, PhysicalStep] = OrderedDict()
 
-    def get(
-        self, study: StudyInput, boxes: tuple[TubeBox, ...], minute: int
-    ) -> PhysicalStep:
+    def get(self, study: StudyInput, boxes: tuple[TubeBox, ...], minute: int) -> PhysicalStep:
         if study.domain is not self.domain or study.terminal != self.commands:
-            raise ValueError(
-                "terminal cost cache belongs to a different frozen domain/command"
-            )
+            raise ValueError("terminal cost cache belongs to a different frozen domain/command")
         stationary = len(boxes) == len(self.domain.regions) and all(
             all(
                 value.low == value.high == target
@@ -216,24 +200,22 @@ class TerminalCostSteps:
                 for i, resource in enumerate(region.devices.resources)
                 if resource.kind == "storage"
             )
-            for region, box, command in zip(
-                self.domain.regions, boxes, self.commands, strict=True
-            )
+            for region, box, command in zip(self.domain.regions, boxes, self.commands, strict=True)
         )
         if stationary:
-            for region, box in zip(self.domain.regions, boxes, strict=True):
-                if (
-                    box.energy_mwh.low < region.devices.energy_mwh.low
-                    or box.energy_mwh.high > region.devices.energy_mwh.high
-                ):
+            energy_ranges = tuple(
+                single_storage_model(region.devices).energy_mwh for region in self.domain.regions
+            )
+            for energy, box in zip(energy_ranges, boxes, strict=True):
+                if box.energy_mwh.low < energy.low or box.energy_mwh.high > energy.high:
                     raise ValueError("terminal cost energy box outside physical bounds")
             cached = self.holds.get(minute)
             if cached is not None:
                 self.holds.move_to_end(minute)
                 return cached
             enclosure = tuple(
-                box.model_copy(update={"energy_mwh": region.devices.energy_mwh})
-                for region, box in zip(self.domain.regions, boxes, strict=True)
+                box.model_copy(update={"energy_mwh": energy})
+                for energy, box in zip(energy_ranges, boxes, strict=True)
             )
             checked = certify_cluster_physical_step(
                 study.domain,
@@ -351,9 +333,7 @@ def common_library(
             path = (
                 path_builder(study, frame, prefix)
                 if path_builder is not None
-                else build_path(
-                    study, frame, prefix, terminal_verifier=terminal_verifier
-                )
+                else build_path(study, frame, prefix, terminal_verifier=terminal_verifier)
             )
             if not matches(command_at(study, path, frame.minute)):
                 continue
@@ -390,14 +370,9 @@ def retained_valid(
     budget: Budget,
 ) -> bool:
     expected = cluster_continuation_box_at(path, frame.minute)
-    if not all(
-        tube_contains(b, s) for b, s in zip(expected, frame.states, strict=True)
-    ):
+    if not all(tube_contains(b, s) for b, s in zip(expected, frame.states, strict=True)):
         return False
-    return all(
-        p.verdict == "passed"
-        for p in task_proofs(study, path, frame.tasks, method, budget)
-    )
+    return all(p.verdict == "passed" for p in task_proofs(study, path, frame.tasks, method, budget))
 
 
 def command_at(study: StudyInput, path: ClusterContinuation, minute: int) -> Commands:

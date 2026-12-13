@@ -3,8 +3,10 @@
 
 from fractions import Fraction as F
 from hashlib import sha256
+
 from oilfield_energy.kernel.enclosures import lower, upper
-from .contracts import StudyInput, StudyResult, ServiceRecord, ServiceTick
+
+from .contracts import ServiceRecord, ServiceTick, StudyInput, StudyResult
 from .contracts_experiment import ServiceRequest
 from .contracts_service_metrics import (
     SERVICE_THRESHOLDS,
@@ -19,8 +21,8 @@ from .contracts_service_metrics import (
 from .service_error_math import (
     combine,
     error_verdict,
-    summarize_errors,
     relative_absolute,
+    summarize_errors,
 )
 
 

@@ -1,8 +1,9 @@
 # pyright: strict
 """Frozen seed schedules and bounded minute-held trajectories, never future feedback."""
 
-from math import sin, pi
+from math import pi, sin
 from random import Random
+
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
 from oilfield_energy.workflows.cluster_execution.contracts import (
     ClusterForecast,

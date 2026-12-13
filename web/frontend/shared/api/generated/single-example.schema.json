@@ -176,6 +176,31 @@
       "additionalProperties": false,
       "description": "Candidate commands indexed by absolute simulation minute, including the last cycle.",
       "properties": {
+        "source": {
+          "default": "dispatch_reference",
+          "enum": [
+            "dispatch_reference",
+            "linear_ac_dispatch"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "anticipates_load_drops": {
+          "default": false,
+          "title": "Anticipates Load Drops",
+          "type": "boolean"
+        },
+        "purchase_comparison": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FiniteBackupPurchaseComparison"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "commands": {
           "items": {
             "$ref": "#/$defs/TubeCommand"
@@ -191,12 +216,51 @@
           },
           "title": "Checkpoints",
           "type": "array"
+        },
+        "required_receiving_branches": {
+          "default": [],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Required Receiving Branches",
+          "type": "array"
+        },
+        "receiving_planning_margin_mw": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Receiving Planning Margin Mw"
         }
       },
       "required": [
         "commands"
       ],
       "title": "FiniteBackup",
+      "type": "object"
+    },
+    "FiniteBackupPurchaseComparison": {
+      "additionalProperties": false,
+      "description": "Full-horizon envelopes on the same gross PCC purchase basis.",
+      "properties": {
+        "reference_mwh": {
+          "$ref": "#/$defs/Interval"
+        },
+        "selected_mwh": {
+          "$ref": "#/$defs/Interval"
+        }
+      },
+      "required": [
+        "reference_mwh",
+        "selected_mwh"
+      ],
+      "title": "FiniteBackupPurchaseComparison",
       "type": "object"
     },
     "FirmGeneration": {
@@ -301,6 +365,28 @@
         "context_id"
       ],
       "title": "MultiDeviceModel",
+      "type": "object"
+    },
+    "OpeningRenewableAvailability": {
+      "additionalProperties": false,
+      "description": "Affine lower availability over the first minute of a held native forecast.",
+      "properties": {
+        "start_mw": {
+          "minimum": 0,
+          "title": "Start Mw",
+          "type": "number"
+        },
+        "end_mw": {
+          "minimum": 0,
+          "title": "End Mw",
+          "type": "number"
+        }
+      },
+      "required": [
+        "start_mw",
+        "end_mw"
+      ],
+      "title": "OpeningRenewableAvailability",
       "type": "object"
     },
     "PlantInputs": {
@@ -572,6 +658,47 @@
           "title": "Track Outgoing Load Envelope",
           "type": "boolean"
         },
+        "project_standby_exchange": {
+          "default": false,
+          "title": "Project Standby Exchange",
+          "type": "boolean"
+        },
+        "preserve_idle_inventory": {
+          "default": false,
+          "title": "Preserve Idle Inventory",
+          "type": "boolean"
+        },
+        "finite_backup_ac_bisections": {
+          "default": 0,
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Finite Backup Ac Bisections",
+          "type": "integer"
+        },
+        "check_finite_load_switch": {
+          "default": false,
+          "title": "Check Finite Load Switch",
+          "type": "boolean"
+        },
+        "separate_held_renewable_availability": {
+          "default": false,
+          "title": "Separate Held Renewable Availability",
+          "type": "boolean"
+        },
+        "pace_finite_energy_return": {
+          "default": false,
+          "title": "Pace Finite Energy Return",
+          "type": "boolean"
+        },
+        "finite_energy_return_schedule": {
+          "default": "minute_energy",
+          "enum": [
+            "minute_energy",
+            "held_power"
+          ],
+          "title": "Finite Energy Return Schedule",
+          "type": "string"
+        },
         "storage_tracking_reserve_mwh": {
           "default": 0.002,
           "minimum": 0,
@@ -629,6 +756,11 @@
         "recertify_forecast_excursions": {
           "default": false,
           "title": "Recertify Forecast Excursions",
+          "type": "boolean"
+        },
+        "retain_certified_external_successor": {
+          "default": false,
+          "title": "Retain Certified External Successor",
           "type": "boolean"
         }
       },
@@ -902,6 +1034,19 @@
           "minimum": 0,
           "title": "Ramp P Mw",
           "type": "number"
+        },
+        "endpoint_p_max_mw": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Endpoint P Max Mw"
         }
       },
       "required": [
@@ -1031,6 +1176,14 @@
         "terminal_command": {
           "$ref": "#/$defs/TubeCommand"
         },
+        "receiving_branches": {
+          "default": [],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Receiving Branches",
+          "type": "array"
+        },
         "finite_backup": {
           "anyOf": [
             {
@@ -1110,6 +1263,20 @@
           ],
           "default": null
         },
+        "economic_objective": {
+          "default": "cost",
+          "enum": [
+            "cost",
+            "purchased_energy"
+          ],
+          "title": "Economic Objective",
+          "type": "string"
+        },
+        "finite_purchase_dispatch": {
+          "default": false,
+          "title": "Finite Purchase Dispatch",
+          "type": "boolean"
+        },
         "device_command_events": {
           "default": [],
           "items": {
@@ -1133,6 +1300,18 @@
             }
           ],
           "default": null
+        },
+        "record_pcc_commitments": {
+          "default": false,
+          "title": "Record Pcc Commitments",
+          "type": "boolean"
+        },
+        "opening_renewable_availability": {
+          "additionalProperties": {
+            "$ref": "#/$defs/OpeningRenewableAvailability"
+          },
+          "title": "Opening Renewable Availability",
+          "type": "object"
         }
       },
       "required": [

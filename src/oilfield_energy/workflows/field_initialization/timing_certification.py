@@ -21,6 +21,7 @@ from oilfield_energy.modules.resources.api import (
 from oilfield_energy.modules.resources.contracts import (
     TubeBox,
     TubeCommand,
+    TubeDeviceModel,
     TubeState,
 )
 from oilfield_energy.workflows.single_execution.api import (
@@ -33,7 +34,7 @@ from oilfield_energy.workflows.single_execution.contracts import (
 )
 
 from .confirmed import confirmed_box, confirmed_snapshot, confirmed_step
-from .contracts import InitializationEvidence, PccTargetEvidence
+from .contracts import InitializationEvidence, InitializationFailure, PccTargetEvidence
 from .contracts_timing import BoundedTimingPolicy, TimedCycleProof
 from .messages import canonical, policy_digest
 from .observation_uncertainty import resource_settled
@@ -101,6 +102,8 @@ def timed_transition(
 ) -> tuple[TubeBox, TubeBox]:
     """All independent application times in [earliest,latest], all monotone paths."""
     model = device_model_at(domain, step)
+    if not isinstance(model, TubeDeviceModel):
+        raise InitializationFailure("MODEL_UNSUPPORTED", "Timed response requires a single storage device model")
     validate_device_box(model, box)
     require(
         timing.profile == "bounded_uncertain_v1"

@@ -1,8 +1,8 @@
-import type { SimulationResult } from '@/lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import type { ClusterExecution } from '@/shared/api/generated/cluster-execution';
 import type { ClusterRunInputs } from '@/shared/api/generated/cluster-live';
 import type { Patent2Inputs } from '@/shared/api/generated/patent2';
-import { storageEnergy, type DeviceModel, type DeviceState } from '@/shared/lib/device-energy';
+import { storageEnergy, type DeviceModel, type DeviceState } from '../../shared/lib/device-energy.ts';
 
 export type DisplayInputs = Omit<ClusterRunInputs, 'planning_pf_min'> & {
   planning_pf_min?: number;

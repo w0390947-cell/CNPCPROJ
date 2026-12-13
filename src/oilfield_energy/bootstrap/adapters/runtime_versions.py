@@ -5,7 +5,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 
 def installed_versions(names: tuple[str, ...]) -> dict[str, str]:
-    versions = {}
+    versions: dict[str, str] = {}
     for name in names:
         try:
             versions[name] = version(name)

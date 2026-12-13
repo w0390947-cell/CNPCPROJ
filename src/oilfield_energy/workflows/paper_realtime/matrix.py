@@ -6,6 +6,7 @@ from oilfield_energy.workflows.baseline_study.api import (
     paper_normal_reference,
 )
 from oilfield_energy.workflows.baseline_study.contracts import Method, PaperPreparation
+
 from .contracts import (
     AsyncSettings,
     BudgetWindow,

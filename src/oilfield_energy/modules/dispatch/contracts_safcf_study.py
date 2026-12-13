@@ -1,10 +1,12 @@
 # pyright: strict
 """Explicit scalar recovery benchmark, distinct from Hu's full network model."""
 
-from typing import Literal
 from hashlib import sha256
+from typing import Literal
+
 from pydantic import Field, model_validator
-from .contracts_safcf import SAFCFValue, PiecewiseFutureCost, EnergySoftBounds
+
+from .contracts_safcf import EnergySoftBounds, PiecewiseFutureCost, SAFCFValue
 
 
 class SAFCFRecoveryModel(SAFCFValue):

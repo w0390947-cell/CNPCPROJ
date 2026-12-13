@@ -4,8 +4,8 @@ ADMM and joint network restoration retain distinct reference evidence. Each
 stage applies the same strict regional and joint adoption checks.
 """
 
-from contextlib import nullcontext
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from math import isfinite
@@ -13,26 +13,9 @@ from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
+from pydantic import JsonValue
 
-from .cluster_fleet_evidence import FleetLiveEvidence as FleetLiveEvidence, report_cluster_fleet as report_cluster_fleet
-from .cluster_objective_report import report_cluster_objectives as report_cluster_objectives
-from oilfield_energy.workflows.cluster_execution.api import FleetClusterWindow as FleetClusterWindow
-from .cluster_fleet_inputs import ClusterFleetProfile as ClusterFleetProfile
-from .cluster_fleet_inputs import execute_cluster_profiles as execute_cluster_profiles
-from .fleet_energy_evidence import cluster_energy_history as cluster_energy_history
-
-from oilfield_energy.ac_consistency import solve_case_ac_consistent
-from oilfield_energy.admm import run_admm_coordination
-from oilfield_energy.analysis import validate_result
-from oilfield_energy.data import ProjectCase
 from oilfield_energy.kernel.observability import ExecutionObserver
-from oilfield_energy.hierarchy_types import (
-    ADMMConfig,
-    ADMMResult,
-    ClusterReference,
-    CommunicationConfig,
-)
-from oilfield_energy.model import OptimizationResult
 from oilfield_energy.modules.control.contracts import (
     BusSeries,
     DynamicTrackingPolicy,
@@ -46,29 +29,38 @@ from oilfield_energy.modules.dispatch.api import (
 )
 from oilfield_energy.modules.dispatch.contracts import (
     ACRecoveryPolicy,
-    PQPlanningWitness,
     CoordinationNetworkCalibration,
     CoordinationRecoveryPolicy,
     NetworkCandidatePolicy,
     NetworkCoordinationPolicy,
+    OptimizationResult,
+    PQPlanningWitness,
     ReactivePlanningPolicy,
     RegionalNetworkCandidate,
+    ReserveDeliveryPolicy,
+    ResourceSchedule,
     StorageReachabilityPolicy,
     StorageReservePolicy,
-    ReserveDeliveryPolicy,
 )
+from oilfield_energy.modules.dispatch.contracts_coordination import ADMMConfig
 from oilfield_energy.modules.power_flow.contracts import ClusterPowerFactorPolicy
-from oilfield_energy.modules.studies.contracts import DisturbanceSettings, SamplingStepSeconds, ScenarioEvent
-from oilfield_energy.planning_security import build_planning_security_trajectories
-from oilfield_energy.resource_control_contracts import ResourceSchedule
+from oilfield_energy.modules.studies.contracts import (
+    CommunicationConfig,
+    DisturbanceSettings,
+    SamplingStepSeconds,
+    ScenarioEvent,
+)
 from oilfield_energy.runtime.parallel import OwnedProcessPool
-from oilfield_energy.scenario_events import apply_physical_events
+from oilfield_energy.workflows.cluster_execution.api import (
+    FleetClusterWindow as FleetClusterWindow,
+)
 from oilfield_energy.workflows.cluster_execution.api import (
     combined_status,
     verify_execution,
 )
 from oilfield_energy.workflows.cluster_execution.contracts import (
     ClusterExecution,
+    ClusterSafetyPolicy,
     CoordinationRecoveryReport,
     ExecutionCheck,
     ExecutionPolicy,
@@ -76,12 +68,31 @@ from oilfield_energy.workflows.cluster_execution.contracts import (
     RegionalCalibrationFeedback,
     RegionalExecution,
     RollingProgress,
-    ClusterSafetyPolicy,
 )
+from oilfield_energy.workflows.cluster_execution.contracts_coordination import (
+    ADMMResult,
+    ClusterReference,
+)
+from oilfield_energy.workflows.simulation.api import validate_dispatch_result
+from oilfield_energy.workflows.simulation.contracts_numerical import ProjectCase
+from oilfield_energy.workflows.simulation.planning_security import (
+    build_planning_security_trajectories,
+)
+from oilfield_energy.workflows.simulation.scenarios import apply_physical_events
 
+from .admm_coordination import run_admm_coordination
+from .cluster_fleet_evidence import FleetLiveEvidence as FleetLiveEvidence
+from .cluster_fleet_evidence import report_cluster_fleet as report_cluster_fleet
+from .cluster_fleet_inputs import ClusterFleetProfile as ClusterFleetProfile
+from .cluster_fleet_inputs import execute_cluster_profiles as execute_cluster_profiles
+from .cluster_objective_report import (
+    report_cluster_objectives as report_cluster_objectives,
+)
 from .cluster_recovery import solve_with_reference_recovery
 from .cluster_rolling import RollingClusterEngine, with_storage_reachability
+from .fleet_energy_evidence import cluster_energy_history as cluster_energy_history
 from .project_dataset import build_synthetic_case, plant_inputs_by_region
+from .reference_scip import solve_case_ac_consistent
 from .simulation_case import capture_cluster_inputs as capture_cluster_inputs
 
 
@@ -405,7 +416,7 @@ def _solve_regional_plan(
     if not all(isinstance(r, ResourceSchedule) for r in raw):
         raise ValueError("missing typed device schedules")
     schedules = tuple(r for r in raw if isinstance(r, ResourceSchedule))
-    physical = validate_result(case, result, [name])
+    physical = validate_dispatch_result(case, result, [name])
     ac_regions = checked.ac_validation.get("microgrids")
     ac_local = (
         cast(Mapping[str, object], ac_regions).get(name)
@@ -674,7 +685,7 @@ def _solve_regional_plan(
         else ""
         if checked.passed
         else checked.stop_reason,
-        time_minutes=_values(case.time_hours * 60),
+        time_minutes=_values(np.multiply(case.time_hours, 60)),
         p_mw=_values(p),
         q_mvar=_values(q),
         p_target_mw=_values(targets["p_mw"] if targets is not None else p),
@@ -708,7 +719,7 @@ class ExecutionEngines:
         ]
         | None = None,
         rolling_progress: Callable[[RollingProgress], None] | None = None,
-        live: Callable[[dict], None] | None = None,
+        live: Callable[[dict[str, JsonValue]], None] | None = None,
         trace: ExecutionObserver | None = None,
     ):
         self.case, self.intraday, self.plants = case, intraday, plants
@@ -989,7 +1000,7 @@ def run_cluster_execution(
     events: list[ScenarioEvent],
     progress: Callable[[str], None],
     rolling_progress: Callable[[RollingProgress], None] | None = None,
-    live: Callable[[dict], None] | None = None,
+    live: Callable[[dict[str, JsonValue]], None] | None = None,
     policy: ExecutionPolicy | None = None,
     sample_step_seconds: SamplingStepSeconds | None = None,
     disturbance: DisturbanceSettings | None = None,
@@ -997,7 +1008,7 @@ def run_cluster_execution(
     admm_config: ADMMConfig | None = None,
     communication_config: CommunicationConfig | None = None,
     loss_calibration: Mapping[
-        str, CoordinationNetworkCalibration | Mapping[str, np.ndarray]
+        str, CoordinationNetworkCalibration | Mapping[str, NDArray[np.generic]]
     ]
     | None = None,
     trace: ExecutionObserver | None = None,

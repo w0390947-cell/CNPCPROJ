@@ -151,6 +151,26 @@ def test_reserved_documents_cannot_forge_completion(tmp_path):
     assert json.loads((output / "study.json").read_text())["status"] == "failed"
 
 
+def test_expired_study_keeps_prepared_documents_without_completion(tmp_path):
+    output = tmp_path / "expired"
+
+    def deadline():
+        assert (output / "result.json").is_file()
+        assert json.loads((output / "study.json").read_bytes())["status"] == "running"
+        raise TimeoutError("study budget expired")
+
+    with pytest.raises(TimeoutError, match="study budget expired"):
+        execute_study(
+            StudyRun(0, "0"),
+            lambda value: StudyResult(value, {"result.json": "0"}, True),
+            LocalStudyArchive(output),
+            authorize_completion=deadline,
+        )
+
+    assert json.loads((output / "study.json").read_bytes())["status"] == "failed"
+    assert json.loads((output / "failure.json").read_bytes())["type"] == "TimeoutError"
+
+
 def test_empty_batch_creates_nothing(tmp_path):
     output = tmp_path / "empty"
     with pytest.raises(ValueError, match="at least one"):

@@ -2,10 +2,12 @@
 """Scenario and coverage contracts; no catalog construction or solver imports."""
 
 from typing import Generic, Literal, TypeVar
+
 from pydantic import Field
+
 from .contracts_experiment import (
-    ExperimentValue,
     ExperimentFault,
+    ExperimentValue,
     ForecastRelease,
     Profile,
 )

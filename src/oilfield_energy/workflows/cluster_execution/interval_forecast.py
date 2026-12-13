@@ -2,14 +2,17 @@
 
 from collections.abc import Sequence
 from dataclasses import replace
+from fractions import Fraction
 from math import acos, hypot, tan
 
+from oilfield_energy.kernel.enclosures import lower
 from oilfield_energy.modules.dispatch.contracts import (
     IntervalLoadPoint,
     IntervalNetworkReserve,
     LoadDeviation,
     UncertifiedIntervalPlan,
 )
+from oilfield_energy.modules.power_flow.api import downstream_buses
 from oilfield_energy.modules.power_flow.contracts import (
     NetworkEnvelopeFailure,
     PowerFactorEnvelopeFailure,
@@ -22,7 +25,41 @@ from oilfield_energy.modules.resources.contracts import (
     DeviceModel,
     MultiDeviceState,
 )
-from .contracts import ExecutionCheck, RegionalExecution
+
+from .contracts import ClusterRegionDomain, ExecutionCheck, RegionalExecution
+
+
+def require_parent_import_capacity(region: ClusterRegionDomain, start: int, stop: int) -> None:
+    """Reject only a strict deficiency even before nonnegative series losses.
+
+    Give every device its maximum active power throughout. This is a necessary
+    check on the fixed forecast and topology, never evidence of feasibility.
+    """
+    if not region.required_parent_receiving_branches:
+        return
+    if not 0 <= start < stop <= len(region.forecasts):
+        raise ValueError("station direction window exceeds the declared forecasts")
+    grid = region.network
+    if any(line.r_pu < 0 for line in grid.branches):
+        raise ValueError("station import screen requires nonnegative series resistance")
+    trees = downstream_buses(grid)
+    for index in region.required_parent_receiving_branches:
+        buses = trees[index]
+        names = {grid.buses[i] for i in buses}
+        supply = sum(
+            (Fraction(d.p.high) for d in region.devices.resources if d.bus in names), Fraction()
+        )
+        for minute in range(start, stop):
+            forecast = region.forecasts[minute]
+            deficit = sum((Fraction(forecast.load_p_mw[i].low) for i in buses), Fraction()) - supply
+            if deficit > 0:
+                branch = grid.branches[index]
+                raise UncertifiedIntervalPlan(
+                    f"{region.region} 第 {minute} 分钟支路 {index} 父端 {grid.buses[branch.parent]} "
+                    f"受电不可行。下游最小负荷超过全部设备出力上限，未计线路损耗已需送出 "
+                    f"{lower(deficit)!r} MW。",
+                    ac_assessed=False,
+                )
 
 
 def load_deviation(
@@ -65,13 +102,20 @@ def forecast_ac_check(
     start: int,
     bounds: Sequence[tuple[PowerInterval, PowerInterval]],
     minimum_pf: float | None,
+    *,
+    includes_load_hull: bool = False,
 ) -> ExecutionCheck:
     """Summarize minute evidence only after all original engineering checks pass."""
-    factors = []
+    factors: list[float] = []
     for p, q in bounds:
         apparent = hypot(p.low, max(abs(q.low), abs(q.high)))
         factors.append(p.low / apparent if apparent else 1.0)
     worst = min(factors)
+    detail = (
+        "所报功率因数下界适用于整个覆盖时段。"
+        if includes_load_hull
+        else f"功率因数下界最低出现在第 {start + factors.index(worst)} 分钟。"
+    )
     return ExecutionCheck(
         code="FORECAST_AC",
         label="逐分钟预测范围独立 AC 校核",
@@ -80,7 +124,7 @@ def forecast_ac_check(
         limit=minimum_pf,
         reason=(
             f"第 {start} 至 {start + len(bounds) - 1} 分钟共 {len(bounds)} 分钟通过。"
-            f"功率因数下界最低出现在第 {start + factors.index(worst)} 分钟。"
+            + detail
         ),
     )
 

@@ -5,14 +5,14 @@ from .contracts import (
     CandidateProposal,
     Frame,
     Method,
-    StudyInput,
     StrengthCheck,
     StrengthReport,
+    StudyInput,
 )
 from .controller import LibraryController
+from .events import released_forecast
 from .library_audit import audit_library
 from .ports import LibraryOptimizer
-from .events import released_forecast
 
 
 def verify_common_strength(

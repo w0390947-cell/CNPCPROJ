@@ -6,7 +6,7 @@ is piecewise linear on one bounded energy interval. Endpoints and all breakpoint
 contain an optimum. This is not a network or multi-storage SAFCF replication.
 """
 
-from .contracts_safcf import SAFCFDecisionInput, SAFCFDecision
+from .contracts_safcf import SAFCFDecision, SAFCFDecisionInput
 from .domain_safcf import synthesized_future_cost
 
 

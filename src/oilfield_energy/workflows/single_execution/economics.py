@@ -1,6 +1,7 @@
 """Reprice the admitted feedback prefix on the same declared forecast basis."""
 
 from fractions import Fraction as F
+from math import fsum
 
 from oilfield_energy.modules.control.api import (
     balance_policy_command,
@@ -11,8 +12,8 @@ from oilfield_energy.modules.power_flow.contracts import PowerInterval
 from oilfield_energy.modules.resources.api import (
     execute_tube_command,
     linear_power_means,
-    point_box,
     midpoint_state,
+    point_box,
 )
 from oilfield_energy.modules.resources.contracts import (
     TubeBox,
@@ -22,9 +23,9 @@ from .contracts_unified import UnifiedDomain, UnifiedPlanCertificate
 from .network import device_model_at, forecast_at, unified_network_box
 
 
-def admitted_policy_cost(
+def admitted_policy_economics(
     domain: UnifiedDomain, plan: UnifiedPlanCertificate
-) -> float | None:
+) -> tuple[float | None, float | None]:
     """Forecast-midpoint cost estimate, not realized cost or a robust cost bound.
 
     Renewable opportunity is the firm envelope. Extra availability would add
@@ -32,7 +33,7 @@ def admitted_policy_cost(
     whole-study economic KPI is evaluated separately with its original basis.
     """
     if domain.economic_rates is None or plan.tracking is None:
-        return None
+        return None, None
     from_state = plan.initial
     energy = (
         (from_state.energy_mwh,)
@@ -122,13 +123,15 @@ def admitted_policy_cost(
         charge.append(float(sum((c for _, c in throughput), F(0))))
         discharge.append(float(sum((d for d, _ in throughput), F(0))))
         losses.append((lp.low + lp.high) / 2)
-    return evaluate_economics(
+    hours = domain.devices.step_minutes / 60
+    cost = evaluate_economics(
         price_cny_per_mwh=prices,
         import_mw=imports,
         curtailed_mw=curtailed,
         charge_mw=charge,
         discharge_mw=discharge,
         loss_mw=losses,
-        dt_hours=domain.devices.step_minutes / 60,
+        dt_hours=hours,
         rates=domain.economic_rates,
     ).economic_cost_cny
+    return cost, hours * fsum(max(0.0, value) for value in imports)

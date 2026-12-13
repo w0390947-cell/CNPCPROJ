@@ -1,4 +1,4 @@
-import type { SimulationResult } from '../../lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import { validationStatus } from '../../shared/lib/execution-display-text';
 import type { DescribeRunCheck } from '../../shared/ui/run-verdict';
 import { trackingAnchor } from './presentation';

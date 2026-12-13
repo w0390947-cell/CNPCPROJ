@@ -2,7 +2,9 @@
 """Versioned paper preparation controls, without changing archived v3 inputs."""
 
 from typing import Literal
+
 from pydantic import Field, model_validator
+
 from .contracts_catalog import ScenarioSpec, ServiceFamily
 from .contracts_experiment import ExperimentValue, Profile
 

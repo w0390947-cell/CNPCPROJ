@@ -2,27 +2,30 @@
 """Wall-paced asynchronous simulation; search cannot pause the object clock."""
 
 from hashlib import sha256
+
 from oilfield_energy.workflows.baseline_study.api import (
     DEADLINE_RESULT_POLICY,
     LibraryController,
     TaskLedger,
     advance_object,
     audit_tasks,
+    single_storage_states,
     validate_observations,
     with_released_forecast,
 )
 from oilfield_energy.workflows.baseline_study.contracts import (
-    Frame,
-    StudyInput,
-    StudyResult,
-    StepResult,
-    TaskAudit,
     CandidateProposal,
     Decision,
+    Frame,
+    StepResult,
+    StudyInput,
+    StudyResult,
+    TaskAudit,
 )
-from .contracts import AsyncSettings, AsyncRunResult, DecisionJob
-from .ports import Clock, DecisionWorker
+
+from .contracts import AsyncRunResult, AsyncSettings, DecisionJob
 from .flight import DecisionFlight
+from .ports import Clock, DecisionWorker
 
 
 def run_asynchronous(
@@ -41,7 +44,7 @@ def run_asynchronous(
         raise ValueError("asynchronous controller/input identity or contract differs")
     validate_observations(study)
     ledger = TaskLedger(study.tasks)
-    states = tuple(r.initial for r in study.domain.regions)
+    states = single_storage_states(study.domain)
     initial_frame = with_released_forecast(
         study,
         Frame(

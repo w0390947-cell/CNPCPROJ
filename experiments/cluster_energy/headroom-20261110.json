@@ -1,0 +1,145 @@
+{
+  "seed": 20261110,
+  "scope": "optimistic_energy_bounds_only",
+  "regions": [
+    {
+      "region": "xinghe",
+      "installed": 74.72413674553262,
+      "perfect_efficiency": 74.49913674553262,
+      "extra_capacity": 63.118182520427894,
+      "ideal_buffer_fixed_start": 41.81819695836517,
+      "unlimited_time_shift": 32.73484802148096,
+      "no_storage": 79.04497007886596
+    },
+    {
+      "region": "huaziping",
+      "installed": 26.166784442405678,
+      "perfect_efficiency": 26.166784442405678,
+      "extra_capacity": 26.166784442405678,
+      "ideal_buffer_fixed_start": 25.98305198705146,
+      "unlimited_time_shift": 25.98305198705146,
+      "no_storage": 26.166784442405678
+    },
+    {
+      "region": "pingqiao",
+      "installed": 24.33146066594091,
+      "perfect_efficiency": 24.33146066594091,
+      "extra_capacity": 24.33146066594091,
+      "ideal_buffer_fixed_start": 24.034784833613458,
+      "unlimited_time_shift": 24.034784833613458,
+      "no_storage": 24.33146066594091
+    },
+    {
+      "region": "yushu",
+      "installed": 125.7235309389772,
+      "perfect_efficiency": 125.7235309389772,
+      "extra_capacity": 125.7235309389772,
+      "ideal_buffer_fixed_start": 125.72353093897723,
+      "unlimited_time_shift": 125.72353093897723,
+      "no_storage": 125.7235309389772
+    },
+    {
+      "region": "shaji",
+      "installed": 100.5433546061023,
+      "perfect_efficiency": 100.13835460610206,
+      "extra_capacity": 87.99169278998332,
+      "ideal_buffer_fixed_start": 63.30450717253919,
+      "unlimited_time_shift": 63.30450717253919,
+      "no_storage": 109.3091962217104
+    },
+    {
+      "region": "xinzhai",
+      "installed": 377.1960656423744,
+      "perfect_efficiency": 377.04216620369414,
+      "extra_capacity": 377.1960656423744,
+      "ideal_buffer_fixed_start": 377.14772175925606,
+      "unlimited_time_shift": 377.14772175925606,
+      "no_storage": 378.72173309614436
+    }
+  ],
+  "feeders": [
+    {
+      "region": "xinghe",
+      "branch": "xingkang-pair",
+      "mwh": 74.72413674553262
+    },
+    {
+      "region": "huaziping",
+      "branch": "huaziping-branch-1",
+      "mwh": 26.166784442405678
+    },
+    {
+      "region": "pingqiao",
+      "branch": "pingqiao-branch-1",
+      "mwh": 24.33146066594091
+    },
+    {
+      "region": "yushu",
+      "branch": "yushu-branch-1",
+      "mwh": 125.7235309389772
+    },
+    {
+      "region": "shaji",
+      "branch": "shaji-branch-1",
+      "mwh": 38.905562727839495
+    },
+    {
+      "region": "shaji",
+      "branch": "shaji-branch-2",
+      "mwh": 28.763845690514877
+    },
+    {
+      "region": "shaji",
+      "branch": "shaji-branch-3",
+      "mwh": 33.25279586916621
+    },
+    {
+      "region": "xinzhai",
+      "branch": "L01",
+      "mwh": 94.0291436691265
+    },
+    {
+      "region": "xinzhai",
+      "branch": "L03",
+      "mwh": 283.16748316611324
+    }
+  ],
+  "scenarios": {
+    "installed": {
+      "floor_mwh": 728.6853330413331,
+      "upper_pct": 4.080875752383073,
+      "gap_mwh": 44.966830728700415
+    },
+    "perfect_efficiency": {
+      "floor_mwh": 727.9014336026526,
+      "upper_pct": 4.1840628816513625,
+      "gap_mwh": 44.18293129001984
+    },
+    "extra_capacity": {
+      "floor_mwh": 704.5277170001094,
+      "upper_pct": 7.26081813562427,
+      "gap_mwh": 20.809214687476697
+    },
+    "ideal_buffer_fixed_start": {
+      "floor_mwh": 658.0117936498026,
+      "upper_pct": 13.383854278959983,
+      "gap_mwh": -25.706708662830124
+    },
+    "unlimited_time_shift": {
+      "floor_mwh": 648.9284447129183,
+      "upper_pct": 14.579523844072584,
+      "gap_mwh": -34.79005759971437
+    },
+    "no_storage": {
+      "floor_mwh": 743.2976754440446,
+      "upper_pct": 2.157407524163779,
+      "gap_mwh": 59.579173131411835
+    },
+    "separate_feeders": {
+      "floor_mwh": 729.0647439156168,
+      "upper_pct": 4.03093271505115,
+      "gap_mwh": 45.34624160298404
+    }
+  },
+  "seconds": 3.092548699933104
+}

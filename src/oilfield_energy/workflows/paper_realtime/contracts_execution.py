@@ -2,18 +2,20 @@
 """Asynchronous experiment records; none assert hardware hard-real-time safety."""
 
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 from oilfield_energy.workflows.baseline_study.contracts import (
-    StudyInput,
-    StudyResult,
+    CandidateProposal,
+    DeadlineProof,
+    DeadlineTask,
+    Decision,
     Frame,
     Method,
-    Decision,
-    DeadlineTask,
-    DeadlineProof,
-    CandidateProposal,
-    TrialPath,
     PaperPreparation,
+    StudyInput,
+    StudyResult,
+    TrialPath,
 )
 
 

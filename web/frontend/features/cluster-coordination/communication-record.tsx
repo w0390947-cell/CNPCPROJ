@@ -1,4 +1,4 @@
-import type { SimulationResult } from '@/lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import { EvidenceJson } from '@/shared/ui/evidence-json';
 import { EvidenceTable, panelClassName } from '@/shared/ui/result-panel';
 import panel from '@/shared/ui/result-panel.module.css';

@@ -5,14 +5,9 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from oilfield_energy.data import (
-    Line,
-    MicrogridData,
-    ModelAssumptions,
-    ProjectCase,
-    Storage,
-)
 from oilfield_energy.modules.control.contracts import PlantInputs
+from oilfield_energy.modules.grid.api import validate_legacy_network_alignment
+from oilfield_energy.modules.grid.contracts import NetworkModelV2
 from oilfield_energy.modules.resources.contracts import ResourceIdentity
 from oilfield_energy.modules.studies.contracts import (
     ClusterInputBranch,
@@ -20,7 +15,13 @@ from oilfield_energy.modules.studies.contracts import (
     ClusterRunInputs,
     RegionalStudySpec,
 )
-from oilfield_energy.network_model import NetworkModelV2, validate_legacy_network_alignment
+from oilfield_energy.workflows.simulation.contracts_numerical import (
+    Line,
+    MicrogridData,
+    ModelAssumptions,
+    ProjectCase,
+    Storage,
+)
 
 
 def profile_clock_hours(start: datetime, first: int, stop: int) -> tuple[float, ...]:

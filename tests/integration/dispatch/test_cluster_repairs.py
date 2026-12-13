@@ -5,7 +5,9 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
+from oilfield_energy.bootstrap.adapters import simulation_reference
 from oilfield_energy import admm, cli, service
+from oilfield_energy.bootstrap.adapters import cli_studies
 from oilfield_energy.bootstrap.adapters.project_dataset import (
     build_synthetic_case as packaged_case,
 )
@@ -30,7 +32,7 @@ def test_disabled_storage_reaches_actual_admm_and_scope_is_explicit():
         captured.append(result)
         return result
 
-    with patch.object(service, "run_admm_coordination", side_effect=observe):
+    with patch.object(simulation_reference, "run_admm_coordination", side_effect=observe):
         result = service.run_simulation(
             service.SimulationRequest(
                 scenario_type=service.ScenarioType.CLUSTER_COORDINATION,
@@ -161,7 +163,7 @@ def test_missing_responses_have_no_certified_snapshot(monkeypatch):
 
 def test_cli_refuses_uncertified_archived_execution(tmp_path):
     result = SimpleNamespace(cluster_execution=SimpleNamespace(status="unknown"))
-    with patch.object(cli, "run_cluster_study", return_value=result) as archive:
+    with patch.object(cli_studies, "run_cluster_study", return_value=result) as archive:
         with pytest.raises(RuntimeError, match="not certified"):
             cli.run_hierarchy(4, tmp_path, 30)
     archive.assert_called_once()

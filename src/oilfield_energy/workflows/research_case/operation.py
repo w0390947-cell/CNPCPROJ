@@ -4,20 +4,29 @@ from collections.abc import Callable
 from datetime import timedelta, timezone
 from functools import lru_cache
 from math import sqrt
+from typing import cast
 
 from oilfield_energy.modules.control.contracts import PlantInputs
-from oilfield_energy.modules.power_flow.api import DailyLineMeter, ExecutionNetworkMonitor, radial_point_observation
-from oilfield_energy.modules.power_flow.contracts import ExecutionNetworkFinding, RadialEnvelope
+from oilfield_energy.modules.power_flow.api import (
+    DailyLineMeter,
+    ExecutionNetworkMonitor,
+    radial_point_observation,
+)
+from oilfield_energy.modules.power_flow.contracts import (
+    ACPointObservation,
+    ExecutionNetworkFinding,
+    RadialEnvelope,
+)
 from oilfield_energy.modules.resources.contracts import MultiDeviceModel
 from oilfield_energy.modules.studies.api import generate_external_cycle, sampled_energy_mwh
 from oilfield_energy.modules.studies.contracts import (
-    ExternalSample,
     ExecutionEvent,
+    ExternalCycle,
+    ExternalSample,
     SecondInputPolicy,
 )
-from .local_pv import LocalPvController
-from .local_svg import LocalSvgController, power_factor
-from .contracts_fleet import SingleFleetProfile
+
+from .contracts_fleet import ProfileStorage, SingleFleetProfile
 from .contracts_operating import (
     OperatingEvidence,
     OperatingMinute,
@@ -25,6 +34,8 @@ from .contracts_operating import (
     RegionalOperatingLimits,
     SvgPowerFactorEvidence,
 )
+from .local_pv import LocalPvController
+from .local_svg import LocalSvgController, power_factor
 
 
 class RegionalOperation:
@@ -40,7 +51,7 @@ class RegionalOperation:
         branch_ids: tuple[str, ...] = (),
         line_meter: DailyLineMeter | None = None,
         network_monitor: ExecutionNetworkMonitor | None = None,
-    ):
+    ) -> None:
         rules = study.local_rules
         if rules is None:
             raise ValueError("现行运行集群的所有成员均须声明运行规则")
@@ -48,8 +59,7 @@ class RegionalOperation:
         self.study = study
         self.events = events
         if any(
-            e.start_second % sampling.step_seconds
-            or e.end_second % sampling.step_seconds
+            e.start_second % sampling.step_seconds or e.end_second % sampling.step_seconds
             for e in self.events
         ):
             raise ValueError("执行事件边界需与采样步长对齐")
@@ -60,7 +70,7 @@ class RegionalOperation:
         self.devices = model.resources
         self.coordinates = tuple(self.network.buses.index(r.bus) for r in self.devices)
         self.rows = (*study.wind, *study.pv, *study.storage, *study.svg)
-        self.reactive_setpoints = [
+        self.reactive_setpoints: list[float] = [
             row.initial_q.value if row.initial_q else (getattr(row, "startup_mvar", None) or 0.0)
             for row in self.rows
         ]
@@ -85,33 +95,45 @@ class RegionalOperation:
         self.line_meter = line_meter
         self.network_monitor = network_monitor
         self.regional_pf_warning = 0.9 if line_meter is not None else study.min_power_factor
-        self.observe = lru_cache(maxsize=32)(
-            lambda p, q: radial_point_observation(
-                self.network, p, q, branch_powers=bool(self.svg_controller.meters) or line_meter is not None
+
+        @lru_cache(maxsize=32)
+        def observe(p: tuple[float, ...], q: tuple[float, ...]) -> ACPointObservation:
+            return radial_point_observation(
+                self.network,
+                p,
+                q,
+                branch_powers=bool(self.svg_controller.meters) or line_meter is not None,
             )
-        )
-        self.regulate_svg = lru_cache(maxsize=16)(
-            lambda p, q, outputs: self.svg_controller.adjust(
-                self.observe, p, q, outputs
-            )
-        )
+
+        self.observe = observe
+
+        @lru_cache(maxsize=16)
+        def regulate_svg(
+            p: tuple[float, ...],
+            q: tuple[float, ...],
+            outputs: tuple[float, ...],
+        ) -> tuple[ACPointObservation, tuple[float, ...], dict[str, SvgPowerFactorEvidence]]:
+            return self.svg_controller.adjust(self.observe, p, q, outputs)
+
+        self.regulate_svg = regulate_svg
 
     def storage_targets(self, elapsed_seconds: int) -> dict[str, float]:
         second = elapsed_seconds
         if self.rules.storage_schedule_clock == "daily_utc_plus_8":
             second = (self.start_second_of_day + elapsed_seconds) % 86400
         slot = second // (self.study.step_minutes * 60)
-        return {
-            key: slots[slot] for key, slots in self.rules.storage_schedule_mw.items()
-        }
+        return {key: slots[slot] for key, slots in self.rules.storage_schedule_mw.items()}
 
     def operating_point(
         self, sample: ExternalSample, storage_targets: dict[str, float]
-    ):
+    ) -> tuple[
+        ACPointObservation, list[float], tuple[float, ...], float, dict[str, SvgPowerFactorEvidence]
+    ]:
         available = sum(sample.available_mw[i] for i in self.pv)
         fraction = min(1.0, self.controller.cap / available) if available else 1.0
         p_load, q_load = list(sample.load_p_mw), list(sample.load_q_mvar)
-        powers, reactive = [], []
+        powers: list[float] = []
+        reactive: list[float] = []
         hours = self.sampling.step_seconds / 3600
         for i, (device, row, bus) in enumerate(
             zip(self.devices, self.rows, self.coordinates, strict=True)
@@ -122,11 +144,12 @@ class RegionalOperation:
             elif device.kind == "wind":
                 p = sample.available_mw[i]
             elif device.kind == "storage":
+                storage = cast(ProfileStorage, row)
                 target = storage_targets.get(row.id, 0.0)
                 energy = self.energy[row.id]
                 p = max(
-                    -(row.capacity_mwh - energy) / (hours * row.eta_charge),
-                    min(target, (energy - row.minimum_mwh) * row.eta_discharge / hours),
+                    -(storage.capacity_mwh - energy) / (hours * storage.eta_charge),
+                    min(target, (energy - storage.minimum_mwh) * storage.eta_discharge / hours),
                 )
             q = self.reactive_setpoints[i]
             q_limit = sqrt(max(0.0, device.s_mva**2 - p**2))
@@ -146,7 +169,7 @@ class RegionalOperation:
             actual_q, svg_evidence = tuple(reactive), {}
         return flow, powers, actual_q, flow.pcc_p_mw - sum(p_load), svg_evidence
 
-    def external(self, minute: int):
+    def external(self, minute: int) -> ExternalCycle:
         return generate_external_cycle(
             self.plant,
             self.model,
@@ -156,31 +179,30 @@ class RegionalOperation:
             availability_by_id=self.availability,
             execution_events=self.events,
             region=self.noise_region,
-            hold_baseline=self.study.curve_interpolation == "hold"
-            and self.noise_region is None,
+            hold_baseline=self.study.curve_interpolation == "hold" and self.noise_region is None,
         )
 
-    def minute(self, minute: int):
+    def minute(self, minute: int) -> tuple[OperatingMinute, list[float], list[float]]:
         study, dt = self.study, self.sampling.step_seconds / 3600
         period = minute // study.step_minutes
         external = self.external(minute)
         first = external.samples[0]
-        before = self.operating_point(
-            first, self.storage_targets(external.start_second)
-        )[0]
+        before = self.operating_point(first, self.storage_targets(external.start_second))[0]
         decision = self.controller.decide(
             minute, before.pcc_p_mw, sum(first.available_mw[i] for i in self.pv)
         )
-        pcc, qcc, losses, purchases, throughput = [], [], [], [], 0.0
+        pcc: list[float] = []
+        qcc: list[float] = []
+        losses: list[float] = []
+        purchases: list[float] = []
+        throughput = 0.0
         min_v, max_v, loading, min_pf = float("inf"), 0.0, 0.0, 1.0
         ps = [0.0] * len(self.devices)
         qs = ps.copy()
-        samples = external.samples[
-            :-1
-        ]  # each left-hand sample owns exactly one integration step
+        samples = external.samples[:-1]  # each left-hand sample owns exactly one integration step
         scheduled = dict.fromkeys(self.rules.storage_schedule_mw, 0.0)
         svg_evidence: dict[str, SvgPowerFactorEvidence] = {}
-        metering = []
+        metering: list[tuple[ACPointObservation, float]] = []
         for index, sample in enumerate(samples):
             targets = self.storage_targets(
                 external.start_second + index * self.sampling.step_seconds
@@ -191,10 +213,13 @@ class RegionalOperation:
                     self.network_monitor.record(minute, index * self.sampling.step_seconds, flow)
             except (ValueError, ArithmeticError) as error:
                 if self.network_monitor:
-                    self.network_monitor.record_gap(ExecutionNetworkFinding(
-                        minute=minute, sample_second=index * self.sampling.step_seconds,
-                        reason=str(error) or "无法取得实际交流运行点",
-                    ))
+                    self.network_monitor.record_gap(
+                        ExecutionNetworkFinding(
+                            minute=minute,
+                            sample_second=index * self.sampling.step_seconds,
+                            reason=str(error) or "无法取得实际交流运行点",
+                        )
+                    )
                 raise
             # Advance SVG setpoints only for an executed sample, never during a preview.
             for i in self.svg:
@@ -213,7 +238,9 @@ class RegionalOperation:
             qcc.append(flow.pcc_q_mvar)
             if self.line_meter is not None:
                 metering.append((flow, dt))
-            imported, cycled = sampled_energy_mwh(flow.pcc_p_mw, (powers[i] for i in self.storage), dt)
+            imported, cycled = sampled_energy_mwh(
+                flow.pcc_p_mw, (powers[i] for i in self.storage), dt
+            )
             purchases.append(imported)
             throughput += cycled
             losses.append(loss * dt)
@@ -239,21 +266,20 @@ class RegionalOperation:
                 qs[i] += q / len(samples)
                 row = self.rows[i]
                 if row.id in self.energy:
+                    storage = cast(ProfileStorage, row)
                     self.energy[row.id] -= dt * (
-                        p / row.eta_discharge if p > 0 else p * row.eta_charge
+                        p / storage.eta_discharge if p > 0 else p * storage.eta_charge
                     )
         violations = tuple(
             name
             for name, breached in (
                 (
                     "并网点受电",
-                    min(pcc) < study.pcc_min_mw - 1e-8
-                    or max(pcc) > study.pcc_max_mw + 1e-8,
+                    min(pcc) < study.pcc_min_mw - 1e-8 or max(pcc) > study.pcc_max_mw + 1e-8,
                 ),
                 (
                     "母线电压",
-                    min_v < study.min_voltage_pu - 1e-8
-                    or max_v > study.max_voltage_pu + 1e-8,
+                    min_v < study.min_voltage_pu - 1e-8 or max_v > study.max_voltage_pu + 1e-8,
                 ),
                 ("支路容量", loading > 1 + 1e-8),
                 ("功率因数", min_pf < self.regional_pf_warning - 1e-8),
@@ -273,9 +299,7 @@ class RegionalOperation:
                 svg_mvar=sum(qs[i] for i in self.svg),
                 svg_power_factor=svg_evidence,
                 pv_used_mw=sum(ps[i] for i in self.pv),
-                pv_available_mw=sum(
-                    sum(s.available_mw[i] for i in self.pv) for s in samples
-                )
+                pv_available_mw=sum(sum(s.available_mw[i] for i in self.pv) for s in samples)
                 / len(samples),
                 storage_mwh=self.energy.copy(),
                 storage_target_mw=scheduled,
@@ -305,10 +329,11 @@ def simulate_local_regions(
 ) -> OperatingEvidence:
     first = next(iter(members.values())).study
     total = first.periods * first.step_minutes
-    records = {name: [] for name in members}
-    peak, minimum_pf, violations, failure = None, None, [], None
+    records: dict[str, list[OperatingMinute]] = {name: [] for name in members}
+    violations: list[int] = []
+    peak, minimum_pf, failure = None, None, None
     for minute in range(total):
-        completed = {}
+        completed: dict[str, tuple[OperatingMinute, list[float], list[float]]] = {}
         for name, member in members.items():
             try:
                 completed[name] = member.minute(minute)
@@ -324,9 +349,7 @@ def simulate_local_regions(
         factor = min(power_factor(x, y) for x, y in zip(p, q, strict=True))
         minimum_pf = factor if minimum_pf is None else min(minimum_pf, factor)
         peak = max(p) if peak is None else max(peak, max(p))
-        if len(members) > 1 and (
-            max(p) > import_limit + 1e-8 or factor < pf_limit - 1e-8
-        ):
+        if len(members) > 1 and (max(p) > import_limit + 1e-8 or factor < pf_limit - 1e-8):
             violations.append(minute)
         if (minute + 1) % first.step_minutes == 0:
             progress(minute + 1)
@@ -350,7 +373,7 @@ def simulate_local_regions(
             )
             for name, member in members.items()
         },
-        cluster_pcc_limits=OperatingPccLimits(
-            max_import_mw=import_limit, min_power_factor=pf_limit
-        ) if len(members) > 1 else None,
+        cluster_pcc_limits=OperatingPccLimits(max_import_mw=import_limit, min_power_factor=pf_limit)
+        if len(members) > 1
+        else None,
     )

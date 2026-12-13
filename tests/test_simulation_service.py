@@ -57,7 +57,15 @@ class SimulationServiceTests(unittest.TestCase):
         execution_check = next(item for item in self.result.validation_items
                                if item.code == "SINGLE_UNIFIED_EXECUTION")
         self.assertEqual(self.result.single_execution.status == "passed", execution_check.passed)
-        self.assertIn("SCIP status", self.result.solver["message"])
+        self.assertIs(self.result.solver["success"], True)
+        status = self.result.solver["status"]
+        self.assertIsInstance(status, str)
+        self.assertTrue(status)
+        self.assertEqual(self.result.solver["optimized"]["status"], status)
+        self.assertEqual(
+            self.result.solver["optimized"]["planning_model_version"],
+            self.result.solver["planning_model_version"],
+        )
 
     def test_timeseries_units_and_security_relationships_are_consistent(self) -> None:
         for point in self.result.timeseries:
@@ -77,15 +85,14 @@ class SimulationServiceTests(unittest.TestCase):
             [item.stage for item in self.progress if item.rolling is None],
             [
                 SimulationStage.PREPARING_CASE,
-                SimulationStage.SOLVING_BASELINE,
                 SimulationStage.SOLVING_OPTIMIZED,
                 SimulationStage.VALIDATING,
                 SimulationStage.SERIALIZING,
                 SimulationStage.SUCCEEDED,
             ],
         )
-        self.assertEqual([item.sequence for item in self.progress if item.rolling is None], list(range(1, 7)))
-        self.assertTrue(all(item.total_stages == 6 for item in self.progress))
+        self.assertEqual([item.sequence for item in self.progress if item.rolling is None], list(range(1, 6)))
+        self.assertTrue(all(item.total_stages == 5 for item in self.progress))
         self.assertTrue(any(item.rolling is not None for item in self.progress))
 
 class MultiScenarioServiceTests(unittest.TestCase):

@@ -9,6 +9,7 @@ from oilfield_energy.modules.resources.api import (
     refine_device_path,
     refine_available_path,
 )
+from oilfield_energy.modules.resources.contracts import MultiDevicePathTrace
 from oilfield_energy.workflows.cluster_execution.contracts import ClusterSafetyEvidence
 from oilfield_energy.workflows.single_execution.contracts import UnifiedExecution
 
@@ -91,7 +92,13 @@ def main() -> None:
                 "steps_seconds": [t.step_seconds for t in report.traces],
                 "samples": [len(t.samples) for t in report.traces],
                 "endpoint_energy_error_mwh": [
-                    t.endpoint_energy_error_mwh for t in report.traces
+                    max(
+                        (row.endpoint_energy_error_mwh for row in t.storage.values()),
+                        default=0.0,
+                    )
+                    if isinstance(t, MultiDevicePathTrace)
+                    else t.endpoint_energy_error_mwh
+                    for t in report.traces
                 ],
                 "common_energy_error_mwh": report.maximum_common_energy_error_mwh,
                 "common_power_error_mw": report.maximum_common_power_error_mw,

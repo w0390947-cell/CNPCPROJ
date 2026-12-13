@@ -1,0 +1,198 @@
+{
+  "seed": 20261110,
+  "baseline": 759.6872247918142,
+  "cut_mwh": 708.4205778226413,
+  "cut_upper_pct": 6.748388717899267,
+  "sections": {
+    "xinghe": {
+      "bound_mwh": 70.08193029224083,
+      "intervals": [
+        [
+          0,
+          519
+        ],
+        [
+          981,
+          1440
+        ]
+      ],
+      "usable_with_rounding_mwh": 4.501388888890278
+    },
+    "huaziping": {
+      "bound_mwh": 26.176053784891668,
+      "intervals": [
+        [
+          0,
+          676
+        ],
+        [
+          729,
+          1077
+        ],
+        [
+          1077,
+          1440
+        ]
+      ],
+      "usable_with_rounding_mwh": 0.0
+    },
+    "pingqiao": {
+      "bound_mwh": 24.337872092866668,
+      "intervals": [
+        [
+          0,
+          508
+        ],
+        [
+          593,
+          737
+        ],
+        [
+          737,
+          739
+        ],
+        [
+          739,
+          744
+        ],
+        [
+          744,
+          745
+        ],
+        [
+          745,
+          749
+        ],
+        [
+          749,
+          758
+        ],
+        [
+          758,
+          763
+        ],
+        [
+          763,
+          764
+        ],
+        [
+          764,
+          767
+        ],
+        [
+          767,
+          1111
+        ],
+        [
+          1111,
+          1120
+        ],
+        [
+          1120,
+          1440
+        ]
+      ],
+      "usable_with_rounding_mwh": 0.0
+    },
+    "yushu": {
+      "bound_mwh": 125.72353069482666,
+      "intervals": [
+        [
+          0,
+          1440
+        ]
+      ],
+      "usable_with_rounding_mwh": 0.0
+    },
+    "shaji": {
+      "bound_mwh": 92.15458117231806,
+      "intervals": [
+        [
+          0,
+          482
+        ],
+        [
+          1013,
+          1440
+        ]
+      ],
+      "usable_with_rounding_mwh": 8.102500000005556
+    },
+    "xinzhai": {
+      "bound_mwh": 369.9466097854975,
+      "intervals": [
+        [
+          0,
+          1440
+        ]
+      ],
+      "usable_with_rounding_mwh": 7.202222222226389
+    }
+  },
+  "diagnostic_only": {
+    "xinghe+xinzhai": {
+      "floor_mwh": 692.6985351217281,
+      "upper_pct": 8.817930259185779
+    },
+    "xinghe+yushu": {
+      "floor_mwh": 698.780548226201,
+      "upper_pct": 8.017335895348799
+    },
+    "all_catalog_ties_unlimited": {
+      "floor_mwh": 701.9725519955257,
+      "upper_pct": 7.5971624785588165
+    },
+    "shaji+xinzhai": {
+      "floor_mwh": 702.4529603139515,
+      "upper_pct": 7.533924832492378
+    },
+    "yushu+shaji": {
+      "floor_mwh": 705.7406624178195,
+      "upper_pct": 7.101154345300231
+    },
+    "huaziping+shaji": {
+      "floor_mwh": 722.2466655699467,
+      "upper_pct": 4.92841764347528
+    },
+    "xinghe+pingqiao": {
+      "floor_mwh": 723.8118272618826,
+      "upper_pct": 4.722390525885556
+    },
+    "pingqiao+shaji": {
+      "floor_mwh": 724.2154828094995,
+      "upper_pct": 4.66925608654739
+    },
+    "xinghe+huaziping": {
+      "floor_mwh": 724.3405893013468,
+      "upper_pct": 4.6527879286312634
+    },
+    "xinghe+shaji": {
+      "floor_mwh": 727.9860261878003,
+      "upper_pct": 4.17292769569756
+    },
+    "huaziping+pingqiao": {
+      "floor_mwh": 728.2049215849073,
+      "upper_pct": 4.1441138115142495
+    },
+    "pingqiao+xinzhai": {
+      "floor_mwh": 728.3257155821955,
+      "upper_pct": 4.128213320714069
+    },
+    "pingqiao+yushu": {
+      "floor_mwh": 728.3886540507559,
+      "upper_pct": 4.119928533698247
+    },
+    "huaziping+xinzhai": {
+      "floor_mwh": 728.4474457944873,
+      "upper_pct": 4.1121895930115056
+    },
+    "huaziping+yushu": {
+      "floor_mwh": 728.5015974374845,
+      "upper_pct": 4.105061443263813
+    },
+    "yushu+xinzhai": {
+      "floor_mwh": 728.5314304608154,
+      "upper_pct": 4.10113442930895
+    }
+  }
+}

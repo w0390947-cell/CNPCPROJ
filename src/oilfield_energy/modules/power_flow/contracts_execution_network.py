@@ -24,7 +24,7 @@ EXECUTION_CHECKS: tuple[ExecutionCheckKind, ...] = (
 )
 
 
-class ExecutionNetworkFinding(EnvelopeValue):
+class ExecutionNetworkFinding(EnvelopeValue, frozen=True):
     minute: int = Field(ge=0)
     sample_second: float | None = Field(default=None, ge=0, le=60)
     component: str | None = None
@@ -33,7 +33,7 @@ class ExecutionNetworkFinding(EnvelopeValue):
     reason: str | None = None
 
 
-class ExecutionNetworkCheck(EnvelopeValue):
+class ExecutionNetworkCheck(EnvelopeValue, frozen=True):
     kind: ExecutionCheckKind
     assessed_minutes: int = Field(ge=0)
     violation_minutes: int = Field(ge=0)
@@ -48,12 +48,12 @@ class ExecutionNetworkCheck(EnvelopeValue):
         return self
 
 
-class ExecutionNetworkStop(EnvelopeValue):
+class ExecutionNetworkStop(EnvelopeValue, frozen=True):
     stage: Literal["startup", "reference", "execution", "unknown"]
     at: ExecutionNetworkFinding
 
 
-class ExecutionNetworkAssessment(EnvelopeValue):
+class ExecutionNetworkAssessment(EnvelopeValue, frozen=True):
     version: Literal["single-execution-network-v1"] = "single-execution-network-v1"
     basis: Literal["sampled_ac_points", "archived_summary"]
     requested_minutes: int = Field(gt=0)

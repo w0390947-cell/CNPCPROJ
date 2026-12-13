@@ -22,8 +22,8 @@ from oilfield_energy.modules.resources.contracts import (
 from .contracts_tasks import HardTaskAssessment, TaskContinuation
 from .contracts_unified import UnifiedDomain, UnifiedPlanCertificate, UnifiedStep
 from .load_dynamics import path_forecast
-from .tasks_fleet import complete_fleet_tasks
 from .network import device_model_at, unified_network_box
+from .tasks_fleet import complete_fleet_tasks
 
 
 class TaskCertificateUnavailable(ValueError):

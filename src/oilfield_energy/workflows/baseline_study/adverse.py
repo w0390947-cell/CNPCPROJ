@@ -1,15 +1,16 @@
 # pyright: strict
 """Declared E4 search: physical first step, unproven subsequent full deadline."""
 
+from hashlib import sha256
+
 from oilfield_energy.modules.resources.api import point_box
 from oilfield_energy.modules.resources.contracts import TubeCommand
 from oilfield_energy.workflows.cluster_execution.api import (
     certify_cluster_physical_step,
 )
+
 from .budget import Budget
-from .contracts import StudyInput, Frame, Commands
-from .contracts import CandidateProposal
-from hashlib import sha256
+from .contracts import CandidateProposal, Commands, Frame, StudyInput
 from .library import build_path, task_proofs
 
 

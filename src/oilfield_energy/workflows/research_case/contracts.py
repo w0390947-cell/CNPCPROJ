@@ -1,6 +1,6 @@
 """Versioned input for offline project experiments."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
 
@@ -10,12 +10,14 @@ from oilfield_energy.modules.studies.contracts import (
     RegionId,
     StudySpec,
 )
-from .contracts_local_pv import LocalOperatingRules as LocalOperatingRules
-from .contracts_operating import OperatingEvidence as OperatingEvidence
+
 from .contracts_energy_events import StorageEnergyEvent as StorageEnergyEvent
 from .contracts_fleet import SingleFleetProfile as SingleFleetProfile
-from .contracts_inventory import NetworkCaseEntry as NetworkCaseEntry, NetworkResearchCase as NetworkResearchCase
+from .contracts_inventory import NetworkCaseEntry as NetworkCaseEntry
+from .contracts_inventory import NetworkResearchCase as NetworkResearchCase
 from .contracts_inventory import OpenedResearchCase as OpenedResearchCase
+from .contracts_local_pv import LocalOperatingRules as LocalOperatingRules
+from .contracts_operating import OperatingEvidence as OperatingEvidence
 
 Quantity = Literal["load_p", "load_q", "wind_available", "pv_available"]
 
@@ -86,7 +88,7 @@ class TariffPreview(BaseModel):
     price_cny_per_mwh: tuple[float, ...]
 
 
-class CustomStudySpec(RegionalStudySpec):
+class CustomStudySpec(RegionalStudySpec, frozen=True):
     """A user-authored synthetic grid using the existing study model."""
 
     schema_version: Literal["custom-simulation-v2"]
@@ -94,7 +96,11 @@ class CustomStudySpec(RegionalStudySpec):
 
 
 def _region_kind(value: object) -> str:
-    version = value.get("schema_version") if isinstance(value, dict) else getattr(value, "schema_version", None)
+    version = (
+        cast(dict[object, object], value).get("schema_version")
+        if isinstance(value, dict)
+        else getattr(value, "schema_version", None)
+    )
     return "custom" if version == "custom-simulation-v2" else "template"
 
 
@@ -265,7 +271,7 @@ class ResearchCase(BaseModel):
         ids = [d.resource_id for r in self.regions for d in r.resources]
         if len(set(ids)) != len(ids):
             raise ValueError("跨区域设备标识重复")
-        branch_ids = []
+        branch_ids: list[str] = []
         for r in self.regions:
             branches = r.network.get("branches")
             if not isinstance(branches, list) or len(branches) > 256:
@@ -274,10 +280,10 @@ class ResearchCase(BaseModel):
                 )
             for branch in branches:
                 if not isinstance(branch, dict) or not isinstance(
-                    branch.get("branch_id"), str
+                    branch_id := branch.get("branch_id"), str
                 ):
                     raise ValueError(f"{r.region_id}.network.branches 缺少支路标识")
-                branch_ids.append(branch["branch_id"])
+                branch_ids.append(branch_id)
         for key, values in (
             ("母线", [b for r in self.regions for b in r.bus_ids]),
             ("支路", branch_ids),

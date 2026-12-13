@@ -5,6 +5,7 @@ from collections.abc import Iterator
 
 from oilfield_energy.modules.control.api import adjust_energy_checkpoint, approach_device_command
 from oilfield_energy.modules.resources.contracts import DeviceState, TubeCommand
+
 from .contracts_safety import ClusterSafetyDomain
 from .safety_network import model_at
 

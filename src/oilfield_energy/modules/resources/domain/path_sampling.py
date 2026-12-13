@@ -1,7 +1,9 @@
 """Exact subinterval integration on the existing linear device trajectory."""
 
 from fractions import Fraction as F
+from functools import lru_cache
 from math import isfinite, nextafter
+from typing import cast
 
 from ..contracts_device import (
     DeviceModel,
@@ -58,22 +60,23 @@ def make_sample(
     )
 
 
-def interpolate(
-    first: tuple[float, ...], last: tuple[float, ...], fraction: F
-) -> tuple[F, ...]:
+def _linear_axis(first: tuple[float, ...], last: tuple[float, ...]) -> tuple[tuple[F, F], ...]:
     return tuple(
-        F(x) + fraction * (F(y) - F(x)) for x, y in zip(first, last, strict=True)
+        (start, F(end) - start) for start, end in zip(map(F, first), last, strict=True)
     )
 
 
-def sample_device_path(
-    model: DeviceModel,
-    initial: DeviceState,
-    command: TubeCommand,
-    *,
-    step_seconds: float = 1.0,
-) -> DeviceTrace:
-    """Integrate the actual linear path without reapplying endpoint lag at substeps."""
+def _interpolate_axis(axis: tuple[tuple[F, F], ...], fraction: F) -> tuple[F, ...]:
+    return tuple(start + fraction * change if change else start for start, change in axis)
+
+
+def interpolate(
+    first: tuple[float, ...], last: tuple[float, ...], fraction: F
+) -> tuple[F, ...]:
+    return _interpolate_axis(_linear_axis(first, last), fraction)
+
+
+def _clock(model: DeviceModel, step_seconds: float) -> tuple[F, F, int]:
     if (
         isinstance(step_seconds, bool)
         or not isfinite(step_seconds)
@@ -84,26 +87,78 @@ def sample_device_path(
     count = -(-duration // step)
     if count > 100_000:
         raise ValueError("sampling exceeds 100000 intervals per control cycle")
+    return duration, step, count
+
+
+@lru_cache(maxsize=4096)
+def _power_at(start: float, end: float, fraction: F) -> float:
+    origin = F(start)
+    return float(origin + fraction * (F(end) - origin))
+
+
+_PowerSample = tuple[tuple[float, ...], tuple[float, ...]]
+
+
+def sample_device_power(
+    model: DeviceModel,
+    initial: DeviceState,
+    command: TubeCommand,
+    *,
+    step_seconds: float,
+) -> tuple[DeviceState, tuple[_PowerSample, ...]]:
+    """Return the checked endpoint and left P/Q samples for objective evaluation.
+
+    The transition still checks internal energy extrema and the full device
+    capability. Only scalar interpolation is shared across candidate actions.
+    Use sample_device_path for the complete per-sample storage trace.
+    """
+    duration, step, count = _clock(model, step_seconds)
+    endpoint = execute_tube_command(model, initial, command)
+    active = tuple(zip(initial.p_mw, endpoint.p_mw, strict=True))
+    reactive = tuple(zip(initial.q_mvar, endpoint.q_mvar, strict=True))
+    samples: list[_PowerSample] = []
+    for k in range(count):
+        fraction = k * step / duration
+        samples.append((
+            tuple(_power_at(a, b, fraction) for a, b in active),
+            tuple(_power_at(a, b, fraction) for a, b in reactive),
+        ))
+    return endpoint, tuple(samples)
+
+
+def sample_device_path(
+    model: DeviceModel,
+    initial: DeviceState,
+    command: TubeCommand,
+    *,
+    step_seconds: float = 1.0,
+) -> DeviceTrace:
+    """Integrate the actual linear path without reapplying endpoint lag at substeps."""
+    duration, step, count = _clock(model, step_seconds)
     endpoint = execute_tube_command(model, initial, command)
     axis = storage_integrals(model)
     starts = storage_values(initial, axis)
     ends = storage_values(endpoint, axis)
     energy = {key: F(value) for key, value in starts.items()}
+    active_axis = _linear_axis(initial.p_mw, endpoint.p_mw)
+    reactive_axis = _linear_axis(initial.q_mvar, endpoint.q_mvar)
+    initial_p = tuple(start for start, _ in active_axis)
+    initial_q = tuple(start for start, _ in reactive_axis)
     samples = [
         make_sample(
             initial,
             F(0),
-            tuple(map(F, initial.p_mw)),
-            tuple(map(F, initial.q_mvar)),
+            initial_p,
+            initial_q,
             energy,
         )
     ]
-    previous_time, previous_p = F(0), tuple(map(F, initial.p_mw))
+    previous_time, previous_p = F(0), initial_p
     for k in range(1, count + 1):
         time = min(k * step, duration)
         fraction = time / duration
-        ps = interpolate(initial.p_mw, endpoint.p_mw, fraction)
-        qs = interpolate(initial.q_mvar, endpoint.q_mvar, fraction)
+        ps = _interpolate_axis(active_axis, fraction)
+        qs = _interpolate_axis(reactive_axis, fraction)
         for key, (i, parameters) in axis.items():
             energy[key] += (
                 linear_storage_energy(previous_p[i], ps[i], parameters)
@@ -113,7 +168,7 @@ def sample_device_path(
         samples.append(make_sample(initial, time, ps, qs, energy))
         previous_time, previous_p = time, ps
     samples[-1] = samples[-1].model_copy(update={"state": endpoint})
-    evidence = {}
+    evidence: dict[str, StoragePathEvidence] = {}
     for key, (i, parameters) in axis.items():
         a, b = F(initial.p_mw[i]), F(endpoint.p_mw[i])
         lo, hi = linear_storage_extrema(a, b, parameters)
@@ -132,19 +187,23 @@ def sample_device_path(
             zero_crossing_seconds=crossing,
             endpoint_energy_error_mwh=abs(float(energy[key]) - ends[key]),
         )
+    # make_sample uses the same initial state representation for every sample.
     if isinstance(initial, MultiDeviceState):
         return MultiDevicePathTrace(
             step_seconds=step_seconds,
             duration_seconds=float(duration),
-            samples=tuple(samples),
+            samples=cast(tuple[MultiDevicePathSample, ...], tuple(samples)),
             storage=evidence,
         )
     (value,) = evidence.values()
     return DevicePathTrace(
         step_seconds=step_seconds,
         duration_seconds=float(duration),
-        samples=tuple(samples),
-        **value.model_dump(),
+        samples=cast(tuple[DevicePathSample, ...], tuple(samples)),
+        minimum_energy_mwh=value.minimum_energy_mwh,
+        maximum_energy_mwh=value.maximum_energy_mwh,
+        zero_crossing_seconds=value.zero_crossing_seconds,
+        endpoint_energy_error_mwh=value.endpoint_energy_error_mwh,
     )
 
 
@@ -215,9 +274,9 @@ def compare_paths(
         if isinstance(traces[0], DevicePathTrace)
         else MultiDevicePathRefinement
     )
-    return kind(
-        traces=traces,
-        maximum_common_power_error_mw=pe,
-        maximum_common_reactive_error_mvar=qe,
-        maximum_common_energy_error_mwh=ee,
-    )
+    return kind.model_validate({
+        "traces": traces,
+        "maximum_common_power_error_mw": pe,
+        "maximum_common_reactive_error_mvar": qe,
+        "maximum_common_energy_error_mwh": ee,
+    })

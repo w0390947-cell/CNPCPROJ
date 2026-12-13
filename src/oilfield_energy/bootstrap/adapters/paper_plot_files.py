@@ -1,10 +1,11 @@
 """Paginate scientific figures and retain each exact rendering specification."""
 
 from pathlib import Path
-from oilfield_energy.modules.reporting.api import render_publication_plot
+
 from oilfield_energy.modules.reporting.adapters.matplotlib_plot import (
     MatplotlibRenderer,
 )
+from oilfield_energy.modules.reporting.api import render_publication_plot
 from oilfield_energy.modules.reporting.contracts import PublicationPlot, RenderedPlot
 
 

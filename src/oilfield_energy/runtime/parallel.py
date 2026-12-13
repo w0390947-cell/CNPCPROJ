@@ -1,10 +1,10 @@
 """Bounded spawned workers with explicit ownership and ordered results."""
 
+import os
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context, parent_process
 from multiprocessing.connection import wait
-import os
 from threading import Thread
 from types import TracebackType
 from typing import TypeVar

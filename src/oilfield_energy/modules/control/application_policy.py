@@ -16,11 +16,11 @@ from oilfield_energy.modules.resources.api import (
 )
 from oilfield_energy.modules.resources.contracts import (
     DeviceBox,
-    TubeBox,
-    TubeCommand,
     DeviceModel,
     DeviceState,
     MultiDeviceModel,
+    TubeBox,
+    TubeCommand,
 )
 
 from .contracts_policy import (
@@ -55,9 +55,7 @@ def balance_policy_command(
         (True, state.q_mvar, policy.base.q_mvar, total_q_mvar, policy.net_q_mvar),
     ):
         weights = _weights(policy, reactive)
-        alphas = tuple(
-            model.alpha_q if reactive else r.alpha_p for r in model.resources
-        )
+        alphas = tuple(model.alpha_q if reactive else r.alpha_p for r in model.resources)
         resolutions = tuple(
             active_settling_resolution(model, r)
             if not reactive and isinstance(model, MultiDeviceModel)
@@ -65,16 +63,12 @@ def balance_policy_command(
             for r in model.resources
         )
         endpoints = tuple(
-            (1 - F(a)) * F(x) + F(a) * F(u)
-            if w
-            else device_response(F(x), u, a, resolution)
+            (1 - F(a)) * F(x) + F(a) * F(u) if w else device_response(F(x), u, a, resolution)
             for x, u, a, w, resolution in zip(
                 states, base, alphas, weights, resolutions, strict=True
             )
         )
-        residual = (
-            F(demand) - F(net) - sum(endpoints, F(0)) if net is not None else F(0)
-        )
+        residual = F(demand) - F(net) - sum(endpoints, F(0)) if net is not None else F(0)
         axes.append(
             tuple(
                 float(F(u) + w * residual / F(a)) if w else u
@@ -100,9 +94,7 @@ def _axis(
         )
         if w
         else response_image(x, u, a, resolution)
-        for x, u, a, w, resolution in zip(
-            source, base, alphas, weights, resolutions, strict=True
-        )
+        for x, u, a, w, resolution in zip(source, base, alphas, weights, resolutions, strict=True)
     )
     commands: list[Interval] = []
     endpoints: list[Interval] = []
@@ -138,14 +130,10 @@ def _axis(
             )
             endpoint = Interval(
                 low=lower(
-                    (1 - w) * F(refs[i].low)
-                    + w * (F(demand.low) - F(net) - other_hi)
-                    - error
+                    (1 - w) * F(refs[i].low) + w * (F(demand.low) - F(net) - other_hi) - error
                 ),
                 high=upper(
-                    (1 - w) * F(refs[i].high)
-                    + w * (F(demand.high) - F(net) - other_lo)
-                    + error
+                    (1 - w) * F(refs[i].high) + w * (F(demand.high) - F(net) - other_lo) + error
                 ),
             )
             # u-x is monotone decreasing in this resource's own source state;
@@ -159,9 +147,7 @@ def _axis(
         movements.append(movement)
     # Nonparticipants round once during execution as well.
     if net is not None:
-        total_error += sum(
-            (F(ulp(max(abs(v.low), abs(v.high)))) for v in endpoints), F(0)
-        )
+        total_error += sum((F(ulp(max(abs(v.low), abs(v.high)))) for v in endpoints), F(0))
     return tuple(commands), tuple(endpoints), tuple(movements), upper(total_error)
 
 
@@ -180,12 +166,10 @@ def certify_balance_policy(
     """
     if model.version not in ("cluster-device-v1", "unified-multi-device-v1"):
         raise ValueError("feedback requires the shared linear-path device model")
-    kind = (
-        PolicyTransition if isinstance(source, TubeBox) else MultiDevicePolicyTransition
-    )
+    kind = PolicyTransition if isinstance(source, TubeBox) else MultiDevicePolicyTransition
     if policy.net_p_mw is None and policy.net_q_mvar is None:
         transition = certify_device_transition(model, source, policy.base)
-        return kind(endpoint=transition.endpoint, path=transition.path)
+        return kind.model_validate({"endpoint": transition.endpoint, "path": transition.path})
     validate_device_box(model, source)
     if len(policy.base.p_mw) != len(model.resources):
         raise ValueError("policy resource axis differs")
@@ -219,6 +203,11 @@ def certify_balance_policy(
     if sum(mq, F(0)) > F(model.aggregate_q_ramp_mvar):
         raise ValueError("feedback Q aggregate response budget")
     endpoint, path = enclose_device_path(model, source, ep, eq)
-    return kind(
-        endpoint=endpoint, path=path, balance_p_error_mw=pe, balance_q_error_mvar=qe
+    return kind.model_validate(
+        {
+            "endpoint": endpoint,
+            "path": path,
+            "balance_p_error_mw": pe,
+            "balance_q_error_mvar": qe,
+        }
     )

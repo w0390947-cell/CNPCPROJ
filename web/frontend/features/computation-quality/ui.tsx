@@ -118,6 +118,14 @@ export function OptimizationQualityTable({
                           ...(a.budget_exhausted ? ['本级规划预算耗尽'] : []),
                           `间隙 ${a.relative_gap == null ? '未记录' : `${(a.relative_gap * 100).toPrecision(3)}%`}`,
                           ...(a.model_lower_bound_cny == null ? [] : [`下界 ${a.model_lower_bound_cny.toFixed(2)} 元`]),
+                          ...(a.objective_mwh == null ? [] : [`模型购电量 ${a.objective_mwh.toFixed(6)} MWh`]),
+                          ...(a.model_lower_bound_mwh == null ? [] : [`购电量下界 ${a.model_lower_bound_mwh.toFixed(6)} MWh`]),
+                          ...(a.forecast_purchased_mwh == null ? [] : [`交流复核估算 ${a.forecast_purchased_mwh.toFixed(6)} MWh`]),
+                          ...(a.secondary_status == null ? [] : [{
+                            accepted: '采用费用择优方案',
+                            rejected: '保留购电量优先方案',
+                            no_time: '余下预算不足以完成费用择优',
+                          }[a.secondary_status]]),
                         ].join(' / ') + (i + 1 === record.selected_attempt && a.feasible ? '（保留）' : ''),
                     )
                     .join('；')}

@@ -15,18 +15,20 @@ from tests.support.baseline_study import small_study
 
 @pytest.fixture(scope="module")
 def wheel(tmp_path_factory):
-    root = Path(__file__).resolve().parents[2]
+    root = Path(__file__).resolve().parents[3]
     destination = tmp_path_factory.mktemp("paper-wheel")
     built = subprocess.run(
         [
-            sys.executable,
-            "-m",
-            "pip",
-            "wheel",
+            "uv",
+            "build",
             str(root),
+            "--wheel",
+            "--no-sources",
+            "--offline",
             "--no-build-isolation",
-            "--no-deps",
-            "--wheel-dir",
+            "--python",
+            sys.executable,
+            "--out-dir",
             str(destination),
         ],
         capture_output=True,

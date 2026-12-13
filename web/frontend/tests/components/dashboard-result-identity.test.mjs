@@ -1987,7 +1987,7 @@ async function mountDashboard({
             return { default: ({ prefetch: _prefetch, ...props }) => React.createElement('a', props) };
           if (name === 'next/image')
             return { default: (props) => React.createElement('img', props) };
-          if (name === '@/lib/simulation-api') return api;
+          if (name === '@/shared/api/simulation-client') return api;
           if (name === '@/lib/simulation-presentation')
             return load('lib/simulation-presentation.ts');
           if (name === '@/shared/ui/platform-chrome')
@@ -2091,7 +2091,7 @@ async function mountDashboard({
             return load(name.slice(2) + '.tsx');
           if (name.startsWith('@/shared/api/generated/') && name.endsWith('.json'))
             return { default: require(path.join(frontend, name.slice(2))), __esModule: true };
-          if (name === '@/shared/api/schema' || name === '@/shared/lib/download' || name === '@/shared/lib/coded-region-display')
+          if (name.startsWith('@/shared/api/') || name === '@/shared/lib/download' || name === '@/shared/lib/coded-region-display')
             return load(name.slice(2) + '.ts');
           if (name.startsWith('.')) {
             const relative = path.posix.join(path.posix.dirname(file), name);
@@ -2180,7 +2180,7 @@ async function mountDashboard({
     cache.set(file, loadedModule.exports);
     return loadedModule.exports;
   }
-  const actual = load('lib/simulation-api.ts');
+  const actual = load('shared/api/simulation-client.ts');
   const api = {
     ...actual,
     getRunHistory: async () => Object.keys(recordedInputs).map((id) => ({

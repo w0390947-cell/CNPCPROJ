@@ -6,6 +6,7 @@ Original mechanisms and units are documented in docs/modeling/Paper_Capabilities
 """
 
 from math import isfinite
+
 from .contracts_dlr import DLRDevice, DLRPacket
 
 

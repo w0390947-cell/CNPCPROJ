@@ -13,11 +13,11 @@ from typing import Literal
 import numpy as np
 from pydantic import TypeAdapter
 
-from oilfield_energy.data import ProjectCase
 from oilfield_energy.modules.control.contracts import PlantInputs
+from oilfield_energy.modules.grid.contracts import NetworkModelV2
 from oilfield_energy.modules.studies.api import generate_inputs
 from oilfield_energy.modules.studies.contracts import StudySpec, UnifiedDataset
-from oilfield_energy.network_model import NetworkModelV2
+from oilfield_energy.workflows.simulation.contracts_numerical import ProjectCase
 
 from .simulation_case import make_case
 from .simulation_files import validate_json
@@ -73,7 +73,7 @@ def build_synthetic_case(
     hours = np.arange(steps, dtype=float) * (24.0 / steps)
 
     def sample(values: np.ndarray) -> np.ndarray:
-        return np.interp(hours, original.time_hours, values, period=24.0)
+        return np.interp(hours, np.asarray(original.time_hours, dtype=float), values, period=24.0)
 
     grids = [
         replace(

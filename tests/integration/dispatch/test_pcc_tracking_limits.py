@@ -98,7 +98,7 @@ def test_other_callers_can_explicitly_retain_soft_tracking(solver):
 
 
 def test_ac_feedback_and_integer_retry_both_keep_the_limits():
-    from oilfield_energy import ac_consistency
+    from oilfield_energy.bootstrap.adapters import reference_scip as ac_consistency
 
     case = build_synthetic_case(4)
     baseline = solve_case_ac_consistent(case, ["SC"], time_limit_seconds=20)
@@ -148,7 +148,7 @@ def test_ac_feedback_and_integer_retry_both_keep_the_limits():
     ],
 )
 def test_only_proven_infeasibility_is_reported_as_infeasible(termination, reason):
-    from oilfield_energy import ac_consistency
+    from oilfield_energy.bootstrap.adapters import reference_scip as ac_consistency
     from oilfield_energy.model import OptimizationResult
 
     failed = OptimizationResult(False, 2, f"SCIP status: {termination}", 0, 0, None, {}, {}, {})

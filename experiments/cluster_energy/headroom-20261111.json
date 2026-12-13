@@ -1,0 +1,145 @@
+{
+  "seed": 20261111,
+  "scope": "optimistic_energy_bounds_only",
+  "regions": [
+    {
+      "region": "xinghe",
+      "installed": 74.7116180498991,
+      "perfect_efficiency": 74.4866180498991,
+      "extra_capacity": 63.10276398793771,
+      "ideal_buffer_fixed_start": 41.81479744043109,
+      "unlimited_time_shift": 32.71831060513473,
+      "no_storage": 79.03245138323244
+    },
+    {
+      "region": "huaziping",
+      "installed": 26.167094078982654,
+      "perfect_efficiency": 26.167094078982654,
+      "extra_capacity": 26.167094078982654,
+      "ideal_buffer_fixed_start": 25.983167808014297,
+      "unlimited_time_shift": 25.983167808014297,
+      "no_storage": 26.167094078982654
+    },
+    {
+      "region": "pingqiao",
+      "installed": 24.329718132209788,
+      "perfect_efficiency": 24.329718132209788,
+      "extra_capacity": 24.329718132209788,
+      "ideal_buffer_fixed_start": 24.033628229675124,
+      "unlimited_time_shift": 24.033628229675124,
+      "no_storage": 24.329718132209788
+    },
+    {
+      "region": "yushu",
+      "installed": 125.72383782785914,
+      "perfect_efficiency": 125.72383782785914,
+      "extra_capacity": 125.72383782785914,
+      "ideal_buffer_fixed_start": 125.72383782785917,
+      "unlimited_time_shift": 125.72383782785917,
+      "no_storage": 125.72383782785914
+    },
+    {
+      "region": "shaji",
+      "installed": 100.5474969745998,
+      "perfect_efficiency": 100.14249697459955,
+      "extra_capacity": 87.99769699349187,
+      "ideal_buffer_fixed_start": 63.30138889001819,
+      "unlimited_time_shift": 63.30138889001819,
+      "no_storage": 109.31598468072436
+    },
+    {
+      "region": "xinzhai",
+      "installed": 377.18064879403164,
+      "perfect_efficiency": 377.0262936225463,
+      "extra_capacity": 377.18064879403164,
+      "ideal_buffer_fixed_start": 377.1318491781083,
+      "unlimited_time_shift": 377.1318491781083,
+      "no_storage": 378.7105346976133
+    }
+  ],
+  "feeders": [
+    {
+      "region": "xinghe",
+      "branch": "xingkang-pair",
+      "mwh": 74.7116180498991
+    },
+    {
+      "region": "huaziping",
+      "branch": "huaziping-branch-1",
+      "mwh": 26.167094078982654
+    },
+    {
+      "region": "pingqiao",
+      "branch": "pingqiao-branch-1",
+      "mwh": 24.329718132209788
+    },
+    {
+      "region": "yushu",
+      "branch": "yushu-branch-1",
+      "mwh": 125.72383782785914
+    },
+    {
+      "region": "shaji",
+      "branch": "shaji-branch-1",
+      "mwh": 38.900601112881006
+    },
+    {
+      "region": "shaji",
+      "branch": "shaji-branch-2",
+      "mwh": 28.76694654120976
+    },
+    {
+      "region": "shaji",
+      "branch": "shaji-branch-3",
+      "mwh": 33.25437563674098
+    },
+    {
+      "region": "xinzhai",
+      "branch": "L01",
+      "mwh": 94.02423856211047
+    },
+    {
+      "region": "xinzhai",
+      "branch": "L03",
+      "mwh": 283.15704334215695
+    }
+  ],
+  "scenarios": {
+    "installed": {
+      "floor_mwh": 728.6604138575822,
+      "upper_pct": 4.064348502956239,
+      "gap_mwh": 45.083076091723456
+    },
+    "perfect_efficiency": {
+      "floor_mwh": 727.8760586860965,
+      "upper_pct": 4.167616943165841,
+      "gap_mwh": 44.29872092023777
+    },
+    "extra_capacity": {
+      "floor_mwh": 704.5017598145128,
+      "upper_pct": 7.245084235042465,
+      "gap_mwh": 20.924422048654037
+    },
+    "ideal_buffer_fixed_start": {
+      "floor_mwh": 657.9886693741062,
+      "upper_pct": 13.369011855753698,
+      "gap_mwh": -25.58866839175255
+    },
+    "unlimited_time_shift": {
+      "floor_mwh": 648.8921825388098,
+      "upper_pct": 14.566658076519856,
+      "gap_mwh": -34.68515522704888
+    },
+    "no_storage": {
+      "floor_mwh": 743.2796208006217,
+      "upper_pct": 2.139579274687542,
+      "gap_mwh": 59.70228303476301
+    },
+    "separate_feeders": {
+      "floor_mwh": 729.0354732840499,
+      "upper_pct": 4.014968064903068,
+      "gap_mwh": 45.45813551819117
+    }
+  },
+  "seconds": 3.4561539000133052
+}

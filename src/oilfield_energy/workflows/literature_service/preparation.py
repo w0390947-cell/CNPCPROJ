@@ -1,10 +1,12 @@
 """Freeze shared L1 observations and explicit network changes before either method runs."""
 
+from math import isfinite
+
 from oilfield_energy.modules.resources.contracts import TubeCommand
 from oilfield_energy.workflows.baseline_study.contracts import StudyInput
 from oilfield_energy.workflows.cluster_execution.api import bind_cluster_domain
+
 from .contracts_comparison import L1NetworkCase, L1Request
-from math import isfinite
 
 
 def prepare_l1_input(study: StudyInput, network: L1NetworkCase) -> StudyInput:

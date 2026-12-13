@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { SimulationPoint } from '@/lib/simulation-api';
+import type { SimulationPoint } from '@/shared/api/simulation-client';
 import { clockLabel, numberLabel } from '@/lib/simulation-presentation';
 import { RunReferencePlan } from '../../shared/ui/run-result-layout';
 import styles from '../../shared/ui/result-panel.module.css';

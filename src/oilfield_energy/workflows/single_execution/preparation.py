@@ -30,7 +30,12 @@ from .contracts_unified import (
     UnifiedDomain,
     UnifiedPlanCertificate,
 )
-from .load_dynamics import endpoint_forecast, path_forecast
+from .load_dynamics import endpoint_forecast, finite_path_forecast, path_forecast
+from .network import (
+    finite_transition_network_box,
+    require_finite_path_boundaries,
+    standby_transition_network_box,
+)
 
 
 def prepare_certified_cycle(
@@ -89,16 +94,29 @@ def prepare_certified_cycle(
     # Recompute the retained prefix against the observed state before commit.
     source = point_box(state) if feedback_policy or energy_feedback or command_override is not None else expected
     transition = certify_device_transition(device_model_at(domain, k), source, command)
-    network = unified_network_box(
-        domain,
-        transition.path,
-        path_forecast(domain, k)
-        if domain.research.within_step_disturbance == "bounded_load_change"
-        else observed,
-    )
+    loads = (path_forecast(domain, k)
+             if domain.research.within_step_disturbance == "bounded_load_change" else observed)
+    backup = domain.finite_backup
+    if backup is not None and (backup.required_receiving_branches or (
+        domain.research.check_finite_load_switch and domain.research.finite_backup_ac_bisections
+    )):
+        loads = finite_path_forecast(domain, k)
+    if (
+        domain.research.finite_backup_ac_bisections
+        and (domain.finite_backup is not None or domain.command_energy_schedule is not None)
+    ):
+        network = finite_transition_network_box(domain, transition, loads)
+    elif feedback_policy and tracking is not None and tracking.standby_goal is not None:
+        network = standby_transition_network_box(domain, transition, loads)
+    else:
+        network = unified_network_box(domain, transition.path, loads)
     if not network.certified:
         raise ValueError(
             "observed predicted path fails its AC certificate: " + network.reason
+        )
+    if backup is not None:
+        require_finite_path_boundaries(
+            domain, k, source, transition.endpoint, network, backup.required_receiving_branches,
         )
     after = execute_tube_command(device_model_at(domain, k), state, command)
     if not tube_contains(transition.endpoint, after):

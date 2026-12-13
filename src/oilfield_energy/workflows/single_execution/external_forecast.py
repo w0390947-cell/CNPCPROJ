@@ -1,6 +1,7 @@
 """Check a completed external cycle against the assumptions used at admission."""
 
 from collections.abc import Iterator, Sequence
+from fractions import Fraction
 from typing import Literal
 
 from oilfield_energy.modules.studies.contracts import ExternalCycle
@@ -8,13 +9,13 @@ from oilfield_energy.modules.studies.contracts import ExternalCycle
 from .contracts_unified import ForecastExcursion, SingleForecastEnvelope, UnifiedDomain
 from .load_dynamics import endpoint_forecast, nodes, path_forecast
 
-
 FAILURE_REASONS = {
     "boundary_load": "load observation left the declared forecast envelope",
     "boundary_availability": "renewable availability left the declared forecast envelope",
     "minute_load": "external load left the certified minute envelope",
     "endpoint_load_change": "external load left the certified minute envelope",
     "minute_availability": "external availability left the certified minute envelope",
+    "opening_availability": "external availability fell below the certified opening trajectory",
 }
 
 
@@ -26,6 +27,17 @@ def forecast_excursions(
     resources = {resource: i for i, resource in enumerate(external.resource_ids)}
     stride = external.policy.step_seconds
     last = len(external.samples) - 1
+
+    if minute == 0 and domain.opening_renewable_availability:
+        for index, sample in enumerate(external.samples):
+            fraction = Fraction(index * stride, 60)
+            for key, limit in domain.opening_renewable_availability.items():
+                bound = (1 - fraction) * Fraction(limit.start_mw) + fraction * Fraction(limit.end_mw)
+                if Fraction(sample.available_mw[resources[key]]) < bound:
+                    yield ForecastExcursion(
+                        second=index * stride, subject=key, constraint="opening_availability",
+                    )
+                    return
 
     def load_check(
         bounds: SingleForecastEnvelope, indices: Sequence[int],
@@ -70,4 +82,5 @@ def forecast_excursions(
     yield from load_check(observed if held else load_corridor, load_path, "minute_load")
     if not held:
         yield from load_check(endpoint_forecast(domain, minute, observed), (last,), "endpoint_load_change")
-    yield from availability_check(corridor, path, "minute_availability")
+    availability_path = range(last) if domain.research.separate_held_renewable_availability else path
+    yield from availability_check(corridor, availability_path, "minute_availability")

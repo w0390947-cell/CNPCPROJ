@@ -1,18 +1,21 @@
 """Forecast bounds shared by single-member and joint fleet simulations."""
 
+from collections.abc import Mapping
 from dataclasses import replace
-from math import nextafter
 from hashlib import sha256
+from math import nextafter
 
 from oilfield_energy.modules.dispatch.contracts import IntervalDispatchInput
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
 from oilfield_energy.modules.resources.contracts import DeviceModel, MultiDeviceState
+from oilfield_energy.modules.studies.api import captured_renewable_opening_end_mw
 from oilfield_energy.modules.studies.contracts import ExternalSample, SecondInputPolicy
 from oilfield_energy.workflows.cluster_execution.contracts import ClusterForecast
 from oilfield_energy.workflows.single_execution.api import device_model_at
 from oilfield_energy.workflows.single_execution.contracts import (
     BoundedBusLoad,
     FirmGeneration,
+    OpeningRenewableAvailability,
     SingleForecastEnvelope,
     UnifiedDomain,
 )
@@ -40,7 +43,7 @@ def forecast_minutes(
 ) -> tuple[ClusterForecast, ...]:
     inputs = ports.inputs
     available = {d.id: d.available_mw for d in inputs.renewables}
-    rows = []
+    rows: list[ClusterForecast] = []
     for period in range(len(inputs.purchase_price)):
         following = period if hold_baseline else min(period + 1, len(inputs.purchase_price) - 1)
         for minute in range(inputs.step_minutes):
@@ -160,6 +163,35 @@ def observed_single_envelope(
             available_mw=sample.available_mw,
         ),
     )
+
+
+def bind_opening_availability(
+    ports: IntervalNumericalPorts, state: MultiDeviceState, observation: SingleForecastEnvelope,
+    policy: SecondInputPolicy, availability: Mapping[str, tuple[float, ...]],
+) -> IntervalNumericalPorts:
+    """Bind a causal first-minute premise for a held profile with no execution events."""
+    domain = ports.domain
+    actual = {g.resource_id: g.minimum_available_mw for g in observation.generation}
+    limits: dict[str, OpeningRenewableAvailability] = {}
+    for firm, installed, p in zip(
+        device_model_at(domain, 0).resources, domain.devices.resources, state.p_mw, strict=True,
+    ):
+        key = firm.resource_id
+        if key not in actual or p <= firm.p.high or p > actual[key]:
+            continue
+        observed = actual[key]
+        end = captured_renewable_opening_end_mw(observed, availability[key][0], installed.p.high, policy)
+        if end >= firm.p.low:
+            limits[key] = OpeningRenewableAvailability(start_mw=observed, end_mw=end)
+    if not limits:
+        return ports
+    encoded = "|".join(f"{key}={value.model_dump_json()}" for key, value in limits.items())
+    identity = sha256(f"{domain.context_id}|opening-renewable-v1|{encoded}".encode()).hexdigest()
+    return replace(ports, domain=domain.model_copy(update={
+        "context_id": identity,
+        "devices": domain.devices.model_copy(update={"context_id": identity}),
+        "opening_renewable_availability": limits,
+    }))
 
 
 def disturbance_ports(

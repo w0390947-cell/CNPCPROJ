@@ -2,8 +2,10 @@
 """Clock and owned worker ports; wall time and process management are injected."""
 
 from typing import Protocol
-from .contracts import DecisionJob
+
 from oilfield_energy.workflows.baseline_study.contracts import Decision
+
+from .contracts import DecisionJob
 
 
 class Clock(Protocol):

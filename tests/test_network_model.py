@@ -11,6 +11,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from oilfield_energy.ac_power_flow import backward_forward_sweep
+from oilfield_energy.modules.grid import api as grid_api
+from oilfield_energy.modules.grid import contracts as grid_contracts
 from tests.legacy_case_fixture import build_synthetic_case
 from oilfield_energy.network_model import (
     BranchServiceState,
@@ -32,6 +34,7 @@ from oilfield_energy.network_model import (
     TransformerTapPosition,
     assess_n_minus_one,
     assess_network_model,
+    build_legacy_network_model_v2,
     validate_legacy_network_alignment,
 )
 
@@ -85,6 +88,14 @@ def _three_bus_network(
 
 
 class NetworkModelV2Tests(unittest.TestCase):
+    def test_legacy_imports_reuse_grid_contracts_and_topology(self) -> None:
+        self.assertIs(NetworkModelV2, grid_contracts.NetworkModelV2)
+        self.assertIs(NetworkModelError, grid_contracts.NetworkModelError)
+        self.assertIs(assess_network_model, grid_api.assess_network_model)
+        self.assertIs(build_legacy_network_model_v2, grid_api.build_legacy_network_model_v2)
+        self.assertIs(validate_legacy_network_alignment, grid_api.validate_legacy_network_alignment)
+        self.assertIs(assess_n_minus_one, grid_api.assess_n_minus_one)
+
     def test_synthetic_case_is_attached_to_and_aligned_with_v2(self) -> None:
         case = build_synthetic_case(steps=4)
         for microgrid in case.microgrids:

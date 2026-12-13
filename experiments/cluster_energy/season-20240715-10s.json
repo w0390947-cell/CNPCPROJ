@@ -1,0 +1,182 @@
+{
+  "day": "20240715",
+  "step_seconds": 10,
+  "scope": "weather_sensitivity_only",
+  "seed": 20261110,
+  "parent": "dfe1f4c1b37a379ef651ad9bbe1828063940d629bbf9b5def0764b1697facd76",
+  "weather_sha256": "107dc2e2e6d3b0e5dc077a21e7592353c7719e6eb2ec9fdb2a85899d40600b23",
+  "baseline_mwh": 1054.1841095591878,
+  "baseline_cost": 686101.9525922979,
+  "floor_mwh": 1044.5447021650484,
+  "upper_pct": 0.9143950574411752,
+  "baseline_export_samples": 0,
+  "regions": [
+    {
+      "name": "xinghe",
+      "seconds": 43.48670760006644,
+      "inputs_sha256": "182bb5bb5dc8171596232d56510f2e40c5791bdd920db8681e82c5809ae99142",
+      "npz_sha256": "6e45b0363ad43b03257ad848668d2dc60e69468e8fe28c2dcbacff4521d3604a",
+      "minute_sha256": "5228217d9390c31eb6d3c2454c64cd2784e4fa3f46a36d47367e36d50812d42c",
+      "sampling": {
+        "seed": 20261110,
+        "correlation_seconds": 30,
+        "load_fraction": 0.002,
+        "renewable_fraction": 0.01,
+        "version": "native-second-input-v1",
+        "step_seconds": 10,
+        "common_fraction": 0.4,
+        "source": "Synthetic research sensitivity parameters; not field calibrated"
+      },
+      "purchased_mwh": 156.25138419232823,
+      "cost_cny": 93340.82020976125,
+      "violations": 0,
+      "terminal": {
+        "ess_xh": 2.5
+      },
+      "floor_mwh": 154.5755628648483,
+      "demand_mwh": 293.1856072361516,
+      "available_mwh": 137.9433777046366,
+      "export_samples": 0,
+      "study_sha256": "32346461f2f11181d8cddb1e0ceb095f7cb79559bbd6ed3aa0915b6d1a8f52e3"
+    },
+    {
+      "name": "huaziping",
+      "seconds": 14.736146800103597,
+      "inputs_sha256": "9775875fe2369b60958dcb9a012680cf8131e616ed502dd08aaef44d7ab98f9c",
+      "npz_sha256": "7fcc63818167fb344b6573c73e7d916b6164684640da8d131a9e304f7124b113",
+      "minute_sha256": "c1ffbd106bbc0003569201f19c6620a29fc5afadccf13b1c6b805295363b9781",
+      "sampling": {
+        "seed": 20261110,
+        "correlation_seconds": 30,
+        "load_fraction": 0.002,
+        "renewable_fraction": 0.01,
+        "version": "native-second-input-v1",
+        "step_seconds": 10,
+        "common_fraction": 0.4,
+        "source": "Synthetic research sensitivity parameters; not field calibrated"
+      },
+      "purchased_mwh": 39.1243591756734,
+      "cost_cny": 25367.75059411993,
+      "violations": 1440,
+      "terminal": {},
+      "floor_mwh": 38.969020850015745,
+      "demand_mwh": 61.19908578946537,
+      "available_mwh": 22.230064939449623,
+      "export_samples": 0,
+      "study_sha256": "b5319431318ed1acd3f0e0d4d20e6f3005df6805167041b7f289948d153d58db"
+    },
+    {
+      "name": "pingqiao",
+      "seconds": 14.781169099966064,
+      "inputs_sha256": "27b506c81e29e5182a522caae8b7574837e43e11e0d7c519599320172a30f34a",
+      "npz_sha256": "007ea5dd0c461af0feb4b3449f1c2575d91e1e84b7ee633e52d56ae89c269d11",
+      "minute_sha256": "c8106dfa08f51f37b01bbfa0af50af00e98feb0c770d317d62ae1e832e345ccc",
+      "sampling": {
+        "seed": 20261110,
+        "correlation_seconds": 30,
+        "load_fraction": 0.002,
+        "renewable_fraction": 0.01,
+        "version": "native-second-input-v1",
+        "step_seconds": 10,
+        "common_fraction": 0.4,
+        "source": "Synthetic research sensitivity parameters; not field calibrated"
+      },
+      "purchased_mwh": 37.02663728746342,
+      "cost_cny": 23817.37882772984,
+      "violations": 0,
+      "terminal": {},
+      "floor_mwh": 36.979161819410265,
+      "demand_mwh": 59.593658657342,
+      "available_mwh": 22.614496837931732,
+      "export_samples": 0,
+      "study_sha256": "33cd092480158296216a34123f153aa9c5539b9b5889f04d759de17285d056b7"
+    },
+    {
+      "name": "yushu",
+      "seconds": 10.532736700028181,
+      "inputs_sha256": "8534d34fb62ca1f6e45791a8d2ad3a9f9d3215c32bfde514bb8621c347ae2289",
+      "npz_sha256": "74b257fd0d5eec13825f58b69d9443afa82dee2b723471430994bcce86cfa7de",
+      "minute_sha256": "403bf264aa978e170489685d14e261c114be64e5cdfde9af034f3856de66b609",
+      "sampling": {
+        "seed": 20261110,
+        "correlation_seconds": 30,
+        "load_fraction": 0.002,
+        "renewable_fraction": 0.01,
+        "version": "native-second-input-v1",
+        "step_seconds": 10,
+        "common_fraction": 0.4,
+        "source": "Synthetic research sensitivity parameters; not field calibrated"
+      },
+      "purchased_mwh": 142.9931262370717,
+      "cost_cny": 96159.24926487393,
+      "violations": 0,
+      "terminal": {},
+      "floor_mwh": 142.6601390809403,
+      "demand_mwh": 165.09024864922097,
+      "available_mwh": 22.43010956828067,
+      "export_samples": 0,
+      "study_sha256": "4026291c985b799db97c6c082dc1a2fd51d16399b28c79db43c59b81859d1417"
+    },
+    {
+      "name": "shaji",
+      "seconds": 37.478647099924274,
+      "inputs_sha256": "e87565253a8676de6d43288f077dd50b226bfc1e45e1c1c4acdb16336e8c6ca2",
+      "npz_sha256": "2b9426c2c185d48304dc9c742f68f3a7cd17eb3e59e67ab72a51b3b0953137e9",
+      "minute_sha256": "fa419770642aa055a33bebb573298220c1e42b37eb713a14b9a2396898efd3ca",
+      "sampling": {
+        "seed": 20261110,
+        "correlation_seconds": 30,
+        "load_fraction": 0.002,
+        "renewable_fraction": 0.01,
+        "version": "native-second-input-v1",
+        "step_seconds": 10,
+        "common_fraction": 0.4,
+        "source": "Synthetic research sensitivity parameters; not field calibrated"
+      },
+      "purchased_mwh": 188.83368669542176,
+      "cost_cny": 115554.54949631519,
+      "violations": 0,
+      "terminal": {
+        "ess_px": 0.9999999999998401,
+        "ess_ya": 0.9999999999998401,
+        "ess_yq": 0.9999999999998401,
+        "ess_lp": 1.5000000000001403
+      },
+      "floor_mwh": 186.79310742361156,
+      "demand_mwh": 316.2602271425178,
+      "available_mwh": 128.2671197189059,
+      "export_samples": 0,
+      "study_sha256": "a307c1d69a4c687fe61313126c867b9fa49f64c04e95268c2772c90ff26d1ce5"
+    },
+    {
+      "name": "xinzhai",
+      "seconds": 34.38463280000724,
+      "inputs_sha256": "9697f85e6543e80845c22c548b11893e1324098208ab45de185f499bd6e81a0c",
+      "npz_sha256": "e9ccfdf984e7680ab668c2a567a76049a22721a38380d9688731760574a34c40",
+      "minute_sha256": "ec38ee6f9e79863a21daf50232e81fc0a9414b80eebf004bac89f74d7605147c",
+      "sampling": {
+        "seed": 20261110,
+        "correlation_seconds": 30,
+        "load_fraction": 0.002,
+        "renewable_fraction": 0.01,
+        "version": "native-second-input-v1",
+        "step_seconds": 10,
+        "common_fraction": 0.4,
+        "source": "Synthetic research sensitivity parameters; not field calibrated"
+      },
+      "purchased_mwh": 489.95491597122924,
+      "cost_cny": 331862.2041994978,
+      "violations": 436,
+      "terminal": {
+        "ess_by": 0.9999999999998401,
+        "ess_wt": 0.9999999999998401,
+        "ess_wy": 1.9999999999996803
+      },
+      "floor_mwh": 484.56771012622215,
+      "demand_mwh": 594.2498735047475,
+      "available_mwh": 108.6154967118581,
+      "export_samples": 0,
+      "study_sha256": "ee08683df9fa7e361b3611f3532c77ebc4197bfff4f3964b0b086a3364362233"
+    }
+  ]
+}

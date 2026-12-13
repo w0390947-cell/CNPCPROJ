@@ -12,13 +12,14 @@ from oilfield_energy.modules.control.api import (
 from oilfield_energy.modules.control.contracts import (
     BalancePolicy,
 )
+from oilfield_energy.modules.dispatch.api import purchased_energy_choice
 from oilfield_energy.modules.power_flow.api import (
     refine_ac_balance_certificate,
 )
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
 from oilfield_energy.modules.resources.api import (
-    validate_device_box,
     midpoint_state,
+    validate_device_box,
 )
 from oilfield_energy.modules.resources.contracts import (
     DeviceBox,
@@ -35,6 +36,7 @@ from .allocation import (
     future_model,
     intervention_score,
     participation,
+    renewable_regulators,
 )
 from .certificates import (
     certify_unified_plan,
@@ -48,8 +50,9 @@ from .contracts_unified import (
     UnifiedDomain,
     UnifiedPlanCertificate,
 )
-from .economics import admitted_policy_cost
+from .economics import admitted_policy_economics
 from .load_dynamics import path_forecast
+from .network import affine_transition_network_box
 from .task_allocation import terminal_task_allocation
 from .tracking_endpoint import certify_balance_endpoint, reference_losses
 
@@ -176,10 +179,18 @@ def _certify_strategy(
     if end <= start or not start < deadline <= end and deadline > start:
         raise ValueError("tracking horizon does not cover its deadline")
     _, preferred_p, preferred_q = tracking_goals(domain, start, end, nominal)
+    renewable = renewable_regulators(domain, initial, start, end)
     p_reg, q_reg, shared, dynamic = allocation_options(
-        domain, (preferred_p, preferred_q)
+        domain, (preferred_p, preferred_q), renewable
     )[construction]
-    goal, _, _ = tracking_goals(domain, start, end, nominal, (p_reg, q_reg))
+    # Keep the planner's original command in the admission and tracking records.
+    allocation_base = nominal
+    if p_reg in renewable:
+        allocation_base = nominal.model_copy(update={"p_mw": tuple(
+            0.0 if r.kind == "storage" else value
+            for r, value in zip(domain.devices.resources, nominal.p_mw, strict=True)
+        )})
+    goal, _, _ = tracking_goals(domain, start, end, allocation_base, (p_reg, q_reg))
     goal = terminal_task_allocation(domain, initial, start, end, target[0], goal, p_reg)
     # Reach the balancing regulator's operating point before its promise starts.
     # Approaching the economic PCS extreme instead can leave a full-power jump
@@ -222,7 +233,7 @@ def _certify_strategy(
         total_p, total_q = total_load(domain, k, False), total_load(domain, k, True)
         if dynamic:
             minute_goal, _, _ = tracking_goals(
-                domain, k, min(end, k + 1), nominal, (p_reg, q_reg)
+                domain, k, min(end, k + 1), allocation_base, (p_reg, q_reg)
             )
             minute_goal = terminal_task_allocation(
                 domain, initial, start, end, target[0], minute_goal, p_reg
@@ -294,9 +305,8 @@ def _certify_strategy(
         validate_device_box(device_model_at(domain, k + 1), transition.endpoint)
         if domain.protected_energy_schedule is not None:
             domain.protected_energy_schedule.check_energy(k + 1, transition.endpoint)
-        network = unified_network_box(
-            domain, transition.path, path_forecast(domain, k), reusable=True
-        )
+        forecast = path_forecast(domain, k)
+        network = unified_network_box(domain, transition.path, forecast, reusable=True)
         if (
             policy.net_p_mw is not None
             and policy.net_q_mvar is not None
@@ -338,9 +348,19 @@ def _certify_strategy(
                 high=upper(max(source_q[1], F(policy.net_q_mvar)) + q_drift),
             )
             network = refine_ac_balance_certificate(domain.network, network, np, nq)
-        if not network.certified:
-            raise ValueError("tracking policy path AC certificate: " + network.reason)
-        digest.update(network.model_dump_json().encode())
+        checked = network
+        if (
+            not network.certified
+            and domain.research.pace_finite_energy_return
+            and domain.finite_backup is not None
+        ):
+            checked = affine_transition_network_box(
+                domain, box, transition.endpoint, forecast,
+                maximum_bisections=domain.research.finite_backup_ac_bisections,
+            )
+        if not checked.certified:
+            raise ValueError("tracking policy path AC certificate: " + checked.reason)
+        digest.update(checked.model_dump_json().encode())
         policies.append(policy)
         box = transition.endpoint
         tubes.append(box)
@@ -387,11 +407,16 @@ def certify_tracking_target(
     *,
     require_task: bool = True,
 ) -> UnifiedPlanCertificate:
-    build = (
-        _cached_tracking_target
-        if isinstance(initial, TubeBox)
-        else _certify_tracking_target
-    )
+    build = _certify_tracking_target
+    if isinstance(initial, TubeBox):
+        try:
+            hash(domain)
+        except TypeError:
+            # Opening availability is a mapping and participates in the proof.
+            # Run the same certification without caching a mutable input.
+            pass
+        else:
+            build = _cached_tracking_target
     return build(
         domain,
         initial,
@@ -424,7 +449,9 @@ def _certify_tracking_target(
     _, p, q = tracking_goals(domain, start, end, nominal)
     trials: list[AllocationTrial] = []
     candidates: list[tuple[float, float, int, UnifiedPlanCertificate]] = []
-    for index, _ in enumerate(allocation_options(domain, (p, q))):
+    energy_first = domain.economic_objective == "purchased_energy"
+    renewable = renewable_regulators(domain, initial, start, end)
+    for index, _ in enumerate(allocation_options(domain, (p, q), renewable)):
         try:
             plan = _certify_strategy(
                 domain,
@@ -446,7 +473,7 @@ def _certify_tracking_target(
             point_initial = all(
                 x.low == x.high for x in (*initial.p_mw, *initial.q_mvar, *energy)
             )
-            cost = admitted_policy_cost(domain, plan) if point_initial else None
+            cost, purchased = admitted_policy_economics(domain, plan) if point_initial else (None, None)
         except ValueError as exc:
             trials.append(
                 AllocationTrial(
@@ -460,6 +487,7 @@ def _certify_tracking_target(
                     status="certified",
                     intervention=intervention,
                     economic_cost_cny=cost,
+                    forecast_purchased_mwh=purchased if energy_first else None,
                 )
             )
             candidates.append((intervention, cost or 0.0, index, plan))
@@ -470,7 +498,10 @@ def _certify_tracking_target(
         raise ValueError(
             f"allocation search construction_unproven ({len(trials)} attempts): {reasons}"
         )
-    plan = min(candidates, key=lambda x: x[:3])[3]
+    scores = [(x.forecast_purchased_mwh, x.economic_cost_cny or 0.0, x.construction)
+              for x in trials if x.forecast_purchased_mwh is not None]
+    selected = purchased_energy_choice(scores) if scores else min(candidates, key=lambda x: x[:3])[2]
+    plan = next(candidate for _, _, index, candidate in candidates if index == selected)
     assert plan.tracking is not None
     return plan.model_copy(
         update={

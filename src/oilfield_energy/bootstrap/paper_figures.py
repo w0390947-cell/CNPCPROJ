@@ -1,39 +1,40 @@
 """Replay and archive paper trace figures with recoverable inputs and hashes."""
 
 import argparse
+import json
+import platform
 from collections.abc import Sequence
 from hashlib import sha256
 from importlib.metadata import version
-import json
 from pathlib import Path
-import platform
 
+from oilfield_energy.modules.reporting.contracts import PlotSource
+from oilfield_energy.modules.resources.contracts import ValidationObjectSettings
+from oilfield_energy.workflows.baseline_study.api import (
+    IndependentObject,
+    comparison_identity,
+    evaluate_service_delivery,
+    replay_study,
+    verify_assessment_identity,
+)
 from oilfield_energy.workflows.baseline_study.contracts import (
+    PaperAssessment,
     StudyInput,
     StudyResult,
-    PaperAssessment,
-)
-from oilfield_energy.workflows.baseline_study.api import (
-    replay_study,
-    IndependentObject,
-    evaluate_service_delivery,
-    verify_assessment_identity,
-    comparison_identity,
 )
 from oilfield_energy.workflows.paper_reporting.api import (
-    study_trace_plot,
     comparison_trace_plot,
     observation_panels,
+    study_trace_plot,
 )
-from oilfield_energy.modules.resources.contracts import ValidationObjectSettings
-from .adapters.source_snapshot import source_digest
-from .adapters.paper_plot_files import render_pages
-from oilfield_energy.modules.reporting.contracts import PlotSource
+
 from .adapters.paper_figure_inputs import (
-    read_comparison_traces,
     FigureComparisonSet,
     FigureTraceFiles,
+    read_comparison_traces,
 )
+from .adapters.paper_plot_files import render_pages
+from .adapters.source_snapshot import source_digest
 
 
 def main(argv: Sequence[str]) -> None:

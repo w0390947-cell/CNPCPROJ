@@ -2,7 +2,9 @@
 """Independent numerical objects; these records never grant execution safety."""
 
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
+
 from .contracts_device import TubeState
 
 

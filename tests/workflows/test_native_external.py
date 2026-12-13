@@ -65,6 +65,13 @@ def test_native_generator_is_continuous_bounded_and_reproducible():
         pv_available=(),
     )
     first = generate_external_cycle(plant, model, ("b",), 0)
+    reseeded = SecondInputPolicy(seed=12345)
+    assert generate_external_cycle(plant, model, ("b",), 0, policy=reseeded).samples != first.samples
+    shifted = SecondInputPolicy(correlation_seconds=17)
+    other = generate_external_cycle(plant, model, ("b",), 0, policy=shifted)
+    assert other.samples[0] == first.samples[0]
+    assert other.samples[17].load_p_mw == first.samples[30].load_p_mw
+    assert other.samples[18] != first.samples[18]
     independent = SecondInputPolicy(common_fraction=0)
     a, b = (generate_external_cycle(plant, model, ("b",), 0, region=name, policy=independent)
             for name in ("A", "B"))

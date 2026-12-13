@@ -61,12 +61,13 @@ def _prepare(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
         raise FileExistsError(args.output)
 
     # Load numerical adapters only for explicit preparation, never for inventory.
-    from .adapters.experiment_inputs import prepare_recovery_scenario
-    from .adapters.service_inputs import prepare_service_scenario
     from oilfield_energy.workflows.baseline_study.api import (
         compare_service_claims,
         service_state_frames,
     )
+
+    from .adapters.experiment_inputs import prepare_recovery_scenario
+    from .adapters.service_inputs import prepare_service_scenario
 
     start = perf_counter()
     if spec.experiment == "E5":

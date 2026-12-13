@@ -2,8 +2,11 @@
 """Independent-object numerical refinement; no closed-loop safety inference."""
 
 from typing import Literal
+
 from pydantic import Field
+
 from oilfield_energy.modules.resources.contracts import ValidationObjectSettings
+
 from .contracts_experiment import ExperimentValue
 
 

@@ -1,12 +1,14 @@
 # pyright: strict
 """Convex storage recourse and dual supporting cuts for the SAFCF adaptation."""
 
-from typing import Protocol, cast
 from collections.abc import Sequence
 from math import isfinite
+from typing import Protocol, cast
+
 import cvxpy as cp
 import numpy as np
-from ..contracts_safcf import StorageRecourse, RecourseEstimate
+
+from ..contracts_safcf import RecourseEstimate, StorageRecourse
 
 
 class _ScalarSolve(Protocol):

@@ -3,8 +3,6 @@
 # pyright: strict
 from typing import Literal
 
-from oilfield_energy.modules.studies.contracts import DeviceCommandEvent, DeviceCommandReceipt, ExecutionTrace
-
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from oilfield_energy.modules.dispatch.contracts import (
@@ -14,6 +12,7 @@ from oilfield_energy.modules.dispatch.contracts import (
 )
 from oilfield_energy.modules.power_flow.contracts import (
     ACBoxCertificate,
+    ACPathCertificate,
     PowerInterval,
     RadialEnvelope,
 )
@@ -23,8 +22,13 @@ from oilfield_energy.modules.resources.contracts import (
     DeviceState,
     MultiDeviceModel,
     MultiDeviceState,
-    TubeCommand,
     StartupAssessment,
+    TubeCommand,
+)
+from oilfield_energy.modules.studies.contracts import (
+    DeviceCommandEvent,
+    DeviceCommandReceipt,
+    ExecutionTrace,
 )
 
 from .contracts_reserve import (
@@ -44,8 +48,15 @@ class ClusterSafetyPolicy(SafetyValue):
     wind_nameplate_error: float = Field(default=0.05, ge=0, lt=1)
     pv_nameplate_error: float = Field(default=0.15, ge=0, lt=1)
     maximum_return_minutes: int = Field(default=90, ge=1, le=240)
+    recover_storage_schedule: bool = Field(default=False, exclude_if=lambda value: not value)
+    group_native_ac: bool = Field(default=False, exclude_if=lambda value: not value)
+    loss_recovery_minutes: int = Field(default=2, ge=1, le=10, exclude_if=lambda value: value == 2)
     within_minute: Literal["zero_order_hold"] = "zero_order_hold"
     replay_external_excursions: bool = Field(default=False, exclude_if=lambda value: not value)
+    finite_affine_ac: bool = Field(default=False, exclude_if=lambda value: not value)
+    finite_affine_ac_bisections: int = Field(
+        default=0, ge=0, le=5, exclude_if=lambda value: value == 0,
+    )
     device_intersample: Literal["linear_all_channels"] = "linear_all_channels"
     initial_condition: Literal[
         "case_energy_idle_resources", "case_energy_declared_resources"
@@ -56,6 +67,14 @@ class ClusterSafetyPolicy(SafetyValue):
     source: str = (
         "可配置软件研究边界：负荷±2.5%，风电/光伏可用下界扣除额定5%/15%；非现场定值"
     )
+
+    @model_validator(mode="after")
+    def affine_proof_scope(self) -> "ClusterSafetyPolicy":
+        if self.recover_storage_schedule and self.terminal_boundary != "study_end":
+            raise ValueError("storage recovery requires a finite study")
+        if self.finite_affine_ac_bisections and not self.finite_affine_ac:
+            raise ValueError("AC bisection requires finite affine AC verification")
+        return self
 
 
 class ClusterForecast(SafetyValue):
@@ -73,6 +92,13 @@ class ClusterRegionDomain(SafetyValue):
     initial: DeviceState
     required_reserve_mw: float = Field(ge=0)
     recovery_deadline_minute: int = Field(ge=0)
+    required_receiving_branches: tuple[int, ...] = Field(default=(), exclude_if=lambda value: not value)
+
+    required_parent_receiving_branches: tuple[int, ...] = Field(default=(), exclude_if=lambda value: not value)
+
+    @property
+    def receiving_scope(self) -> tuple[int, ...]:
+        return self.required_receiving_branches + self.required_parent_receiving_branches
 
     @model_validator(mode="after")
     def axes(self) -> "ClusterRegionDomain":
@@ -96,6 +122,11 @@ class ClusterRegionDomain(SafetyValue):
             raise ValueError("cluster safety domain axes/model differ")
         if any(a < 0 for f in self.forecasts for a in f.available_mw):
             raise ValueError("negative generation availability")
+        branches = self.receiving_scope
+        if len(set(branches)) != len(branches) or any(
+            not 0 <= index < len(self.network.branches) for index in branches
+        ):
+            raise ValueError("regional receiving scope must name distinct in-service branches")
         return self
 
 
@@ -137,6 +168,10 @@ class ClusterSafetyDomain(SafetyValue):
                 raise ValueError("finite cluster backup requires independent fleet devices without a reserve product")
         elif self.energy_targets:
             raise ValueError("cluster backup energy targets require the finite study boundary")
+        if self.policy.terminal_boundary != "study_end" and any(r.receiving_scope for r in self.regions):
+            raise ValueError("cluster receiving scope requires the finite study boundary")
+        if self.policy.finite_affine_ac and self.policy.terminal_boundary != "study_end":
+            raise ValueError("affine cluster AC verification requires a finite study")
         storage = {
             (r.region, item.resource_id): item.energy_mwh for r in self.regions
             if isinstance(r.devices, MultiDeviceModel) for item in r.devices.storages
@@ -153,9 +188,16 @@ class JointPathCertificate(SafetyValue):
     minute: int = Field(ge=0)
     endpoints: tuple[DeviceBox, ...]
     paths: tuple[DeviceBox, ...]
-    networks: tuple[ACBoxCertificate, ...]
+    networks: tuple[ACBoxCertificate | ACPathCertificate, ...]
     pcc_p_mw: PowerInterval
     pcc_q_mvar: PowerInterval
+    receiving_lower_mw_by_region: dict[str, dict[int, float]] = Field(
+        default_factory=dict, exclude_if=lambda value: not value,
+    )
+
+    parent_receiving_branches_by_region: dict[str, tuple[int, ...]] = Field(
+        default_factory=dict, exclude_if=lambda value: not value,
+    )
 
     @model_validator(mode="after")
     def complete(self) -> "JointPathCertificate":
@@ -166,6 +208,15 @@ class JointPathCertificate(SafetyValue):
             or any(not x.certified for x in self.networks)
         ):
             raise ValueError("joint path requires every regional network certificate")
+        if any(
+            not name or not bounds or any(index < 0 or value < 0 for index, value in bounds.items())
+            for name, bounds in self.receiving_lower_mw_by_region.items()
+        ):
+            raise ValueError("joint path receiving bounds must be nonnegative on identified lines")
+        for name, parents in self.parent_receiving_branches_by_region.items():
+            receiving = self.receiving_lower_mw_by_region.get(name, {})
+            if not parents or len(set(parents)) != len(parents) or not set(parents).issubset(receiving):
+                raise ValueError("parent terminal identity must match its receiving evidence")
         return self
 
 

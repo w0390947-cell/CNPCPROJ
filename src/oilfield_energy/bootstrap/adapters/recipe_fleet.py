@@ -1,7 +1,10 @@
 """Project historically saved research recipes into executable device-ID profiles."""
 
+from collections.abc import Mapping
 from dataclasses import replace
 
+import numpy as np
+from numpy.typing import NDArray
 from pydantic import TypeAdapter
 
 from oilfield_energy.workflows.research_case.api import profile_energy_events
@@ -34,14 +37,11 @@ from .single_fleet_input import (
 )
 
 
-def uses_recipe_fleet(request: dict, pcc_target: object) -> bool:
+def uses_recipe_fleet(request: Mapping[str, object], pcc_target: object) -> bool:
     return (
         request.get("scenario_type", "single_microgrid") == "single_microgrid"
         and request.get("single_research") is None
-        and (
-            pcc_target is not None
-            or request.get("single_boundary") is None
-        )
+        and (pcc_target is not None or request.get("single_boundary") is None)
     )
 
 
@@ -50,20 +50,37 @@ def packaged_single_profile(region: str, periods: int) -> FleetProfile:
     dataset, digest = load_dataset()
     spec = next((spec for spec in dataset.regions if spec.region_id == region), None)
     if spec is None or not 1 <= periods <= spec.intervals:
-        raise ValueError("packaged single simulation needs a known region and 1 to 96 quarter-hour intervals")
+        raise ValueError(
+            "packaged single simulation needs a known region and 1 to 96 quarter-hour intervals"
+        )
     recipe = ResearchCase(
-        version="research-case-v1", title=f"{region} 单微网",
-        template_sha256=digest, regions=(spec,), cluster_import_limit_mw=dataset.cluster_import_limit_mw,
+        version="research-case-v1",
+        title=f"{region} 单微网",
+        template_sha256=digest,
+        regions=(spec,),
+        cluster_import_limit_mw=dataset.cluster_import_limit_mw,
     )
     _, profile = compile_recipe_profiles(recipe, digest)[0]
-    study = profile.study.model_copy(update={
-        "p_load_mw": profile.study.p_load_mw[:periods],
-        "q_load_mvar": profile.study.q_load_mvar[:periods],
-        "purchase_price": profile.study.purchase_price[:periods],
-        "wind": tuple(r.model_copy(update={"available_mw": r.available_mw[:periods]}) for r in profile.study.wind),
-        "pv": tuple(r.model_copy(update={"available_mw": r.available_mw[:periods]}) for r in profile.study.pv),
-    })
-    return replace(profile, study=study, storage_energy_events=profile_energy_events(study, profile.region.id, None))
+    study = profile.study.model_copy(
+        update={
+            "p_load_mw": profile.study.p_load_mw[:periods],
+            "q_load_mvar": profile.study.q_load_mvar[:periods],
+            "purchase_price": profile.study.purchase_price[:periods],
+            "wind": tuple(
+                r.model_copy(update={"available_mw": r.available_mw[:periods]})
+                for r in profile.study.wind
+            ),
+            "pv": tuple(
+                r.model_copy(update={"available_mw": r.available_mw[:periods]})
+                for r in profile.study.pv
+            ),
+        }
+    )
+    return replace(
+        profile,
+        study=study,
+        storage_energy_events=profile_energy_events(study, profile.region.id, None),
+    )
 
 
 def compile_recipe_profiles(
@@ -72,7 +89,7 @@ def compile_recipe_profiles(
 ) -> tuple[tuple[str, FleetProfile], ...]:
     case = compile_case(saved)
     by_region = {spec.region_id: spec for spec in saved.regions}
-    profiles = []
+    profiles: list[tuple[str, FleetProfile]] = []
     for grid in case.microgrids:
         spec = by_region[grid.name]
         model = grid.network_model_v2
@@ -83,12 +100,10 @@ def compile_recipe_profiles(
         identity = FleetRegion(
             id=grid.name,
             nodes=tuple(
-                FleetBus(bus.bus_id, bus.name, bus.nominal_voltage_kv)
-                for bus in model.buses
+                FleetBus(bus.bus_id, bus.name, bus.nominal_voltage_kv) for bus in model.buses
             ),
             branches=tuple(
-                FleetBranch(branch.from_bus_id, branch.to_bus_id)
-                for branch in model.branches
+                FleetBranch(branch.from_bus_id, branch.to_bus_id) for branch in model.branches
             ),
             resources=tuple(
                 FleetAsset(
@@ -103,20 +118,14 @@ def compile_recipe_profiles(
                         if device.kind == "svg"
                         else device.p_max_mw
                     ),
-                    energy_mwh=spec.storage.energy_mwh
-                    if device.kind == "storage"
-                    else None,
+                    energy_mwh=spec.storage.energy_mwh if device.kind == "storage" else None,
                 )
                 for device in spec.resources
                 if device.resource_id not in saved.disabled_resources
                 and (
                     device.kind not in ("wind", "pv")
                     or device.bus_id
-                    in (
-                        grid.wind_available_mw
-                        if device.kind == "wind"
-                        else grid.pv_available_mw
-                    )
+                    in (grid.wind_available_mw if device.kind == "wind" else grid.pv_available_mw)
                 )
             ),
         )
@@ -174,7 +183,7 @@ def compile_recipe_profiles(
         )
         buses = tuple(bus.bus_id for bus in model.buses)
 
-        def loads(values):
+        def loads(values: Mapping[str, NDArray[np.generic]]) -> tuple[tuple[float, ...], ...]:
             return tuple(
                 tuple(float(values[bus][i]) if bus in values else 0.0 for bus in buses)
                 for i in range(len(price))
@@ -201,9 +210,7 @@ def compile_recipe_profiles(
             forecast_interpolation="linear",
             terminal_energy_tolerance_mwh=case.assumptions.terminal_energy_tolerance_mwh,
             rolling_horizon_intervals=spec.rolling_horizon_intervals,
-            assumptions={
-                "来源": f"由已保存的研发算例 {revision} 的接线、装机和预测输入计算。"
-            },
+            assumptions={"来源": f"由已保存的研发算例 {revision} 的接线、装机和预测输入计算。"},
         )
         profiles.append((grid.name, FleetProfile(profile, identity, revision)))
     return tuple(profiles)
@@ -211,7 +218,7 @@ def compile_recipe_profiles(
 
 def executable_recipe(saved: ResearchCase, revision: str) -> NetworkResearchCase:
     compiled = compile_recipe_profiles(saved, revision)
-    regions = []
+    regions: list[InventoryRegion] = []
     for (_, profile), spec in zip(compiled, saved.regions, strict=True):
         identity = profile.region
         assert isinstance(identity, FleetRegion)
@@ -220,31 +227,79 @@ def executable_recipe(saved: ResearchCase, revision: str) -> NetworkResearchCase
         branches = network.get("branches")
         if not isinstance(branches, list):
             raise ValueError("compiled network is missing its branch inventory")
-        regions.append(InventoryRegion(
-            id=identity.id, title=title, boundary="研发算例声明的运行边界", notes=[],
-            nodes=[InventoryNode(id=node.id, station=title, name=node.name,
-                                 voltage_kv=node.voltage_kv, external=node.id == network["pcc_bus_id"])
-                   for node in identity.nodes],
-            branches=[InventoryBranch.model_validate({
-                "name": branch["branch_id"], "start": branch["from_bus_id"], "end": branch["to_bus_id"],
-                "rating_mva": branch.get("s_max_mva"), "source": "原研发算例接线",
-            }) for branch in branches if isinstance(branch, dict)],
-            resources=[InstalledResource(id=d.id, name=d.name, node=d.node, kind=d.kind,
-                                         capacity=d.capacity, energy_mwh=d.energy_mwh, source="原研发算例设备")
-                       for d in identity.resources],
-            impedances=[], meters=[], diagram_caption="研发算例单线图", diagram_width=1, diagram_height=1,
-        ))
+        regions.append(
+            InventoryRegion(
+                id=identity.id,
+                title=title,
+                boundary="研发算例声明的运行边界",
+                notes=[],
+                nodes=[
+                    InventoryNode(
+                        id=node.id,
+                        station=title,
+                        name=node.name,
+                        voltage_kv=node.voltage_kv,
+                        external=node.id == network["pcc_bus_id"],
+                    )
+                    for node in identity.nodes
+                ],
+                branches=[
+                    InventoryBranch.model_validate(
+                        {
+                            "name": branch["branch_id"],
+                            "start": branch["from_bus_id"],
+                            "end": branch["to_bus_id"],
+                            "rating_mva": branch.get("s_max_mva"),
+                            "source": "原研发算例接线",
+                        }
+                    )
+                    for branch in branches
+                    if isinstance(branch, dict)
+                ],
+                resources=[
+                    InstalledResource(
+                        id=d.id,
+                        name=d.name,
+                        node=d.node,
+                        kind=d.kind,
+                        capacity=d.capacity,
+                        energy_mwh=d.energy_mwh,
+                        source="原研发算例设备",
+                    )
+                    for d in identity.resources
+                ],
+                impedances=[],
+                meters=[],
+                diagram_caption="研发算例单线图",
+                diagram_width=1,
+                diagram_height=1,
+            )
+        )
     studies = {name: profile.study for name, profile in compiled}
     cluster = len(regions) > 1
     return NetworkResearchCase(
-        version="research-network-v1", title=saved.title,
-        network=NetworkInventory(version="network-inventory-v1", title=saved.title,
-                                 members=list(studies), regions=regions, ties=[],
-                                 sources=[InventorySource(filename="研发算例输入", sha256=revision)]),
-        member_cases=[], fleet_profile=None if cluster else next(iter(studies.values())),
+        version="research-network-v1",
+        title=saved.title,
+        network=NetworkInventory(
+            version="network-inventory-v1",
+            title=saved.title,
+            members=list(studies),
+            regions=regions,
+            ties=[],
+            sources=[InventorySource(filename="研发算例输入", sha256=revision)],
+        ),
+        member_cases=[],
+        fleet_profile=None if cluster else next(iter(studies.values())),
         region_profiles=studies if cluster else {},
-        cluster_limits=(FleetClusterLimits(import_limit_mw=saved.cluster_import_limit_mw,
-                                          min_power_factor=0.95, source="原研发算例集群受电上限")
-                        if cluster else None),
-        portable=True, source_recipe_sha256=revision,
+        cluster_limits=(
+            FleetClusterLimits(
+                import_limit_mw=saved.cluster_import_limit_mw,
+                min_power_factor=0.95,
+                source="原研发算例集群受电上限",
+            )
+            if cluster
+            else None
+        ),
+        portable=True,
+        source_recipe_sha256=revision,
     )

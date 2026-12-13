@@ -33,7 +33,13 @@
 | 带逐台设备配置的集群研发算例（包括延安六区） | `service._run_fleet_cluster` 装配联合 SCIP 模型。每个滚动窗口从已执行状态求解各区域的设备指令，逐分钟复核区域交流潮流和并网点合计限值。归档标识为 `fleet-joint-interval-v1`。 |
 | 项目研究模型及其通信故障实验 | `service._run_cluster` 装配 `RollingClusterEngine`，计算协调参考，进行区域落实、可行性恢复和分钟反馈。按归档的算法版本解释 ADMM 残差与迭代记录。 |
 
+逐设备集群在第 0 分钟求解全时域联合参考计划时，先用 Clarabel 在原联合约束下寻找可用起点，再由 SCIP 按配置的经济或网络目标求解。项目研究模型的集中式 SCIP 参考计划使用同样的起点方式。后续滚动、分布式协调与短窗口恢复各自沿用原流程。
+
 两种方式都通过 `ClusterSafetyController` 提交分钟动作，并保留执行状态与后继安全证据。逐设备算例在每个有经济目标的完成节点比较交流并网点 P/Q 与本窗口目标。误差区间完全越限时记为越限，跨越容差边界或缺少目标时记为待证，只在覆盖完整且误差上界全部合格时判为通过。
+
+逐设备有限备用在整分钟独立功率区间因 PCC 功率因数未获证时，可按设备共同线性响应时间重新计算各区域 PCC。全分钟外部负荷区间、设备状态、储能任务及区域和集群限值沿用原检查。该证明由各区域的潮流包络和联合 PCC 校核组成。在逐分钟执行、备用续接和归档重放中使用同一流程。历史未登记此选项的域仍按原规则复算。见[实际校核说明](Native_Second_Inputs.md#实际校核继续与停止)。
+
+有限研究域可以按区域声明必须持续受电的已建模进线。规划装配按母线端点将这一约束传递给集中或分布式求解。联合证明检查计划内连续路径、下一负荷的切换入侧及实测秒级路径，各线下界保存在计划与执行证据中。延安短窗按台账中已映射到区域根进线的计量侧启用了这一范围。联络线的考核端、拓扑与有效电气参数仍以工程核定为准。见[短窗分线验算](optimization-goal/EXPERIMENT_LOG.md#延安正式控制器的分线受电证明)。
 
 执行事件按配置的采样时钟进入实测轨迹。普通设备清单算例可对偏离预测包络的事件逐采样间隔复核物理限值，并从实际终态重新认证后继方案。认证失败时保留已执行记录与原因。承担备用交付的动作继续使用原先承诺的边界和期限。
 
@@ -47,10 +53,9 @@
 |---|---|
 | 网页集群/通信故障、Web worker | 调用共同的仿真服务 |
 | `oilfield-opt cluster` | 调用共同服务，归档完整结果 |
-| `oilfield-opt cluster-batch --input requests.json` | 逐项调用同一归档适配器；失败保留并继续后续研究 |
+| `oilfield-opt cluster-batch --input requests.json` | 逐项启动同一仿真工作进程，共用整批截止时间；预算内保留单项失败并继续 |
 | `oilfield-opt hierarchical` | 命令别名，明确提示语义和输出迁移；可附加一次完整滚动通信故障研究 |
 | `oilfield-opt run` | 保留对照图表，集群执行通过共同服务完成，证据写入 `cluster_rolling/` |
-| `oilfield-opt run --legacy-milp` | 仅近似模型静态对照，明确标为 `reference_only`，不提供滚动执行证书 |
 | `tools/verify_cluster_audit.py` 的 `hierarchy` 模式 | 名称为历史兼容；实际调用当前滚动服务 |
 
 ## 已退役内容
@@ -74,7 +79,7 @@ Python 返回类型。调用者应迁移至 `service.run_simulation(SimulationRe
 ```powershell
 oilfield-opt cluster --steps 8 --output artifacts/cluster-run-001
 oilfield-opt cluster --input request.json --output artifacts/cluster-run-002
-oilfield-opt cluster-batch --input requests.json --output artifacts/cluster-batch-001
+oilfield-opt cluster-batch --input requests.json --output artifacts/cluster-batch-001 --job-deadline 3600
 ```
 
 `request.json` 是与网页一致的 `SimulationRequest`；例如：

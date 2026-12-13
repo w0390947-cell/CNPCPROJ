@@ -21,6 +21,7 @@ from oilfield_energy.workflows.cluster_execution.contracts import ClusterSafetyD
 
 from .contracts_experiment import Profile
 from .contracts_paths import ReserveTrial, TrialPath, TrialStep
+from .physical_scope import single_storage_boxes
 
 
 def trial_step(
@@ -44,8 +45,8 @@ def trial_step(
         for r, b, u in zip(domain.regions, boxes, commands, strict=True)
     )
     endpoints, paths = (
-        tuple(x.endpoint for x in results),
-        tuple(x.path for x in results),
+        single_storage_boxes(tuple(x.endpoint for x in results)),
+        single_storage_boxes(tuple(x.path for x in results)),
     )
     for r, b in zip(domain.regions, endpoints, strict=True):
         validate_device_box(cluster_model_at(r, minute + 1), b)
@@ -118,7 +119,7 @@ def trial_return(
         boxes,
         minute,
         terminal,
-        checker=lambda d, b, u, k: trial_step(d, b, u, k, profile),
+        checker=lambda d, b, u, k: trial_step(d, single_storage_boxes(b), u, k, profile),
     )
     return TrialPath(
         scope="full" if profile in ("full", "A1") else profile,
@@ -127,7 +128,7 @@ def trial_return(
         initial=boxes,
         commands=commands,
         steps=steps,
-        terminal=end,
+        terminal=single_storage_boxes(end),
         terminal_commands=terminal,
         terminal_proof_digest=digest,
     )

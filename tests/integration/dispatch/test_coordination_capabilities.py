@@ -12,9 +12,16 @@ import numpy as np
 import pytest
 
 from oilfield_energy.data import MicrogridData, ModelAssumptions, ProjectCase, Storage
+from oilfield_energy.ac_power_flow import validate_ac_dispatch
 from oilfield_energy.hierarchy_types import ADMMConfig
+from oilfield_energy.misocp_model import solve_case_misocp
+from oilfield_energy.model import solve_case
 from oilfield_energy.modules.dispatch.contracts import DispatchCapabilities
 from oilfield_energy.regional_control import RegionalConvexController
+from oilfield_energy.workflows.simulation.api import (
+    regional_plan_points,
+    validate_dispatch_result,
+)
 
 
 def capability_case() -> ProjectCase:
@@ -52,6 +59,50 @@ def capability_case() -> ProjectCase:
         replace(ModelAssumptions(), dt_hours=1, pf_dispatch_target=0.5),
         20,
     )
+
+
+def _isolated_pcc_case() -> ProjectCase:
+    case = capability_case()
+    grid = replace(
+        case.microgrids[0], wind_available_mw={}, wind_capacity_mw={}, wind_capacity_mva={},
+        wind_q_abs_over_p_max=None, wind_q_abs_max_mvar=None,
+    )
+    return replace(case, microgrids=[grid])
+
+
+@pytest.mark.parametrize("solve", [solve_case, solve_case_misocp])
+def test_one_bus_dispatch_and_independent_ac_assessment_have_zero_branch_metrics(solve):
+    case = _isolated_pcc_case()
+    grid = case.microgrids[0]
+    result = solve(case, [grid.name], storage_enabled=False, time_limit_seconds=15)
+    assert result.success, result.message
+    report = validate_ac_dispatch(case, result, [grid.name])
+    assert report["passed"]
+    row = report["microgrids"][grid.name]
+    assert row["pcc_p_mw"] == pytest.approx([10.0])
+    assert row["maximum_line_loading_pu"] == row["total_loss_mwh"] == 0.0
+    assert row["line_capacity_compliant"]
+    if solve is solve_case_misocp:
+        assert result.microgrids[grid.name]["maximum_cone_relative_gap"] == 0.0
+        assert row["maximum_line_current_squared_difference_mva2"] == 0.0
+
+
+@pytest.mark.parametrize("solve", [solve_case, solve_case_misocp])
+@pytest.mark.parametrize("consumer", ["planning_assessment", "report"])
+def test_one_bus_reference_results_support_downstream_consumers(solve, consumer):
+    case = _isolated_pcc_case()
+    grid = case.microgrids[0]
+    result = solve(case, [grid.name], storage_enabled=False, time_limit_seconds=15)
+    assert result.success, result.message
+    if consumer == "planning_assessment":
+        report = validate_dispatch_result(case, result, [grid.name])
+        region = report["microgrids"][grid.name]
+        assert report["passed"] and region["line_capacity_compliant"]
+        assert region["maximum_line_loading_pu"] == 0.0
+    else:
+        (point,) = regional_plan_points(case, grid, result)
+        assert point.p_grid_optimized_mw == pytest.approx(10.0)
+        assert point.maximum_line_loading_pu == point.active_loss_mw == 0.0
 
 
 def controller(

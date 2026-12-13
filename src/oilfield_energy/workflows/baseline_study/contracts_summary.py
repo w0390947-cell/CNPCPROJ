@@ -2,6 +2,7 @@
 """Independent-run summaries with explicit censoring and missing observations."""
 
 from typing import Literal
+
 from .contracts_experiment import ExperimentValue
 
 

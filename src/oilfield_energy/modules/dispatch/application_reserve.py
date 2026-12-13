@@ -1,12 +1,13 @@
 """DISPATCH-RESERVE-001: forecast-based bidirectional storage headroom."""
 
 # pyright: strict
-from math import isfinite
 from fractions import Fraction
+from math import isfinite
+
 from oilfield_energy.kernel.enclosures import lower, upper
 from oilfield_energy.kernel.intervals import Interval
 
-from .contracts import StorageReservePlan, StorageReservePolicy, ReactivePlanningRow
+from .contracts import ReactivePlanningRow, StorageReservePlan, StorageReservePolicy
 
 
 def reserve_energy_bounds(

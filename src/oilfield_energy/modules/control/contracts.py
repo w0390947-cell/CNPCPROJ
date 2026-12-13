@@ -34,11 +34,42 @@ from oilfield_energy.modules.resources.contracts import (
 )
 
 from .contracts_energy_policy import EnergyReturnPolicy as EnergyReturnPolicy
-from .contracts_policy import MultiDevicePolicyTransition as MultiDevicePolicyTransition
 from .contracts_policy import BalancePolicy as BalancePolicy
+from .contracts_policy import MultiDevicePolicyTransition as MultiDevicePolicyTransition
 from .contracts_policy import PolicyTransition as PolicyTransition
 from .contracts_protection import ProtectionTarget as ProtectionTarget
 from .contracts_protection import ProtectionTargetRecord as ProtectionTargetRecord
+from .contracts_station import (
+    ArbitratedStationCap as ArbitratedStationCap,
+)
+from .contracts_station import (
+    CapIntentAction as CapIntentAction,
+)
+from .contracts_station import (
+    HardProtectionStatus as HardProtectionStatus,
+)
+from .contracts_station import (
+    PccSafetyConstraint as PccSafetyConstraint,
+)
+from .contracts_station import (
+    SafetyAllocationResult as SafetyAllocationResult,
+)
+from .contracts_station import (
+    SignalValidity as SignalValidity,
+)
+from .contracts_station import (
+    StationActuationFeedback as StationActuationFeedback,
+)
+from .contracts_station import (
+    StationCapIntent as StationCapIntent,
+)
+from .contracts_storage_endpoints import (
+    StorageEndpointFailure as StorageEndpointFailure,
+)
+from .contracts_storage_endpoints import (
+    StorageEndpointTracking as StorageEndpointTracking,
+)
+from .contracts_timing import TimeScaleConfig as TimeScaleConfig
 
 
 class DynamicTrackingPolicy(BaseModel):
@@ -156,6 +187,20 @@ class StorageTrackingResult:
     status: StorageTrackingStatus
     version: Literal["storage-tracking-v1"] = "storage-tracking-v1"
     improvement_tolerance_mw: float = STORAGE_TRACKING_IMPROVEMENT_MW
+
+
+@dataclass(frozen=True)
+class ReactiveAllocation:
+    """One deterministic, capability-bounded aggregate-Q allocation."""
+
+    requested_total_mvar: float
+    achieved_total_mvar: float
+    unserved_mvar: float
+    targets_mvar: tuple[tuple[str, float], ...]
+
+    @property
+    def target_by_resource(self) -> dict[str, float]:
+        return dict(self.targets_mvar)
 
 
 @dataclass(frozen=True)

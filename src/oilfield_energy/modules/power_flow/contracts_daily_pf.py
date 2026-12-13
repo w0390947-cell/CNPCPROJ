@@ -1,7 +1,7 @@
 """Declared line terminals and observed daily power-factor evidence."""
 
 from datetime import date
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -43,11 +43,18 @@ class DailyPowerFactorResult(BaseModel, frozen=True):
     ]
 
 
+if TYPE_CHECKING:
+    _DailyThreshold = float
+else:
+    # The wire contract accepts exactly 0.9. Python's static Literal excludes floats.
+    _DailyThreshold = Literal[0.9]
+
+
 class DailyPowerFactorAssessment(BaseModel, frozen=True):
     method: Literal["line-energy-absolute-reactive-v1"] = (
         "line-energy-absolute-reactive-v1"
     )
-    threshold: Literal[0.9] = 0.9
+    threshold: _DailyThreshold = 0.9
     timezone: Literal["Asia/Shanghai"] = "Asia/Shanghai"
     pcc_warning_minutes: int
     rows: tuple[DailyPowerFactorResult, ...]

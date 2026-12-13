@@ -1,0 +1,66 @@
+[
+  {
+    "components": [
+      [
+        "xinghe"
+      ],
+      [
+        "huaziping"
+      ],
+      [
+        "pingqiao"
+      ],
+      [
+        "yushu"
+      ],
+      [
+        "shaji"
+      ],
+      [
+        "xinzhai"
+      ]
+    ],
+    "seconds": 3.18822139990516,
+    "optimal_import_mwh": 728.9122913746772,
+    "ideal_reduction_pct": 4.051000518742509,
+    "max_residual_mw": 3.552713678800501e-15
+  },
+  {
+    "components": [
+      [
+        "xinghe"
+      ],
+      [
+        "yushu"
+      ],
+      [
+        "huaziping",
+        "pingqiao"
+      ],
+      [
+        "shaji",
+        "xinzhai"
+      ]
+    ],
+    "seconds": 2.862239000038244,
+    "optimal_import_mwh": 702.22144418952,
+    "ideal_reduction_pct": 7.564400022396356,
+    "max_residual_mw": 4.496403249731884e-15
+  },
+  {
+    "components": [
+      [
+        "xinghe",
+        "huaziping",
+        "pingqiao",
+        "yushu",
+        "shaji",
+        "xinzhai"
+      ]
+    ],
+    "seconds": 4.187531900010072,
+    "optimal_import_mwh": 662.4536795523313,
+    "ideal_reduction_pct": 12.799154976724648,
+    "max_residual_mw": 9.950373858202965e-15
+  }
+]

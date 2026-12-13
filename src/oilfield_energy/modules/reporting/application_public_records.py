@@ -1,10 +1,12 @@
 """Project public simulation records onto stable site codes without changing source files."""
 
-from functools import lru_cache
-from hashlib import sha256
 import json
 import re
+from functools import lru_cache
+from hashlib import sha256
+from typing import cast, overload
 
+from pydantic import JsonValue
 
 # Feeder and connection names are identifiers too. Use the same mapping for
 # topology keys, device references, chart axes and provenance descriptions.
@@ -64,9 +66,7 @@ for _prefix in ("延安", "延安 ", "延安微网", "延安微网 ", "延安微
 for _group in ("延安两区", "延安两个区域", "延安两座微网", "延安两个微网"):
     ALIASES[_group] = "YA_B、YA_C"
 
-_PATTERN = re.compile(
-    "|".join(map(re.escape, sorted(ALIASES, key=len, reverse=True))), re.I
-)
+_PATTERN = re.compile("|".join(map(re.escape, sorted(ALIASES, key=len, reverse=True))), re.I)
 
 
 def public_text(text: str, region: str = "") -> str:
@@ -91,12 +91,24 @@ def _substitute(text: str, region: str) -> str:
 
 
 def json_bytes(value: object) -> bytes:
-    return json.dumps(
-        value, ensure_ascii=False, separators=(",", ":"), allow_nan=False
-    ).encode()
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
 
 
-def public_record(value, region: str = "", *, digests: dict[str, str] | None = None):
+@overload
+def public_record(
+    value: dict[str, JsonValue], region: str = "", *, digests: dict[str, str] | None = None
+) -> dict[str, JsonValue]: ...
+
+
+@overload
+def public_record(
+    value: JsonValue, region: str = "", *, digests: dict[str, str] | None = None
+) -> JsonValue: ...
+
+
+def public_record(
+    value: JsonValue, region: str = "", *, digests: dict[str, str] | None = None
+) -> JsonValue:
     """Build an independent JSON view. Reject ambiguous keys rather than merging equipment."""
     if isinstance(value, str):
         if digests and value in digests:
@@ -109,34 +121,26 @@ def public_record(value, region: str = "", *, digests: dict[str, str] | None = N
     local = value.get("region_id", value.get("region", value.get("name")))
     if isinstance(local, str) and local in ("SC", "YA_B", "YA_C"):
         region = local
-    output = {}
+    output: dict[str, JsonValue] = {}
     for key, item in value.items():
         public_key = public_text(key, region)
         if public_key in output:
             raise ValueError("代号转换后存在重复字段，需核对对象身份")
         if key in ("input_snapshot_json", "case_source_json") and isinstance(item, str):
-            inside = json.loads(item)
+            inside = cast(JsonValue, json.loads(item))
             projected = public_record(inside, region, digests=digests)
-            output[public_key] = (
-                json_bytes(projected).decode() if projected != inside else item
-            )
+            output[public_key] = json_bytes(projected).decode() if projected != inside else item
         else:
-            child_region = (
-                public_key if public_key in ("SC", "YA_B", "YA_C") else region
-            )
+            child_region = public_key if public_key in ("SC", "YA_B", "YA_C") else region
             output[public_key] = public_record(item, child_region, digests=digests)
-        if (
-            key == "enum"
-            and isinstance(item, list)
-            and all(isinstance(v, str) for v in item)
-        ):
-            output[key] = list(dict.fromkeys(output[key]))
-    if "input_sha256" in output and isinstance(value.get("input_snapshot_json"), str):
-        source = value["input_snapshot_json"]
+        if key == "enum" and isinstance(item, list) and all(isinstance(v, str) for v in item):
+            output[key] = list(dict.fromkeys(cast(list[str], output[key])))
+    source = value.get("input_snapshot_json")
+    if "input_sha256" in output and isinstance(source, str):
         if sha256(source.encode()).hexdigest() != value["input_sha256"]:
             raise ValueError("输入快照摘要不匹配")
         output["input_sha256"] = sha256(
-            output["input_snapshot_json"].encode()
+            cast(str, output["input_snapshot_json"]).encode()
         ).hexdigest()
     return output
 
@@ -147,4 +151,4 @@ def public_json(raw: bytes) -> bytes:
     folded = raw.lower()
     if b"\\u" not in folded and not any(token in folded for token in _NEEDLES):
         return raw
-    return json_bytes(public_record(json.loads(raw)))
+    return json_bytes(public_record(cast(JsonValue, json.loads(raw))))

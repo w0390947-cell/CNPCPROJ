@@ -155,11 +155,18 @@ $RECYCLE.BIN/
 !/docs/architecture/modules.toml
 !/docs/architecture/debt-baseline.toml
 !/docs/architecture/exceptions.toml
+!/docs/architecture/Migration_Plan.md
+!/docs/architecture/Migration_Record.md
+!/docs/architecture/System_Context.md
 !/docs/architecture/baselines/
 /docs/architecture/baselines/*
 !/docs/architecture/baselines/20261108-source-manifest.json
+!/docs/architecture/baselines/README.md
 !/docs/architecture/decisions/
 /docs/architecture/decisions/*
+!/docs/architecture/decisions/0001-field-dataset-files.md
+!/docs/architecture/decisions/0008-device-dynamics.md
+!/docs/architecture/decisions/0009-flow-validity.md
 !/docs3/architecture/decisions/0001-field-dataset-files.md
 !/docs3/architecture/decisions/0008-device-dynamics.md
 !/docs3/architecture/decisions/0009-flow-validity.md
@@ -203,6 +210,14 @@ $RECYCLE.BIN/
 !/docs/architecture/decisions/0089-editable-research-cases.md
 !/docs/architecture/decisions/0090-independent-research-cases.md
 !/docs/architecture/decisions/0091-multidevice-research-execution.md
+!/docs/architecture/decisions/0092-prepared-simulation-inputs.md
+!/docs/architecture/decisions/0100-regional-dispatch-offers.md
+!/docs/architecture/decisions/0101-single-linear-finite-backup.md
+
+!/docs/runbooks/
+/docs/runbooks/*
+!/docs/runbooks/Build_and_Verification.md
+!/docs/runbooks/Local_Project_Archives.md
 
 # Current model descriptions. Verification reports and research drafts stay local.
 !/docs/modeling/
@@ -219,8 +234,10 @@ $RECYCLE.BIN/
 !/docs/modeling/Coordination_Network_Calibration.md
 !/docs/modeling/Coordination_Resource_Capabilities.md
 !/docs/modeling/Device_Capability_Checks.md
+!/docs/modeling/Device_Dynamics.md
 !/docs/modeling/Dynamic_PCC_Tracking.md
 !/docs/modeling/Fair_Baseline_Implementation.md
+!/docs/modeling/Flow_Convergence.md
 !/docs/modeling/Native_Second_Inputs.md
 !/docs/modeling/Network_Candidate_Feedback.md
 !/docs/modeling/Network_Physical_Recovery.md
@@ -242,6 +259,7 @@ $RECYCLE.BIN/
 !/docs/modeling/yanan-reference-network.md
 !/docs/modeling/yanan-optimized-batch.md
 !/docs/modeling/yanan-cluster-objectives.md
+!/docs/modeling/optimization-goal/
 
 /todo/
 

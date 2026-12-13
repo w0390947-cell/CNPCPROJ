@@ -1,22 +1,28 @@
 """Project an immutable research recipe through the existing study and grid adapters."""
 
+import json
+from collections.abc import Mapping
 from dataclasses import dataclass, fields, replace
 from datetime import datetime
-import json
 from math import hypot
+from typing import cast
 
 import numpy as np
+from numpy.typing import NDArray
 from pydantic import TypeAdapter
 
-from oilfield_energy.ac_power_flow import backward_forward_sweep_resolved
-from oilfield_energy.data import ProjectCase
-from oilfield_energy.modules.studies.api import day_ahead_forecast
-from oilfield_energy.modules.studies.contracts import DisturbanceSettings, RegionalStudySpec, SecondInputPolicy
-from oilfield_energy.network_model import (
-    NetworkModelV2,
-    ResolvedNetwork,
+from oilfield_energy.modules.grid.api import (
     assess_network_model,
     validate_legacy_network_alignment,
+)
+from oilfield_energy.modules.grid.contracts import NetworkModelV2, ResolvedNetwork
+from oilfield_energy.modules.power_flow.api import backward_forward_sweep_resolved
+from oilfield_energy.modules.studies.api import day_ahead_forecast
+from oilfield_energy.modules.studies.contracts import (
+    DisturbanceSettings,
+    RegionalStudySpec,
+    SecondInputPolicy,
+    StudySpec,
 )
 from oilfield_energy.workflows.research_case.api import (
     forecast_values,
@@ -26,7 +32,11 @@ from oilfield_energy.workflows.research_case.api import (
     tariff_values,
 )
 from oilfield_energy.workflows.research_case.contracts import ResearchCase
-from oilfield_energy.workflows.research_case.contracts_hour import HourFlow, HourStudyInput
+from oilfield_energy.workflows.research_case.contracts_hour import (
+    HourFlow,
+    HourStudyInput,
+)
+from oilfield_energy.workflows.simulation.contracts_numerical import ProjectCase
 from oilfield_energy.workflows.single_execution.contracts import SingleBoundaryRequest
 
 from .project_dataset import load_dataset
@@ -44,23 +54,20 @@ class ResearchProjectCase(ProjectCase):
         return datetime.fromisoformat(self.declared_start)
 
 
-def read_frozen_recipe(envelope: dict) -> tuple[ResearchCase, str]:
+def read_frozen_recipe(envelope: Mapping[str, object]) -> tuple[ResearchCase, str]:
     if envelope["research_version"] != 1:
         raise ValueError("未知的研发输入版本")
     recipe = ResearchCase.model_validate_json(json.dumps(envelope["case"]))
-    revision = envelope["revision"]
+    revision = cast(str, envelope["revision"])
     frozen_source(recipe, revision)
     if source_digest() != envelope["code_sha256"]:
         raise ValueError("排队期间算法代码已更新，请基于同一算例重新提交")
-    if (
-        envelope.get("runtime_versions")
-        and envelope["runtime_versions"] != research_runtime()
-    ):
+    if envelope.get("runtime_versions") and envelope["runtime_versions"] != research_runtime():
         raise ValueError("排队期间数值运行环境已更新，请基于同一算例重新提交")
     return recipe, revision
 
 
-def load_frozen_input(envelope: dict) -> ProjectCase:
+def load_frozen_input(envelope: Mapping[str, object]) -> ProjectCase:
     # Stored historical jobs retain the exact content identity they originally used.
     recipe, revision = read_frozen_recipe(envelope)
     return replace(compile_case(recipe), dataset_sha256=revision)
@@ -84,11 +91,8 @@ def template(region: str, cluster: bool) -> ResearchCase:
 
 def default_cases() -> tuple[ResearchCase, ...]:
     dataset, digest = load_dataset()
-    regions = tuple(
-        region.model_copy(update={"intervals": 96})
-        for region in dataset.regions
-    )
-    cases = [
+    regions = tuple(region.model_copy(update={"intervals": 96}) for region in dataset.regions)
+    cases: list[tuple[str, tuple[StudySpec, ...]]] = [
         (f"{region.region_id} 单微网算例", (region,)) for region in regions
     ]
     cluster_name = "、".join(region.region_id for region in regions)
@@ -109,9 +113,7 @@ def regional_case(recipe: ResearchCase, spec: RegionalStudySpec) -> ProjectCase:
     if recipe.disabled_resources:
         active = spec.model_dump(mode="json")
         active["resources"] = [
-            r
-            for r in active["resources"]
-            if r["resource_id"] not in recipe.disabled_resources
+            r for r in active["resources"] if r["resource_id"] not in recipe.disabled_resources
         ]
         spec = type(spec).model_validate_json(json.dumps(active))
     allowed = {f.name for f in fields(NetworkModelV2)} - {
@@ -147,22 +149,14 @@ def regional_case(recipe: ResearchCase, spec: RegionalStudySpec) -> ProjectCase:
             else:
                 kind = "wind" if quantity == "wind_available" else "pv"
                 resource = next(
-                    (
-                        r
-                        for r in spec.resources
-                        if r.resource_id == curve.target and r.kind == kind
-                    ),
+                    (r for r in spec.resources if r.resource_id == curve.target and r.kind == kind),
                     None,
                 )
                 if resource is None:
-                    raise ValueError(
-                        f"{curve.filename}: {kind} 设备 {curve.target} 不存在"
-                    )
+                    raise ValueError(f"{curve.filename}: {kind} 设备 {curve.target} 不存在")
                 maximum_mw = resource.p_max_mw
                 bus = resource.bus_id
-            replacements[bus] = forecast_values(
-                curve, spec.intervals, maximum_mw=maximum_mw
-            )
+            replacements[bus] = forecast_values(curve, spec.intervals, maximum_mw=maximum_mw)
         if replacements:
             profiles = profiles.model_copy(
                 update={
@@ -180,7 +174,7 @@ def regional_case(recipe: ResearchCase, spec: RegionalStudySpec) -> ProjectCase:
 
 
 def compile_case(recipe: ResearchCase) -> ProjectCase:
-    parts = []
+    parts: list[ProjectCase] = []
     inputs = (
         ((s, s.regions[0]) for s in member_cases(recipe))
         if recipe.members
@@ -196,9 +190,7 @@ def compile_case(recipe: ResearchCase) -> ProjectCase:
     digest, _ = freeze(recipe)
     combined = replace(
         parts[0],
-        price_cny_per_mwh=np.array(
-            tariff_values(recipe.tariff, len(parts[0].time_hours))
-        )
+        price_cny_per_mwh=np.array(tariff_values(recipe.tariff, len(parts[0].time_hours)))
         if recipe.tariff is not None
         else parts[0].price_cny_per_mwh,
         assumptions=replace(
@@ -223,14 +215,16 @@ def compile_case(recipe: ResearchCase) -> ProjectCase:
 
 
 def target_boundary(
-    recipe: ResearchCase, region: str, target: tuple[float, float],
+    recipe: ResearchCase,
+    region: str,
+    target: tuple[float, float],
     disturbance: DisturbanceSettings | None = None,
 ) -> SingleBoundaryRequest:
     spec = next(r for r in recipe.regions if r.region_id == region)
     mg = regional_case(recipe, spec).microgrids[0]
     policy = SecondInputPolicy(**disturbance.model_dump()) if disturbance else SecondInputPolicy()
 
-    def bounds(values):
+    def bounds(values: NDArray[np.generic]) -> dict[str, float]:
         low, high = float(min(values)), float(max(values))
         return {
             "low": low - abs(low) * policy.load_fraction,
@@ -258,11 +252,9 @@ def target_boundary(
                     "minimum_available_mw": (1 - policy.renewable_fraction)
                     * float(
                         min(
-                            (
-                                mg.wind_available_mw
-                                if r.kind == "wind"
-                                else mg.pv_available_mw
-                            )[r.bus_id]
+                            (mg.wind_available_mw if r.kind == "wind" else mg.pv_available_mw)[
+                                r.bus_id
+                            ]
                         )
                     ),
                 }
@@ -274,11 +266,11 @@ def target_boundary(
     )
 
 
-def inspect_case(case: ProjectCase, period: int = 0) -> list[dict]:
+def inspect_case(case: ProjectCase, period: int = 0) -> list[dict[str, object]]:
     """Fixed injections at one interval with wind/PV at availability and idle PCS/SVG."""
     if not 0 <= period < len(case.time_hours):
         raise ValueError("检查时段超出仿真范围")
-    output = []
+    output: list[dict[str, object]] = []
     for mg in case.microgrids:
         net = validate_legacy_network_alignment(mg)
         quantities = {
@@ -314,12 +306,8 @@ def inspect_case(case: ProjectCase, period: int = 0) -> list[dict]:
                 "pcc_p_mw": flow["pcc_p_mw"] if valid else None,
                 "pcc_q_mvar": flow["pcc_q_mvar"] if valid else None,
                 "loss_mw": flow["loss_mw"] if valid else None,
-                "voltage_pu": dict(zip(mg.buses, flow["voltage_pu"], strict=True))
-                if valid
-                else {},
-                "loading_pu": dict(
-                    zip(flow["line_ids"], flow["line_loading_pu"], strict=True)
-                )
+                "voltage_pu": dict(zip(mg.buses, flow["voltage_pu"], strict=True)) if valid else {},
+                "loading_pu": dict(zip(flow["line_ids"], flow["line_loading_pu"], strict=True))
                 if valid
                 else {},
             }
@@ -327,7 +315,9 @@ def inspect_case(case: ProjectCase, period: int = 0) -> list[dict]:
     return output
 
 
-def resolve_hour_network(data: dict, *, allow_shunts: bool = False) -> ResolvedNetwork:
+def resolve_hour_network(
+    data: Mapping[str, object], *, allow_shunts: bool = False
+) -> ResolvedNetwork:
     model = TypeAdapter(NetworkModelV2).validate_python(data)
     if model.provenance.approved_for_field_use or (model.shunts and not allow_shunts):
         raise ValueError("小时验证仅支持离线研究及无固定并联补偿的网络")
@@ -356,7 +346,7 @@ def inspect_hour_flow(
         pcc_p_mw=pcc_p,
         pcc_q_mvar=pcc_q,
         loss_mw=flow["loss_mw"],
-        maximum_residual_pu=flow["maximum_power_balance_residual_pu"],
+        maximum_residual_pu=cast(float, flow["maximum_power_balance_residual_pu"]),
         voltage_pu=dict(zip((bus.bus_id for bus in network.buses), voltage, strict=True)),
         loading_pu=dict(zip(flow["line_ids"], loading, strict=True)),
         constraints_passed=bool(

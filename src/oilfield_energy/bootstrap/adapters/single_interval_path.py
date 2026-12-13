@@ -10,11 +10,14 @@ from oilfield_energy.modules.dispatch.contracts import (
     PQPlanningWitness,
 )
 from oilfield_energy.modules.power_flow.api import radial_point_observation
+from oilfield_energy.modules.power_flow.contracts import ACBoxCertificate, ACPointObservation
 from oilfield_energy.modules.resources.contracts import TubeCommand
-from oilfield_energy.modules.power_flow.contracts import ACBoxCertificate
 from oilfield_energy.workflows.cluster_execution.contracts import ExecutionCheck
 from oilfield_energy.workflows.single_execution.api import linear_dispatch_network_box
-from oilfield_energy.workflows.single_execution.contracts import UnifiedDomain
+from oilfield_energy.workflows.single_execution.contracts import (
+    SingleForecastEnvelope,
+    UnifiedDomain,
+)
 
 
 def assess_nominal_path(
@@ -23,12 +26,16 @@ def assess_nominal_path(
     witness: PQPlanningWitness,
     certified_held_points: tuple[TubeCommand, ...],
     reject: Callable[[int, int, ACBoxCertificate, float, float], None],
-) -> tuple[float, ExecutionCheck]:
+) -> tuple[float, float, ExecutionCheck]:
     indices = [profile.buses.index(r.bus) for r in domain.devices.resources]
     width = profile.step_minutes
     linear_load = domain.research.forecast_interpolation == "linear"
 
-    def nominal_load(series, period, offset):
+    def nominal_load(
+        series: tuple[tuple[float, ...], ...],
+        period: int,
+        offset: int,
+    ) -> tuple[float, ...]:
         if not linear_load or offset == 0 or period + 1 == len(series):
             return series[period]
         weight = offset / width
@@ -38,7 +45,11 @@ def assess_nominal_path(
         )
 
     @lru_cache(maxsize=256)
-    def point_flow(p_load, q_load, node):
+    def point_flow(
+        p_load: tuple[float, ...],
+        q_load: tuple[float, ...],
+        node: TubeCommand,
+    ) -> ACPointObservation:
         p, q = list(p_load), list(q_load)
         for i, bus in enumerate(indices):
             p[bus] -= node.p_mw[i]
@@ -49,19 +60,17 @@ def assess_nominal_path(
     def sweep(
         first: TubeCommand,
         last: TubeCommand,
-        forecast,
-        begin=Fraction(0),
-        end=Fraction(1),
-        depth=0,
-    ):
+        forecast: SingleForecastEnvelope,
+        begin: Fraction = Fraction(0),
+        end: Fraction = Fraction(1),
+        depth: int = 0,
+    ) -> tuple[ACBoxCertificate, float] | None:
         cert = linear_dispatch_network_box(domain, first, last, forecast, begin, end)
         if cert.certified or depth == 5 or first == last:
             return None if cert.certified else (cert, float((begin + end) / 2))
         if depth == 0:
             for at in (begin, end):
-                point = linear_dispatch_network_box(
-                    domain, first, last, forecast, at, at
-                )
+                point = linear_dispatch_network_box(domain, first, last, forecast, at, at)
                 if not point.certified:
                     return point, float(at)
         middle = (begin + end) / 2
@@ -70,6 +79,7 @@ def assess_nominal_path(
         )
 
     cost = 0.0
+    purchased = 0.0
     certified = 0
     first_failure = ""
     for t, nodes in enumerate(nominal_pq_nodes(witness)):
@@ -90,6 +100,7 @@ def assess_nominal_path(
                 for pos, node in ((source_offset, first), (source_offset + 1, last))
             )
             cost += profile.purchase_price[period] * (a.pcc_p_mw + b.pcc_p_mw) / 120
+            purchased += (max(0.0, a.pcc_p_mw) + max(0.0, b.pcc_p_mw)) / 120
             # The held endpoint already passed this exact minute's independent forecast check.
             failure = (
                 None
@@ -108,14 +119,19 @@ def assess_nominal_path(
                     a.pcc_q_mvar + fraction * (b.pcc_q_mvar - a.pcc_q_mvar),
                 )
                 if not first_failure:
-                    first_failure = f"第 {minute}～{minute + 1} 分钟的名义过渡未获交流认证：{cert.reason}"
-    return cost, ExecutionCheck(
-        code="NOMINAL_PATH_AC",
-        label="参考计划名义过渡轨迹 AC 校核",
-        status="unknown" if first_failure else "passed",
-        actual=certified,
-        limit=witness.inputs.clock.boundary(len(witness.endpoints)),
-        unit="min",
-        reason=first_failure
-        or "逐分钟复核名义设备过渡及保持轨迹，覆盖声明的母线负荷范围。",
+                    first_failure = (
+                        f"第 {minute}～{minute + 1} 分钟的名义过渡未获交流认证：{cert.reason}"
+                    )
+    return (
+        cost,
+        purchased,
+        ExecutionCheck(
+            code="NOMINAL_PATH_AC",
+            label="参考计划名义过渡轨迹 AC 校核",
+            status="unknown" if first_failure else "passed",
+            actual=certified,
+            limit=witness.inputs.clock.boundary(len(witness.endpoints)),
+            unit="min",
+            reason=first_failure or "逐分钟复核名义设备过渡及保持轨迹，覆盖声明的母线负荷范围。",
+        ),
     )

@@ -1,0 +1,117 @@
+{
+  "pin": "dfe1f4c1b37a379ef651ad9bbe1828063940d629bbf9b5def0764b1697facd76",
+  "seed": 20261111,
+  "sections": [
+    {
+      "region": "xinghe",
+      "baseline": 84.42671752756083,
+      "cost": 54415.32993385599,
+      "demand": 293.1882985072097,
+      "renewable": 260.46929345763056,
+      "lossless_mwh": 74.7116180498991,
+      "free_end_mwh": 72.8116180498991,
+      "instant_cut_mwh": 40.06643443640283,
+      "reduction_upper_pct": 11.507138690415463,
+      "initial_mwh": {
+        "ess_xh": 2.5
+      },
+      "terminal_mwh": {
+        "ess_xh": 2.5
+      }
+    },
+    {
+      "region": "huaziping",
+      "baseline": 26.492889093543806,
+      "cost": 20295.913125286505,
+      "demand": 61.199255700123686,
+      "renewable": 35.21608789210939,
+      "lossless_mwh": 26.167094078982654,
+      "free_end_mwh": 26.167094078982654,
+      "instant_cut_mwh": 26.167094078982654,
+      "reduction_upper_pct": 1.2297451342917043,
+      "initial_mwh": {},
+      "terminal_mwh": {}
+    },
+    {
+      "region": "pingqiao",
+      "baseline": 25.05420435809478,
+      "cost": 18331.615902498375,
+      "demand": 59.5937483735843,
+      "renewable": 35.56012014390916,
+      "lossless_mwh": 24.329718132209788,
+      "free_end_mwh": 24.329718132209788,
+      "instant_cut_mwh": 24.32971813220979,
+      "reduction_upper_pct": 2.891675247515557,
+      "initial_mwh": {},
+      "terminal_mwh": {}
+    },
+    {
+      "region": "yushu",
+      "baseline": 126.0673991044107,
+      "cost": 86545.26464016494,
+      "demand": 165.0883061027192,
+      "renewable": 39.36446827486003,
+      "lossless_mwh": 125.72383782785914,
+      "free_end_mwh": 125.72383782785914,
+      "instant_cut_mwh": 125.72383782785914,
+      "reduction_upper_pct": 0.27252190414986943,
+      "initial_mwh": {},
+      "terminal_mwh": {}
+    },
+    {
+      "region": "shaji",
+      "baseline": 114.64182610177276,
+      "cost": 74559.41840716731,
+      "demand": 316.25866932052446,
+      "renewable": 252.9560304305062,
+      "lossless_mwh": 100.5474969745998,
+      "free_end_mwh": 97.12749697460436,
+      "instant_cut_mwh": 43.890818117581375,
+      "reduction_upper_pct": 12.29422943303502,
+      "initial_mwh": {
+        "ess_px": 1.0,
+        "ess_ya": 1.0,
+        "ess_yq": 1.0,
+        "ess_lp": 1.5
+      },
+      "terminal_mwh": {
+        "ess_px": 0.9999999999984013,
+        "ess_ya": 0.9999999999984013,
+        "ess_yq": 0.9999999999984013,
+        "ess_lp": 1.5
+      }
+    },
+    {
+      "region": "xinzhai",
+      "baseline": 382.84733911001575,
+      "cost": 266372.22276352165,
+      "demand": 594.2494689919531,
+      "renewable": 217.1165087027337,
+      "lossless_mwh": 377.18064879403164,
+      "free_end_mwh": 374.14064879403776,
+      "instant_cut_mwh": 289.4084344657997,
+      "reduction_upper_pct": 1.4801435812920039,
+      "initial_mwh": {
+        "ess_by": 1.0,
+        "ess_wt": 1.0,
+        "ess_wy": 2.0
+      },
+      "terminal_mwh": {
+        "ess_by": 0.9999999999984013,
+        "ess_wt": 0.9999999999984013,
+        "ess_wy": 1.9999999999968026
+      }
+    }
+  ],
+  "seconds": 4.165770500083454,
+  "baseline_mwh": 759.5303752953986,
+  "net_positive_mwh": 759.5303752953986,
+  "target_mwh": 683.5773377658587,
+  "lower_bound_mwh": 728.6604138575822,
+  "missing_mwh": 45.083076091723456,
+  "reduction_upper_pct": 4.064348502956239,
+  "free_end_lower_bound_mwh": 720.3004138575928,
+  "hypothetical_unrestricted_exchange_floor_mwh": 662.1862217123835,
+  "hypothetical_reduction_upper_pct": 12.816360839440522,
+  "baseline_sha256": "133591b28178162f826414b5a5204ef04c5419446e72d776c6657365c9b9e9be"
+}

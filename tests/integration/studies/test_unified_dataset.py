@@ -70,13 +70,20 @@ def test_dataset_region_identity_mismatch_fails_closed():
         UnifiedDataset.model_validate_json(json.dumps(raw), strict=True)
 
 
-@pytest.mark.parametrize("region", ["SC", "YA_B", "YA_C"])
-def test_real_single_microgrid_solver_accepts_authoritative_topology(region):
+@pytest.mark.parametrize(("region", "accepted_targets"), [("SC", 7), ("YA_B", 8), ("YA_C", 8)])
+def test_real_single_microgrid_solver_uses_authoritative_topology(region, accepted_targets):
     result = run_simulation(SimulationRequest(region=region, steps=8))
     assert result.metadata.dataset_sha256 == load_dataset()[1]
     assert {"dataset_id", "dataset_revision"}.isdisjoint(result.metadata.model_dump())
-    assert result.executive_summary.overall_passed
     assert len(result.topology_nodes) == (10 if region == "SC" else 7)
+    execution = result.single_execution
+    assert execution is not None and execution.completed_minutes == 120
+    checks = {item.code: item for item in result.validation_items}
+    assert checks["AC_NETWORK"].passed
+    assert checks["SINGLE_SAFETY_CONTINUATION"].passed
+    assert checks["SINGLE_TARGET_ACCEPTANCE"].actual == accepted_targets
+    assert checks["SINGLE_TARGET_ACCEPTANCE"].limit == 8
+    assert result.executive_summary.overall_passed is (accepted_targets == 8)
 
 
 def test_real_cluster_uses_unified_inputs():

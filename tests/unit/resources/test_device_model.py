@@ -48,12 +48,22 @@ def test_control_names_are_the_same_implementation_and_type():
         assert getattr(old_contracts, name) is getattr(contracts, name)
 
 
-def test_original_device_contract_schemas_remain_exactly_compatible():
+def test_original_device_contract_schemas_and_optional_opening_bound():
     fixture = (
         Path(__file__).resolve().parents[2] / "fixtures/resources/cluster_device_v1.schema.json"
     )
     original = json.loads(fixture.read_text(encoding="utf-8"))
-    assert {name: getattr(contracts, name).model_json_schema() for name in original} == original
+    current = {name: getattr(contracts, name).model_json_schema() for name in original}
+    for resource in (
+        current["TubeResource"],
+        current["TubeDeviceModel"]["$defs"]["TubeResource"],
+    ):
+        assert resource["properties"].pop("endpoint_p_max_mw") == {
+            "anyOf": [{"minimum": 0, "type": "number"}, {"type": "null"}],
+            "default": None,
+            "title": "Endpoint P Max Mw",
+        }
+    assert current == original
 
 
 def test_nested_device_model_and_transition_round_trip():
@@ -82,6 +92,7 @@ def test_nested_device_model_and_transition_round_trip():
     )
     restored = contracts.TubeDeviceModel.model_validate_json(model.model_dump_json())
     assert restored == model
+    assert "endpoint_p_max_mw" not in model.model_dump()["resources"][0]
     state = contracts.TubeState(p_mw=(0.5,), q_mvar=(0,), energy_mwh=1)
     command = contracts.TubeCommand(p_mw=(-0.5,), q_mvar=(0,))
     proof = api.certify_device_transition(restored, api.point_box(state), command)

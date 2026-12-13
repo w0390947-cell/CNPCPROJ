@@ -1,12 +1,12 @@
 """Independent case identities; pre-existing digest files remain readable in place."""
 
+import json
+import re
+import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from hashlib import sha256
-import json
 from pathlib import Path
-import re
-import sqlite3
 from typing import TypeVar
 
 from oilfield_energy.workflows.research_case.api import freeze

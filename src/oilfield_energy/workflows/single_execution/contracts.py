@@ -1,7 +1,7 @@
 """Versioned evidence for the sole formal unified single-microgrid execution."""
 
 import json
-from typing import Any, Literal
+from typing import Literal, cast
 
 from pydantic import (
     BaseModel,
@@ -16,14 +16,14 @@ from oilfield_energy.modules.control.contracts import (
     DeviceCheckpoint,
     PlantInputs,
 )
+from oilfield_energy.modules.resources.contracts import MultiDeviceState, TubeState
 from oilfield_energy.workflows.cluster_execution.contracts import (
     ExecutionPolicy,
     ExecutionStatus,
 )
 
-from oilfield_energy.modules.resources.contracts import MultiDeviceState, TubeState
-from .contracts_billing import ExecutionBill as ExecutionBill, ExecutionCharges as ExecutionCharges
-
+from .contracts_billing import ExecutionBill as ExecutionBill
+from .contracts_billing import ExecutionCharges as ExecutionCharges
 from .contracts_domain import (
     BoundedBusLoad as BoundedBusLoad,
 )
@@ -39,7 +39,21 @@ from .contracts_initial import SingleInitialization as SingleInitialization
 from .contracts_initial import SingleInitialNetwork as SingleInitialNetwork
 from .contracts_initial import SingleInitialPreview as SingleInitialPreview
 from .contracts_preparation import PreparedUnifiedCycle as PreparedUnifiedCycle
+from .contracts_provenance import SingleInputCapture as SingleInputCapture
 from .contracts_provenance import SingleInputRecord as SingleInputRecord
+from .contracts_renewable_forecast import (
+    RENEWABLE_RESPONSE_TOLERANCE as RENEWABLE_RESPONSE_TOLERANCE,
+)
+from .contracts_renewable_forecast import ForecastAdmissionProof as ForecastAdmissionProof
+from .contracts_renewable_forecast import PowerRows as PowerRows
+from .contracts_renewable_forecast import PublishedMinuteBounds as PublishedMinuteBounds
+from .contracts_renewable_forecast import RenewableMeasurementBasis as RenewableMeasurementBasis
+from .contracts_renewable_forecast import RenewablePacketAdmission as RenewablePacketAdmission
+from .contracts_renewable_forecast import RenewablePacketProposal as RenewablePacketProposal
+from .contracts_renewable_forecast import RenewableRevisionDecision as RenewableRevisionDecision
+from .contracts_renewable_forecast import RenewableRevisionInput as RenewableRevisionInput
+from .contracts_renewable_forecast import RenewableRevisionSlot as RenewableRevisionSlot
+from .contracts_renewable_forecast import ValueRows as ValueRows
 from .contracts_tasks import (
     HardTaskAssessment as HardTaskAssessment,
 )
@@ -48,6 +62,12 @@ from .contracts_tasks import (
 )
 from .contracts_tasks import (
     TerminalEnergyTask as TerminalEnergyTask,
+)
+from .contracts_unified import (
+    FiniteBackup as FiniteBackup,
+)
+from .contracts_unified import (
+    OpeningRenewableAvailability as OpeningRenewableAvailability,
 )
 from .contracts_unified import (
     SingleEconomicProposal as SingleEconomicProposal,
@@ -122,14 +142,15 @@ class SingleExecution(BaseModel):
 
     @field_validator("input_forecast", mode="before")
     @classmethod
-    def forecast_json(cls, value: Any, info: ValidationInfo) -> Any:
+    def forecast_json(cls, value: object, info: ValidationInfo) -> object:
         # A surrounding before-validator materializes JSON arrays as Python
         # lists. Restore the strict model's JSON semantics without weakening
         # validation of ordinary Python callers.
-        if isinstance(value, dict) and (
-            info.mode == "json" or isinstance(value.get("start"), str)
-        ):
-            return PlantInputs.model_validate_json(json.dumps(value))
+        if isinstance(value, dict):
+            fields = cast(dict[object, object], value)
+            if info.mode == "json" or isinstance(fields.get("start"), str):
+                return PlantInputs.model_validate_json(json.dumps(fields))
+            return fields
         return value
 
     @model_validator(mode="after")

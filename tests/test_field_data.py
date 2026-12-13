@@ -4,6 +4,7 @@ import sys
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -21,6 +22,32 @@ from oilfield_energy.field_data import (
     import_short_circuit_workbook,
 )
 from tests.legacy_case_fixture import build_synthetic_case
+
+
+def test_unrepresentable_excel_timestamps_are_reported_and_audit_continues(tmp_path: Path):
+    original = Path(__file__).parent / "fixtures/audit/line-load-invalid-synthetic.xlsx"
+    workbook = tmp_path / "line-load-out-of-calendar.xlsx"
+    with ZipFile(original) as source, ZipFile(workbook, "w") as target:
+        for member in source.infolist():
+            content = source.read(member)
+            if member.filename == "xl/worksheets/sheet1.xml":
+                first = b'<x:c r="A2" s="5" t="n"><x:v>46037</x:v>'
+                second = b'<x:c r="A3" s="5" t="n"><x:v>46037.041666666664</x:v>'
+                assert first in content and second in content
+                content = content.replace(first, first.replace(b"46037", b"2958466"))
+                content = content.replace(
+                    second, second.replace(b't="n"', b't="str"').replace(b"46037.041666666664", b"1e20")
+                )
+            target.writestr(member, content)
+
+    audited = audit_line_load_workbook(workbook)
+    worksheet = audited.sheets[0]
+    assert worksheet.invalid_timestamp_count == 3
+    assert worksheet.valid_timestamp_count > 0
+    assert audited.quality.issue_counts["TIMESTAMP_INVALID"] == 3
+    assert {issue.cell for issue in audited.quality.issue_samples if issue.code == "TIMESTAMP_INVALID"} == {
+        "A2", "A3", "A4"
+    }
 
 
 class FieldDataContractTests(unittest.TestCase):
@@ -115,6 +142,25 @@ class FieldDataContractTests(unittest.TestCase):
         )
         self.assertFalse(bad.valid)
         self.assertIn("QUALITY_NOT_GOOD", bad.invalid_reasons)
+
+    def test_d5000_adapter_rejects_nonfinite_engineering_conversion(self) -> None:
+        now = datetime(2026, 9, 7, 0, 0, tzinfo=timezone.utc)
+        adapter = D5000PccAdapter(
+            D5000ActivePointDefinition(
+                point_id="PCC_RAW_P", unit=ActivePowerUnit.MW, engineering_multiplier=10.0,
+                direction=MeasurementDirection.BUS_TO_LINE_POSITIVE,
+            ),
+            stale_after_seconds=5.0, future_clock_skew_seconds=1.0,
+        )
+        for raw, reason in ((1e308, "ENGINEERING_VALUE_NOT_FINITE"), (10**309, "VALUE_NOT_FINITE")):
+            with self.subTest(reason=reason):
+                result = adapter.normalize(
+                    D5000Measurement("PCC_RAW_P", raw, now, D5000Quality.GOOD),
+                    decision_at_utc=now,
+                )
+                self.assertFalse(result.valid)
+                self.assertIsNone(result.p_grid_import_mw)
+                self.assertIn(reason, result.invalid_reasons)
 
     def test_field_case_builder_fails_closed_when_source_data_is_incomplete(self) -> None:
         builder = FieldCaseBuilder(

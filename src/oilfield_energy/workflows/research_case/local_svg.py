@@ -1,6 +1,6 @@
 """Standalone SVG voltage-side measurement and steady-state PF control."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from math import acos, hypot, tan
 
@@ -74,15 +74,15 @@ class LocalSvgController:
         model: MultiDeviceModel,
         svgs: tuple[ProfileSvg, ...],
         branch_ids: tuple[str, ...],
-    ):
+    ) -> None:
         indexes = {key: index for index, key in enumerate(branch_ids)}
         equipment = {row.id: row.power_factor_control for row in svgs}
-        self.meters = []
+        self.meters: list[_MeteredSvg] = []
         for i, device in enumerate(model.resources):
             control = equipment.get(device.resource_id)
             if device.kind != "svg" or control is None:
                 continue
-            branch = indexes.get(control.branch_id)
+            branch = indexes.get(control.branch_id) if control.branch_id is not None else None
             receiving = (
                 branch is not None
                 and network.buses[network.branches[branch].child] == control.bus_id
@@ -106,9 +106,7 @@ class LocalSvgController:
         p: tuple[float, ...],
         q: tuple[float, ...],
         outputs: tuple[float, ...],
-    ) -> tuple[
-        ACPointObservation, tuple[float, ...], dict[str, SvgPowerFactorEvidence]
-    ]:
+    ) -> tuple[ACPointObservation, tuple[float, ...], dict[str, SvgPowerFactorEvidence]]:
         flow = observe(p, q)
         net_q = list(q)
         actual = list(outputs)
@@ -119,15 +117,10 @@ class LocalSvgController:
             changed = False
             for meter in self.meters:
                 reading = meter.read(flow)
-                if (
-                    reading is None
-                    or power_factor(*reading) >= meter.control.target - _PF_EPS
-                ):
+                if reading is None or power_factor(*reading) >= meter.control.target - _PF_EPS:
                     continue
                 old = actual[meter.resource]
-                best, replacement = _adjust_one(
-                    meter, reading, observe, p, net_q, old, flow
-                )
+                best, replacement = _adjust_one(meter, reading, observe, p, net_q, old, flow)
                 if best != old:
                     net_q[meter.bus] += old - best
                     actual[meter.resource] = best
@@ -139,19 +132,25 @@ class LocalSvgController:
             flow,
             tuple(actual),
             {
-                self.resource_ids[meter.resource]: meter.evidence(
-                    flow, actual[meter.resource]
-                )
+                self.resource_ids[meter.resource]: meter.evidence(flow, actual[meter.resource])
                 for meter in self.meters
             },
         )
 
 
-def _adjust_one(meter, reading, observe, p, net_q, initial, flow):
+def _adjust_one(
+    meter: _MeteredSvg,
+    reading: tuple[float, float],
+    observe: Callable[[tuple[float, ...], tuple[float, ...]], ACPointObservation],
+    p: tuple[float, ...],
+    net_q: Sequence[float],
+    initial: float,
+    flow: ACPointObservation,
+) -> tuple[float, ACPointObservation]:
     direction = 1 if reading[1] >= 0 else -1
     slope = tan(acos(meter.control.target))
 
-    def excess(reading):
+    def excess(reading: tuple[float, float]) -> float:
         p_mw, q_mvar = reading
         return max(0.0, abs(q_mvar) - abs(p_mw) * slope)
 
@@ -159,7 +158,7 @@ def _adjust_one(meter, reading, observe, p, net_q, initial, flow):
     best = (initial_error, 0.0, initial, flow)
     proposed = list(net_q)
 
-    def evaluate(value):
+    def evaluate(value: float) -> float | None:
         nonlocal best
         proposed[meter.bus] = net_q[meter.bus] + initial - value
         try:
@@ -183,7 +182,8 @@ def _adjust_one(meter, reading, observe, p, net_q, initial, flow):
         for attempt in range(28):
             value = (
                 initial + (endpoint - initial) * initial_error / (initial_error - endpoint_error)
-                if attempt == 0 else (start + stop) / 2
+                if attempt == 0
+                else (start + stop) / 2
             )
             residual = evaluate(value)
             if residual is None or abs(residual) <= 1e-9 or abs(start - stop) <= 1e-8:
@@ -192,4 +192,4 @@ def _adjust_one(meter, reading, observe, p, net_q, initial, flow):
                 start = value
             else:
                 stop = value
-    return best[2:]
+    return best[2], best[3]

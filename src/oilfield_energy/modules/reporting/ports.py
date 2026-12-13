@@ -1,5 +1,6 @@
 # pyright: strict
 from typing import Protocol
+
 from .contracts import PublicationPlot, RenderedArtifact
 
 

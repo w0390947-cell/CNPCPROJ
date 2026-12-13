@@ -3,17 +3,19 @@
 import argparse
 from collections.abc import Sequence
 from pathlib import Path
+
+from oilfield_energy.modules.resources.contracts import ValidationObjectSettings
 from oilfield_energy.workflows.baseline_study.api import (
+    IndependentObject,
     assess_observations,
     replay_study,
-    IndependentObject,
 )
 from oilfield_energy.workflows.baseline_study.contracts import (
+    PaperAssessment,
     StudyInput,
     StudyResult,
-    PaperAssessment,
 )
-from oilfield_energy.modules.resources.contracts import ValidationObjectSettings
+
 from .adapters.source_snapshot import source_digest
 
 

@@ -2,6 +2,7 @@
 """SAFCF mechanism contracts; original and repaired envelopes are distinct."""
 
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 

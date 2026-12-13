@@ -1,81 +1,117 @@
 """Compose research input preparation, sealed versions and the existing job queue."""
 
-from collections.abc import Iterator
-from dataclasses import replace
-from datetime import datetime
 import json
 import os
+import re
+from collections.abc import Iterable, Iterator
+from dataclasses import replace
+from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
-import re
 from tempfile import NamedTemporaryFile
-from typing import Literal
+from typing import Generic, Literal, TypeVar, cast
 from uuid import NAMESPACE_URL, uuid5
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
-from oilfield_energy.job_manager import SimulationJobManager
+from oilfield_energy.bootstrap.adapters.simulation_jobs import SimulationJobManager
 from oilfield_energy.modules.reporting.api import public_record
 from oilfield_energy.modules.studies.contracts import (
     DisturbanceSettings,
     ScenarioEvent,
     SecondInputPolicy,
 )
-from oilfield_energy.service import ResearchRunIdentity, ResearchSimulationRequest, SimulationMetadata, SimulationRequestRecord, SimulationResult
+from oilfield_energy.runtime.job_budget import JobQueueCapacityError
+from oilfield_energy.runtime.retention import RetentionCapacityError
 from oilfield_energy.workflows.research_case.api import (
-    compose_case_from_versions, editor_energy_events, freeze, frozen_source,
-    member_cases, profile_energy_events, tariff_values,
+    compose_case_from_versions,
+    editor_energy_events,
+    freeze,
+    frozen_source,
+    member_cases,
+    profile_energy_events,
+    tariff_values,
 )
-from oilfield_energy.workflows.research_case.contracts_cluster_fleet import FrozenClusterFleetRun
 from oilfield_energy.workflows.research_case.contracts import (
-    Inspection,
-    SavedCase,
-    FrozenCaseVersion,
-    ClusterSelection,
     ClusterCaseSelection,
+    ClusterSelection,
+    FrozenCaseVersion,
     FrozenRegionVersion,
+    Inspection,
     ResearchCase,
     ResearchQueueFull,
     ResearchStorageFull,
-    TariffCurve, TariffPreview,
+    SavedCase,
+    StorageEnergyEvent,
+    TariffCurve,
+    TariffPreview,
+)
+from oilfield_energy.workflows.research_case.contracts_cluster_fleet import FrozenClusterFleetRun
+from oilfield_energy.workflows.research_case.contracts_fleet import (
+    FleetClusterLimits,
+    SingleFleetProfile,
 )
 from oilfield_energy.workflows.research_case.contracts_hour import (
-    FrozenFleetRun, FrozenHourRun, HourCaseOption, HourRunInput, HourRunSelection, HourStudyInput, HourStudyResult,
+    FrozenFleetRun,
+    FrozenHourRun,
+    HourCaseOption,
+    HourRunInput,
+    HourRunSelection,
+    HourStudyInput,
+    HourStudyResult,
 )
-from oilfield_energy.runtime.job_budget import JobQueueCapacityError
-from oilfield_energy.runtime.retention import RetentionCapacityError
-from oilfield_energy.workflows.single_execution.contracts import SingleInitialPreview
-
-from .adapters.research_catalog import ResearchCatalog, available_name, freeze_network
-from oilfield_energy.workflows.research_case.contracts_fleet import FleetClusterLimits
 from oilfield_energy.workflows.research_case.contracts_inventory import (
-    EmbeddedMemberSource, NetworkCaseEntry, NetworkInventory, NetworkResearchCase, OpenedResearchCase,
+    EmbeddedMemberSource,
+    InventoryRegion,
+    InventorySource,
+    NetworkCaseEntry,
+    NetworkInventory,
+    NetworkResearchCase,
+    OpenedResearchCase,
     execution_region_id,
 )
+from oilfield_energy.workflows.simulation.contracts import (
+    ResearchSimulationRequest,
+    SimulationRequestRecord,
+)
+from oilfield_energy.workflows.simulation.contracts_result import (
+    ResearchRunIdentity,
+    SimulationMetadata,
+    SimulationResult,
+)
+from oilfield_energy.workflows.single_execution.contracts import SingleInitialPreview
+
+from .adapters.cluster_fleet_inputs import ClusterFleetProfile, preview_cluster_member
+from .adapters.local_operation import local_initial_preview
+from .adapters.project_dataset import load_dataset
+from .adapters.recipe_fleet import executable_recipe, uses_recipe_fleet
 from .adapters.research_case import (
     compile_case,
     default_cases,
     inspect_case,
     resolve_hour_network,
-    template,
     target_boundary,
+    template,
 )
-from .adapters.recipe_fleet import executable_recipe, uses_recipe_fleet
-from .adapters.project_dataset import load_dataset
+from .adapters.research_catalog import ResearchCatalog, available_name, freeze_network
+from .adapters.research_hour import verify_hour_inventory
+from .adapters.runtime_versions import research_runtime
 from .adapters.simulation_case import default_purchase_prices, profile_clock_hours
 from .adapters.simulation_files import validate_json
-from .adapters.source_snapshot import source_digest
-from .adapters.runtime_versions import research_runtime
-from .adapters.research_hour import verify_hour_inventory
-from .adapters.single_fleet_input import (
-    FleetProfile, fleet_from_hour, prepare_interval_profile,
-    profile_load_events, validate_device_command_events, validate_execution_events, verify_fleet_profile,
-)
-from .adapters.single_fleet_execution import preview_fleet
-from .adapters.local_operation import local_initial_preview
-from .adapters.cluster_fleet_inputs import ClusterFleetProfile, preview_cluster_member
 from .adapters.simulation_input import load_simulation_input
 from .adapters.single_archive_view import archived_single_result
+from .adapters.single_fleet_execution import preview_fleet
+from .adapters.single_fleet_input import (
+    FleetProfile,
+    fleet_economic_objective,
+    fleet_from_hour,
+    prepare_interval_profile,
+    profile_load_events,
+    validate_device_command_events,
+    validate_execution_events,
+    verify_fleet_profile,
+)
+from .adapters.source_snapshot import source_digest
 
 
 class Experiment(BaseModel):
@@ -101,28 +137,37 @@ class Experiment(BaseModel):
             return value
         return {
             key: item
-            for key, item in value.items()
+            for key, item in cast(dict[object, object], value).items()
             if key not in {"question", "requirement", "criterion"}
         }
 
 
-class CaseRunOptions(BaseModel):
+RequestRecord = TypeVar("RequestRecord", ResearchSimulationRequest, SimulationRequestRecord)
+
+
+class _RunOptions(BaseModel, Generic[RequestRecord]):
     model_config = ConfigDict(extra="forbid")
-    request: ResearchSimulationRequest
-    experiment: Experiment = Field(default_factory=Experiment, json_schema_extra={"deprecated": True})
+    request: RequestRecord
+    experiment: Experiment = Field(
+        default_factory=Experiment, json_schema_extra={"deprecated": True}
+    )
     parent_run_id: str | None = Field(default=None, pattern="^[a-f0-9]{32}$")
     # With an explicit target the declared envelopes span the frozen forecast.
     pcc_target: tuple[float, float] | None = None
     expected_revision: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
 
 
+class CaseRunOptions(_RunOptions[ResearchSimulationRequest]):
+    pass
+
+
 class RunSpec(CaseRunOptions):
     revision: str = Field(pattern="^[a-f0-9]{64}$")
 
 
-class FrozenRun(RunSpec):
+class FrozenRun(_RunOptions[SimulationRequestRecord]):
+    revision: str = Field(pattern="^[a-f0-9]{64}$")
     case_id: str | None = None
-    request: SimulationRequestRecord
     research_version: Literal[1] = 1
     case: ResearchCase
     code_sha256: str
@@ -132,7 +177,6 @@ class FrozenRun(RunSpec):
 
 
 class ResearchLab:
-
     def __init__(self, directory: Path, jobs: SimulationJobManager):
         self.directory = directory
         self.jobs = jobs
@@ -151,15 +195,22 @@ class ResearchLab:
             if saved is None:
                 self.catalog.create_network(revision, executable_recipe(public, revision), set)
             elif not self.catalog.has_user_edit(revision):
-                studies = self._cluster_studies(saved) if saved.cluster_limits else (saved.fleet_profile,)
+                studies = (
+                    self._cluster_studies(saved) if saved.cluster_limits else (saved.fleet_profile,)
+                )
                 if saved.source_recipe_sha256 == revision and any(
-                    study is not None and study.rolling_horizon_intervals is None for study in studies
+                    study is not None and study.rolling_horizon_intervals is None
+                    for study in studies
                 ):
-                    replacement = executable_recipe(public, revision).model_copy(update={"title": saved.title})
-                    self.catalog.attach_network_profiles(((revision, freeze_network(saved)[0], replacement),))
+                    replacement = executable_recipe(public, revision).model_copy(
+                        update={"title": saved.title}
+                    )
+                    self.catalog.attach_network_profiles(
+                        ((revision, freeze_network(saved)[0], replacement),)
+                    )
 
-    def template(self, region: str, cluster: bool) -> dict:
-        return public_record(template(region, cluster).model_dump(mode="json"))
+    def template(self, region: str, cluster: bool) -> dict[str, object]:
+        return dict(public_record(template(region, cluster).model_dump(mode="json")))
 
     @staticmethod
     def default_tariff(start: datetime, periods: int) -> TariffPreview:
@@ -167,9 +218,7 @@ class ResearchLab:
         if start.second or start.microsecond or minute + periods * 15 > 1440:
             raise ValueError("电价预览需要整分钟起点及同一仿真日内的完整区间")
         return TariffPreview(
-            price_cny_per_mwh=default_purchase_prices(
-                profile_clock_hours(start, 0, periods)
-            )
+            price_cny_per_mwh=default_purchase_prices(profile_clock_hours(start, 0, periods))
         )
 
     def load(self, digest: str) -> ResearchCase:
@@ -181,7 +230,7 @@ class ResearchLab:
             raise ValueError("算例内容与输入摘要不一致")
         return ResearchCase.model_validate_json(raw)
 
-    def version(self, digest: str) -> dict:
+    def version(self, digest: str) -> dict[str, object]:
         if re.fullmatch(r"[a-f0-9]{64}", digest) and (self.directory / f"{digest}.json").is_file():
             return self.load(digest).model_dump(mode="json")
         network = self.catalog.network_case(digest)
@@ -203,7 +252,9 @@ class ResearchLab:
             yield revision, public
 
     def _catalog_cases(
-        self, cluster: bool | None, ids: dict[str, str] | None = None,
+        self,
+        cluster: bool | None,
+        ids: dict[str, str] | None = None,
     ) -> Iterator[tuple[str, ResearchCase]]:
         known = self.catalog.entries() if ids is None else ids
         for digest, case in self._legacy_cases():
@@ -223,18 +274,25 @@ class ResearchLab:
     @staticmethod
     def _entry(case_id: str, digest: str, case: ResearchCase) -> SavedCase:
         first = case.regions[0]
-        return SavedCase(case_id=case_id, title=case.title, input_sha256=digest,
-                         regions=tuple(area.region_id for area in case.regions),
-                         region_name=getattr(first, "region_name", first.region_id),
-                         start=first.start.isoformat(), intervals=first.intervals,
-                         interval_minutes=first.interval_minutes)
+        return SavedCase(
+            case_id=case_id,
+            title=case.title,
+            input_sha256=digest,
+            regions=tuple(area.region_id for area in case.regions),
+            region_name=getattr(first, "region_name", first.region_id),
+            start=first.start.isoformat(),
+            intervals=first.intervals,
+            interval_minutes=first.interval_minutes,
+        )
 
-    def cases(self, cluster: bool | None, *, local_editor: bool = False) -> dict:
+    def cases(self, cluster: bool | None, *, local_editor: bool = False) -> dict[str, object]:
         ids = self.catalog.entries()
         published = self.catalog.network_entries()
         active_ids = {entry.case_id for entry in published}
         rows = {
-            digest: self._entry(ids.get(digest, digest), digest, case).model_copy(update={"fixed_profile": True})
+            digest: self._entry(ids.get(digest, digest), digest, case).model_copy(
+                update={"fixed_profile": True}
+            )
             for digest, case in self._catalog_cases(None, ids)
             if ids.get(digest, digest) not in active_ids
             and (cluster is None or (len(case.regions) > 1) == cluster)
@@ -263,18 +321,27 @@ class ResearchLab:
                 return None
             study = profile[0]
         return SavedCase(
-            case_id=case_id, title=case.title, input_sha256=freeze_network(case)[0],
+            case_id=case_id,
+            title=case.title,
+            input_sha256=freeze_network(case)[0],
             regions=tuple(self._region_key(value) for value in case.network.members),
             region_name=case.network.regions[0].title,
-            start=study.start.isoformat(), intervals=study.periods, interval_minutes=study.step_minutes,
-            fixed_profile=True, operating_rules=study.local_rules.version if study.local_rules else None,
+            start=study.start.isoformat(),
+            intervals=study.periods,
+            interval_minutes=study.step_minutes,
+            fixed_profile=True,
+            operating_rules=study.local_rules.version if study.local_rules else None,
         )
 
-    def case(self, case_id: str, *, local_editor: bool = False) -> dict:
+    def case(self, case_id: str, *, local_editor: bool = False) -> dict[str, object]:
         return self._editor_case(case_id, local_editor)[0].model_dump(mode="json")
 
     def open_editor_case(
-        self, case_id: str, revision: str | None, *, local_editor: bool = False,
+        self,
+        case_id: str,
+        revision: str | None,
+        *,
+        local_editor: bool = False,
     ) -> OpenedResearchCase:
         if revision is None:
             case, _ = self._editor_case(case_id, local_editor)
@@ -292,40 +359,62 @@ class ResearchLab:
             raise ValueError("旧算例缺少仿真输入，请指定带时区的仿真起点后升级目录")
         return opened
 
-    def _editor_draft(self, case_id: str, case: NetworkResearchCase, revision: str) -> OpenedResearchCase:
+    def _editor_draft(
+        self, case_id: str, case: NetworkResearchCase, revision: str
+    ) -> OpenedResearchCase:
         if case.cluster_limits is not None and case.member_cases:
-            profiles = {}
-            sources = []
-            energy_events = []
+            profiles: dict[str, SingleFleetProfile] = {}
+            sources: list[EmbeddedMemberSource] = []
+            energy_events: list[StorageEnergyEvent] = []
             for region, pin, member in zip(
-                case.network.regions, case.member_cases, self._cluster_members(case), strict=True,
+                case.network.regions,
+                case.member_cases,
+                self._cluster_members(case),
+                strict=True,
             ):
                 assert member.fleet_profile is not None
                 profiles[region.id] = member.fleet_profile
                 if case.storage_energy_events is None:
-                    energy_events.extend(profile_energy_events(member.fleet_profile, region.id, member.storage_energy_events))
-                sources.append(EmbeddedMemberSource(
-                    region=region.id, case_id=pin.case_id, input_sha256=pin.input_sha256, title=member.title,
-                ))
-            case = case.model_copy(update={
-                "member_cases": [], "region_profiles": profiles, "member_sources": tuple(sources),
-                "storage_energy_events": tuple(energy_events) if case.storage_energy_events is None else case.storage_energy_events,
-            })
-        elif (
-            case.fleet_profile is None and len(case.network.regions) == 1 and len(case_id) == 32
-        ):
+                    energy_events.extend(
+                        profile_energy_events(
+                            member.fleet_profile, region.id, member.storage_energy_events
+                        )
+                    )
+                sources.append(
+                    EmbeddedMemberSource(
+                        region=region.id,
+                        case_id=pin.case_id,
+                        input_sha256=pin.input_sha256,
+                        title=member.title,
+                    )
+                )
+            case = case.model_copy(
+                update={
+                    "member_cases": [],
+                    "region_profiles": profiles,
+                    "member_sources": tuple(sources),
+                    "storage_energy_events": tuple(energy_events)
+                    if case.storage_energy_events is None
+                    else case.storage_energy_events,
+                }
+            )
+        elif case.fleet_profile is None and len(case.network.regions) == 1 and len(case_id) == 32:
             archived = self._profile_data(case_id, case)
             if archived is not None:
                 case = case.model_copy(update={"fleet_profile": archived[0]})
         return OpenedResearchCase(input_sha256=revision, case=editor_energy_events(case))
 
-    def _editor_case(self, case_id: str, local_editor: bool) -> tuple[NetworkResearchCase, str | None]:
+    def _editor_case(
+        self, case_id: str, local_editor: bool
+    ) -> tuple[NetworkResearchCase, str | None]:
         network = self.catalog.network_case(case_id)
         if network is not None:
             if not (network.portable or local_editor):
                 raise KeyError(case_id)
             historical = (
-                case_id if case_id == network.source_recipe_sha256 and not self.catalog.has_user_edit(case_id)
+                case_id
+                if case_id == network.source_recipe_sha256
+                and not self.catalog.has_user_edit(case_id)
                 else None
             )
             return network, historical
@@ -351,12 +440,12 @@ class ResearchLab:
             raise ValueError("小时验证的输入摘要校核失败")
         return result, raw
 
-    def hour_study(self, case_id: str) -> dict | None:
+    def hour_study(self, case_id: str) -> dict[str, object] | None:
         profile = self._hour_profile(case_id)
         return profile[0].model_dump(mode="json") if profile else None
 
     def hour_case_options(self) -> list[HourCaseOption]:
-        rows = []
+        rows: list[HourCaseOption] = []
         for entry in self.catalog.network_entries():
             if len(entry.regions) != 1 or len(entry.case_id) != 32:
                 continue
@@ -366,14 +455,18 @@ class ResearchLab:
                 source = self.catalog.network_revision(entry.case_id, result.source_input_sha256)
                 if source is None:
                     continue
-                rows.append(HourCaseOption(
-                    case_id=entry.case_id, title=source.title,
-                    input_sha256=result.study_input_sha256, start=result.start,
-                    regions=tuple(source.network.members),
-                ))
+                rows.append(
+                    HourCaseOption(
+                        case_id=entry.case_id,
+                        title=source.title,
+                        input_sha256=result.study_input_sha256,
+                        start=result.start,
+                        regions=tuple(source.network.members),
+                    )
+                )
         return sorted(rows, key=lambda row: (row.title, row.case_id))
 
-    def submit_hour_case(self, case_id: str, payload: bytes) -> dict:
+    def submit_hour_case(self, case_id: str, payload: bytes) -> dict[str, object]:
         selection = HourRunSelection.model_validate_json(validate_json(payload))
         profile = self._hour_profile(case_id)
         if profile is None:
@@ -385,7 +478,10 @@ class ResearchLab:
         if selection.input_sha256 != previous.study_input_sha256:
             raise ValueError("小时验证输入已更新，请刷新算例列表")
         study = HourStudyInput.model_validate_json(raw)
-        if study.source_case_id != case_id or study.source_input_sha256 != previous.source_input_sha256:
+        if (
+            study.source_case_id != case_id
+            or study.source_input_sha256 != previous.source_input_sha256
+        ):
             raise ValueError("小时验证输入的算例身份不一致")
         verify_hour_inventory(study, source)
         request = ResearchSimulationRequest(
@@ -394,24 +490,30 @@ class ResearchLab:
             steps=4,
         )
         envelope = FrozenHourRun(
-            request=request.model_dump(mode="json"), study_json=raw.decode("utf-8"),
-            study_input_sha256=previous.study_input_sha256, code_sha256=source_digest(),
+            request=request.model_dump(mode="json"),
+            study_json=raw.decode("utf-8"),
+            study_input_sha256=previous.study_input_sha256,
+            code_sha256=source_digest(),
             runtime_versions=research_runtime(),
         )
         try:
-            return self.jobs.create(request, research=envelope.model_dump(mode="json")).model_dump(mode="json")
+            return self.jobs.create(request, research=envelope.model_dump(mode="json")).model_dump(
+                mode="json"
+            )
         except JobQueueCapacityError as exc:
             raise ResearchQueueFull(str(exc)) from exc
         except RetentionCapacityError as exc:
             raise ResearchStorageFull(str(exc)) from exc
 
-    def hour_run_result(self, job_id: str) -> dict:
+    def hour_run_result(self, job_id: str) -> dict[str, object]:
         self.jobs.require_web_visible(job_id)
         if self.jobs.get(job_id).result_kind != "hourly_dispatch":
             raise KeyError(job_id)
-        return HourStudyResult.model_validate_json(self.jobs.read_result(job_id)).model_dump(mode="json")
+        return HourStudyResult.model_validate_json(self.jobs.read_result(job_id)).model_dump(
+            mode="json"
+        )
 
-    def archived_result(self, job_id: str):
+    def archived_result(self, job_id: str) -> SimulationResult | None:
         if self.jobs.get(job_id).result_kind != "hourly_dispatch":
             return None
         record = self.jobs.hour_record(job_id)
@@ -419,7 +521,9 @@ class ResearchLab:
         result = HourStudyResult.model_validate_json(self.jobs.read_result(job_id))
         if result.study_input_sha256 != record.study_input_sha256:
             raise ValueError("archived result does not match the frozen input")
-        projected = archived_single_result(record, prepared.study, result, self.jobs.get(job_id).updated_at)
+        projected = archived_single_result(
+            record, prepared.study, result, self.jobs.get(job_id).updated_at
+        )
         projected["metadata"] = SimulationMetadata.model_validate(projected["metadata"])
         return SimulationResult.model_validate(projected)
 
@@ -438,23 +542,32 @@ class ResearchLab:
             active_branch_ids=tuple(branch.branch_id for branch in network.branches),
         )
 
-    def copy_name(self, title: str) -> dict:
+    def copy_name(self, title: str) -> dict[str, object]:
         occupied = {case.title for _, case in self._catalog_cases(None)}
         occupied.update(entry.title for entry in self.catalog.network_entries())
         return {"title": available_name(title, occupied, copy=True)}
 
-    def create_case(self, case_id: str, raw: bytes, composed: bool, *,
-                    local_editor: bool = False) -> SavedCase | NetworkCaseEntry:
+    def create_case(
+        self, case_id: str, raw: bytes, composed: bool, *, local_editor: bool = False
+    ) -> SavedCase | NetworkCaseEntry:
         if not re.fullmatch(r"[a-f0-9]{32}", case_id):
             raise ValueError("新算例编号格式无效")
         if composed:
             selection = ClusterSelection.model_validate_json(validate_json(raw))
-            network_case = self._compose_models(selection.revisions, selection.title,
-                                                selection.cluster_import_limit_mw, local_editor, tariff=selection.tariff)
+            network_case = self._compose_models(
+                selection.revisions,
+                selection.title,
+                selection.cluster_import_limit_mw,
+                local_editor,
+                tariff=selection.tariff,
+            )
         else:
             canonical = validate_json(raw)
             data = json.loads(canonical)
-            if isinstance(data, dict) and data.get("version") == "research-network-v1":
+            if (
+                isinstance(data, dict)
+                and cast(dict[str, object], data).get("version") == "research-network-v1"
+            ):
                 network_case = NetworkResearchCase.model_validate(data)
             else:
                 recipe = self._validated(ResearchCase.model_validate_json(canonical))
@@ -473,18 +586,30 @@ class ResearchLab:
         return saved_entry
 
     def update_case(
-        self, case_id: str, expected: str, raw: bytes, *, local_editor: bool = False,
+        self,
+        case_id: str,
+        expected: str,
+        raw: bytes,
+        *,
+        local_editor: bool = False,
     ) -> OpenedResearchCase:
         original, _ = self._editor_case(case_id, local_editor)
         case = NetworkResearchCase.model_validate_json(validate_json(raw))
         if case.portable != original.portable:
             raise ValueError("修改原算例时须保留其访问范围")
-        if original.fleet_profile is None and case.cluster_limits is None and case.fleet_profile is None:
+        if (
+            original.fleet_profile is None
+            and case.cluster_limits is None
+            and case.fleet_profile is None
+        ):
             case = self._editor_draft(case_id, case, expected).case
         case = editor_energy_events(case)
         self._validate_editor_case(case, local_editor)
         digest, saved = self.catalog.update_network(
-            case_id, expected, original, case,
+            case_id,
+            expected,
+            original,
+            case,
             lambda: {item.title for _, item in self._legacy_cases()},
         )
         return self._editor_draft(case_id, saved, digest)
@@ -494,26 +619,38 @@ class ResearchLab:
             raise ValueError("含现场原名的算例仅支持本机编辑器保存")
         network_case.require_simulation_input()
         events = self._case_events(network_case)
-        if (len(events) + len(network_case.execution_events)
-                + len(network_case.storage_energy_events or ()) + len(network_case.device_command_events)) > 20:
+        if (
+            len(events)
+            + len(network_case.execution_events)
+            + len(network_case.storage_energy_events or ())
+            + len(network_case.device_command_events)
+        ) > 20:
             raise ValueError("每个算例最多可保存 20 个事件，请先调整事件编排")
         if network_case.fleet_profile is not None:
             region = network_case.network.regions[0]
             profile_load_events(network_case.fleet_profile, self._region_key(region.id), events)
-            validate_execution_events(network_case.fleet_profile, region.id, network_case.execution_events)
-            validate_device_command_events(network_case.fleet_profile, region.id, network_case.device_command_events)
-            profile_energy_events(network_case.fleet_profile, region.id, network_case.storage_energy_events)
+            validate_execution_events(
+                network_case.fleet_profile, region.id, network_case.execution_events
+            )
+            validate_device_command_events(
+                network_case.fleet_profile, region.id, network_case.device_command_events
+            )
+            profile_energy_events(
+                network_case.fleet_profile, region.id, network_case.storage_energy_events
+            )
             prepare_interval_profile(network_case.fleet_profile, region)
         if network_case.cluster_limits is not None:
-            for region, study in zip(network_case.network.regions, self._cluster_studies(network_case), strict=True):
+            for region, study in zip(
+                network_case.network.regions, self._cluster_studies(network_case), strict=True
+            ):
                 profile_load_events(study, self._region_key(region.id), events)
                 validate_execution_events(study, region.id, network_case.execution_events)
                 validate_device_command_events(study, region.id, network_case.device_command_events)
                 profile_energy_events(study, region.id, network_case.storage_energy_events)
                 prepare_interval_profile(study, region)
 
-    def region_versions(self) -> dict:
-        versions = {}
+    def region_versions(self) -> dict[str, object]:
+        versions: dict[str, FrozenRegionVersion] = {}
         for revision, case in self._catalog_cases(cluster=False):
             area = case.regions[0]
             versions[revision] = FrozenRegionVersion(
@@ -521,11 +658,11 @@ class ResearchLab:
                 title=case.title,
                 revision=revision,
                 region_name=getattr(area, "region_name", area.region_id),
-            ).model_dump()
-        return {"versions": list(versions.values())}
+            )
+        return {"versions": [version.model_dump() for version in versions.values()]}
 
-    def case_versions(self, cluster: bool | None) -> dict:
-        versions = {}
+    def case_versions(self, cluster: bool | None) -> dict[str, object]:
+        versions: dict[str, FrozenCaseVersion] = {}
         for revision, case in self._catalog_cases(cluster):
             first = case.regions[0]
             versions[revision] = FrozenCaseVersion(
@@ -535,27 +672,38 @@ class ResearchLab:
                 start=first.start.isoformat(),
                 intervals=first.intervals,
                 interval_minutes=first.interval_minutes,
-            ).model_dump()
-        return {
-            "versions": sorted(
-                versions.values(), key=lambda row: (row["title"], row["revision"])
             )
+        return {
+            "versions": [
+                version.model_dump()
+                for version in sorted(versions.values(), key=lambda row: (row.title, row.revision))
+            ]
         }
 
     def compose(self, raw: bytes) -> ResearchCase:
         selection = ClusterSelection.model_validate_json(validate_json(raw))
-        return compose_case_from_versions(
-            selection, [self.load(r) for r in selection.revisions]
-        )
+        return compose_case_from_versions(selection, [self.load(r) for r in selection.revisions])
 
     def compose_cases(self, raw: bytes, *, local_editor: bool = False) -> NetworkResearchCase:
         chosen = ClusterCaseSelection.model_validate_json(validate_json(raw))
-        return self._compose_models(chosen.case_ids, chosen.title, chosen.cluster_import_limit_mw, local_editor)
+        return self._compose_models(
+            chosen.case_ids, chosen.title, chosen.cluster_import_limit_mw, local_editor
+        )
 
-    def _compose_models(self, keys: tuple[str, ...], title: str, limit: float, local_editor: bool,
-                        *, tariff: TariffCurve | None = None) -> NetworkResearchCase:
+    def _compose_models(
+        self,
+        keys: tuple[str, ...],
+        title: str,
+        limit: float,
+        local_editor: bool,
+        *,
+        tariff: TariffCurve | None = None,
+    ) -> NetworkResearchCase:
         members = tuple(self._editor_case(key, local_editor)[0] for key in keys)
-        regions, studies, sources, references = [], {}, {}, []
+        regions: list[InventoryRegion] = []
+        studies: dict[str, SingleFleetProfile] = {}
+        sources: dict[tuple[str, str], InventorySource] = {}
+        references: list[EmbeddedMemberSource] = []
         for key, member in zip(keys, members, strict=True):
             if len(member.network.regions) != 1:
                 raise ValueError("集群成员须为单微网算例")
@@ -567,54 +715,92 @@ class ResearchLab:
                 raise ValueError("集群不能重复选择同一区域")
             regions.append(region)
             studies[region.id] = stored[0]
-            references.append(EmbeddedMemberSource(region=region.id, case_id=key,
-                                                    input_sha256=freeze_network(member)[0], title=member.title))
+            references.append(
+                EmbeddedMemberSource(
+                    region=region.id,
+                    case_id=key,
+                    input_sha256=freeze_network(member)[0],
+                    title=member.title,
+                )
+            )
             for source in member.network.sources:
                 sources[(source.filename, source.sha256)] = source
-        if len({(row.start.isoformat(), row.periods, row.step_minutes) for row in studies.values()}) != 1:
+        if (
+            len(
+                {(row.start.isoformat(), row.periods, row.step_minutes) for row in studies.values()}
+            )
+            != 1
+        ):
             raise ValueError("集群成员须有一致的仿真起点和时域")
         if tariff is not None:
             prices = tariff_values(tariff, next(iter(studies.values())).periods)
-            studies = {key: study.model_copy(update={"purchase_price": prices}) for key, study in studies.items()}
-        return editor_energy_events(NetworkResearchCase(
-            version="research-network-v1", title=title,
-            network=NetworkInventory(
-                version="network-inventory-v1", title=title, members=list(studies),
-                regions=regions, sources=list(sources.values()), ties=[],
-            ),
-            member_cases=[], region_profiles=studies, member_sources=tuple(references),
-            cluster_limits=FleetClusterLimits(
-                import_limit_mw=limit, min_power_factor=0.95,
-                source="成员按各自 PCC 运行，联合约束由集群算例声明。",
-            ),
-            portable=all(member.portable for member in members),
-            events=tuple(
-                event.model_copy(update={
-                    "event_id": uuid5(NAMESPACE_URL, f"{region.id}/{event.event_id}").hex,
-                })
-                for region, member in zip(regions, members, strict=True)
-                for event in member.events or ()
-            ),
-            execution_events=tuple(
-                event.model_copy(update={
-                    "event_id": uuid5(NAMESPACE_URL, f"{region.id}/{event.event_id}").hex,
-                })
-                for region, member in zip(regions, members, strict=True)
-                for event in member.execution_events
-            ),
-            device_command_events=tuple(
-                event.model_copy(update={"event_id": uuid5(NAMESPACE_URL, f"{region.id}/{event.event_id}").hex})
-                for region, member in zip(regions, members, strict=True)
-                for event in member.device_command_events
-            ),
-            storage_energy_events=tuple(
-                event.model_copy(update={"event_id": uuid5(NAMESPACE_URL, f"{region.id}/{event.event_id}").hex})
-                for region, member in zip(regions, members, strict=True)
-                for event in profile_energy_events(studies[region.id], region.id, member.storage_energy_events)
-            ),
-        ))
+            studies = {
+                key: study.model_copy(update={"purchase_price": prices})
+                for key, study in studies.items()
+            }
+        return editor_energy_events(
+            NetworkResearchCase(
+                version="research-network-v1",
+                title=title,
+                network=NetworkInventory(
+                    version="network-inventory-v1",
+                    title=title,
+                    members=list(studies),
+                    regions=regions,
+                    sources=list(sources.values()),
+                    ties=[],
+                ),
+                member_cases=[],
+                region_profiles=studies,
+                member_sources=tuple(references),
+                cluster_limits=FleetClusterLimits(
+                    import_limit_mw=limit,
+                    min_power_factor=0.95,
+                    source="成员按各自 PCC 运行，联合约束由集群算例声明。",
+                ),
+                portable=all(member.portable for member in members),
+                events=tuple(
+                    event.model_copy(
+                        update={
+                            "event_id": uuid5(NAMESPACE_URL, f"{region.id}/{event.event_id}").hex,
+                        }
+                    )
+                    for region, member in zip(regions, members, strict=True)
+                    for event in member.events or ()
+                ),
+                execution_events=tuple(
+                    event.model_copy(
+                        update={
+                            "event_id": uuid5(NAMESPACE_URL, f"{region.id}/{event.event_id}").hex,
+                        }
+                    )
+                    for region, member in zip(regions, members, strict=True)
+                    for event in member.execution_events
+                ),
+                device_command_events=tuple(
+                    event.model_copy(
+                        update={
+                            "event_id": uuid5(NAMESPACE_URL, f"{region.id}/{event.event_id}").hex
+                        }
+                    )
+                    for region, member in zip(regions, members, strict=True)
+                    for event in member.device_command_events
+                ),
+                storage_energy_events=tuple(
+                    event.model_copy(
+                        update={
+                            "event_id": uuid5(NAMESPACE_URL, f"{region.id}/{event.event_id}").hex
+                        }
+                    )
+                    for region, member in zip(regions, members, strict=True)
+                    for event in profile_energy_events(
+                        studies[region.id], region.id, member.storage_energy_events
+                    )
+                ),
+            )
+        )
 
-    def inspect_selection(self, raw: bytes, period: int, publish: bool) -> dict:
+    def inspect_selection(self, raw: bytes, period: int, publish: bool) -> dict[str, object]:
         return self._inspect(self.compose(raw), period, publish)
 
     def inspect(
@@ -623,7 +809,7 @@ class ResearchLab:
         period: int,
         publish: bool,
         expected_revision: str | None = None,
-    ) -> dict:
+    ) -> dict[str, object]:
         validated = ResearchCase.model_validate_json(validate_json(raw))
         return self._inspect(validated, period, publish, expected_revision)
 
@@ -633,7 +819,7 @@ class ResearchLab:
         period: int,
         publish: bool,
         expected_revision: str | None = None,
-    ) -> dict:
+    ) -> dict[str, object]:
         recipe = self._validated(validated)
         physical = compile_case(recipe)
         digest, canonical = freeze(recipe)
@@ -643,10 +829,12 @@ class ResearchLab:
             except ValueError as exc:
                 raise ValueError(f"{recipe.regions[0].region_id} 的输入与所选算例输入不符") from exc
             digest = expected_revision
-        preview = Inspection(
-            revision=digest,
-            regions=inspect_case(physical, period),
-            steps=len(physical.time_hours),
+        preview = Inspection.model_validate(
+            {
+                "revision": digest,
+                "regions": inspect_case(physical, period),
+                "steps": len(physical.time_hours),
+            }
         )
         if publish:
             for member_digest, _, raw in self._missing_members(recipe):
@@ -661,10 +849,7 @@ class ResearchLab:
             and recipe.version == "research-case-custom-v1"
         ):
             raise ValueError("自建区域编号包含项目保留名称，请更换编号")
-        if (
-            recipe.version == "research-case-v1"
-            and recipe.template_sha256 != load_dataset()[1]
-        ):
+        if recipe.version == "research-case-v1" and recipe.template_sha256 != load_dataset()[1]:
             raise ValueError("模板来源摘要与本服务安装的项目数据不一致")
         if any(m.template_sha256 is not None for m in recipe.members):
             installed = load_dataset()[1]
@@ -711,34 +896,51 @@ class ResearchLab:
     @classmethod
     def _case_events(cls, case: NetworkResearchCase) -> list[ScenarioEvent]:
         return [
-            ScenarioEvent.model_validate({
-                **event.model_dump(), "target": cls._region_key(event.target),
-            })
+            ScenarioEvent.model_validate(
+                {
+                    **event.model_dump(),
+                    "target": cls._region_key(event.target),
+                }
+            )
             for event in case.events or ()
         ]
 
     @classmethod
-    def _with_case_events(cls, case: NetworkResearchCase, options: CaseRunOptions) -> CaseRunOptions:
+    def _with_case_events(
+        cls, case: NetworkResearchCase, options: CaseRunOptions
+    ) -> CaseRunOptions:
         if case.events is None and not case.execution_events:
             return options
         events = options.request.events if case.events is None else cls._case_events(case)
         if case.events is not None and options.request.events and options.request.events != events:
             raise ValueError("负荷事件须与已保存算例的编排一致")
         step = options.request.sample_step_seconds
-        if any(event.start_second % step or event.end_second % step for event in case.execution_events):
+        if any(
+            event.start_second % step or event.end_second % step for event in case.execution_events
+        ):
             step = 1
-        request = ResearchSimulationRequest.model_validate({
-            **options.request.model_dump(), "events": events, "sample_step_seconds": step,
-        })
+        request = ResearchSimulationRequest.model_validate(
+            {
+                **options.request.model_dump(),
+                "events": events,
+                "sample_step_seconds": step,
+            }
+        )
         return options.model_copy(update={"request": request})
 
-    def _profile_data(self, case_id: str, source: NetworkResearchCase):
+    def _profile_data(
+        self, case_id: str, source: NetworkResearchCase
+    ) -> tuple[SingleFleetProfile, bytes, str] | None:
         if source.fleet_profile is not None:
             study = source.fleet_profile
             verify_fleet_profile(study, source.network.regions[0])
             data = study.model_dump_json().encode("utf-8")
             return study, data, sha256(data).hexdigest()
-        profile = self._hour_profile(case_id) if len(case_id) == 32 and len(source.network.regions) == 1 else None
+        profile = (
+            self._hour_profile(case_id)
+            if len(case_id) == 32 and len(source.network.regions) == 1
+            else None
+        )
         if profile is None:
             return None
         result, raw = profile
@@ -747,8 +949,8 @@ class ResearchLab:
         return fleet_from_hour(old), raw, result.study_input_sha256
 
     def _cluster_members(self, case: NetworkResearchCase) -> tuple[NetworkResearchCase, ...]:
-        aligned = []
-        axes = set()
+        aligned: list[NetworkResearchCase] = []
+        axes: set[tuple[str, int, int]] = set()
         for pin in case.member_cases:
             member = self.catalog.network_revision(pin.case_id, pin.input_sha256)
             if member is None or member.fleet_profile is None:
@@ -760,7 +962,7 @@ class ResearchLab:
             raise ValueError("集群成员须有一致的仿真起点和时域")
         return tuple(aligned)
 
-    def _cluster_studies(self, source: NetworkResearchCase):
+    def _cluster_studies(self, source: NetworkResearchCase) -> tuple[SingleFleetProfile, ...]:
         if source.region_profiles:
             studies = tuple(source.region_profiles[r.id] for r in source.network.regions)
         else:
@@ -780,7 +982,10 @@ class ResearchLab:
             raise ValueError("所选算例的输入版本已更新，请重新打开页面并选择最新算例。")
 
     def _freeze_fleet_cluster(
-        self, case_id: str, source: NetworkResearchCase, options: CaseRunOptions,
+        self,
+        case_id: str,
+        source: NetworkResearchCase,
+        options: CaseRunOptions,
         historical_revision: str | None,
     ) -> FrozenClusterFleetRun:
         studies = self._cluster_studies(source)
@@ -796,8 +1001,10 @@ class ResearchLab:
         if studies[0].local_rules is None:
             request.validate_joint_formulation()
         if (
-            request.scenario_type != "cluster_coordination" or request.steps != studies[0].periods
-            or request.region not in names or options.pcc_target is not None
+            request.scenario_type != "cluster_coordination"
+            or request.steps != studies[0].periods
+            or request.region not in names
+            or options.pcc_target is not None
             or any(event.target not in names for event in request.events)
         ):
             raise ValueError("集群运行须匹配成员、时域及可用的运行条件")
@@ -808,15 +1015,23 @@ class ResearchLab:
         if options.parent_run_id:
             self.record(options.parent_run_id, local_editor=True)
         frozen = FrozenClusterFleetRun(
-            case_id=case_id, revision=revision, case=source, member_inputs=members,
+            case_id=case_id,
+            revision=revision,
+            case=source,
+            member_inputs=members,
             selected_revision=options.expected_revision,
             request=request.model_dump(mode="json"),
-            parent_run_id=options.parent_run_id, code_sha256=source_digest(), runtime_versions=research_runtime(),
+            parent_run_id=options.parent_run_id,
+            code_sha256=source_digest(),
+            runtime_versions=research_runtime(),
         )
         return frozen
 
     def _fleet_input(
-        self, case_id: str, source: NetworkResearchCase, options: CaseRunOptions,
+        self,
+        case_id: str,
+        source: NetworkResearchCase,
+        options: CaseRunOptions,
         historical_revision: str | None,
     ) -> tuple[FleetProfile, FrozenFleetRun]:
         stored = self._profile_data(case_id, source)
@@ -826,57 +1041,106 @@ class ResearchLab:
         if study.local_rules and (options.pcc_target is not None or source.device_command_events):
             raise ValueError("现行运行按站内规则执行，外部跟踪目标和候选指令仅适用于优化任务")
         revision = freeze_network(source)[0]
-        self._verify_selected_revision(options.expected_revision, revision, historical_revision, digest)
+        self._verify_selected_revision(
+            options.expected_revision, revision, historical_revision, digest
+        )
         request = options.request
         region = source.network.regions[0]
         if study.local_rules and request.solver.single_solve_seconds is not None:
             raise ValueError("单微网分级预算仅适用于优化任务")
+        if study.local_rules and request.solver.single_objective is not None:
+            raise ValueError("单微网经济目标仅适用于优化任务")
         if (
-            request.scenario_type != "single_microgrid" or request.region != self._region_key(region.id)
-            or request.steps != study.periods or request.single_boundary
-            or request.single_research or request.patent2_case is not None
+            request.scenario_type != "single_microgrid"
+            or request.region != self._region_key(region.id)
+            or request.steps != study.periods
+            or request.single_boundary
+            or request.single_research
+            or request.patent2_case is not None
         ):
-            raise ValueError("fixed fleet profile requires its declared clock, forecasts and scenario options")
+            raise ValueError(
+                "fixed fleet profile requires its declared clock, forecasts and scenario options"
+            )
         profile_load_events(study, request.region, request.events)
         validate_device_command_events(study, region.id, source.device_command_events)
         energy_events = profile_energy_events(study, region.id, source.storage_energy_events)
         return FleetProfile(
-            study, region, revision, options.pcc_target, source.execution_events, energy_events,
+            study,
+            region,
+            revision,
+            options.pcc_target,
+            source.execution_events,
+            energy_events,
             source.device_command_events,
         ), FrozenFleetRun(
-            case_id=case_id, revision=revision, case=source,
+            case_id=case_id,
+            revision=revision,
+            case=source,
             selected_revision=options.expected_revision,
             request=request.model_dump(mode="json"),
-            parent_run_id=options.parent_run_id, pcc_target=options.pcc_target,
-            profile_json=raw.decode("utf-8"), profile_sha256=digest, code_sha256=source_digest(),
+            parent_run_id=options.parent_run_id,
+            pcc_target=options.pcc_target,
+            profile_json=raw.decode("utf-8"),
+            profile_sha256=digest,
+            code_sha256=source_digest(),
             runtime_versions=research_runtime(),
         )
 
-    def submit_case(self, case_id: str, raw: bytes, *, local_editor: bool = False) -> dict:
+    def submit_case(
+        self, case_id: str, raw: bytes, *, local_editor: bool = False
+    ) -> dict[str, object]:
         options = CaseRunOptions.model_validate_json(validate_json(raw))
         source, historical_revision = self._editor_case(case_id, local_editor)
         options = self._with_case_events(source, options)
         if source.cluster_limits is not None:
             frozen = self._freeze_fleet_cluster(case_id, source, options, historical_revision)
-            return self._queue_run(options.request, frozen.model_dump(mode="json", exclude={"experiment"}))
+            return self._queue_run(
+                options.request, frozen.model_dump(mode="json", exclude={"experiment"})
+            )
         if source.fleet_profile is None or source.fleet_profile.local_rules is None:
-            options = options.model_copy(update={"request": options.request.model_copy(update={
-                "solver": options.request.solver.model_copy(update={"quality_policy": "quality-first-v1"}),
-            })})
+            solver = options.request.solver
+            objective = fleet_economic_objective(
+                source.network.regions[0].id, solver.single_objective
+            )
+            options = options.model_copy(
+                update={
+                    "request": options.request.model_copy(
+                        update={
+                            "solver": solver.model_copy(
+                                update={
+                                    "quality_policy": "quality-first-v1",
+                                    "single_objective": "purchased_energy"
+                                    if objective == "purchased_energy"
+                                    else solver.single_objective,
+                                }
+                            ),
+                        }
+                    )
+                }
+            )
         _, frozen = self._fleet_input(case_id, source, options, historical_revision)
         if options.parent_run_id:
             self.record(options.parent_run_id, local_editor=local_editor)
-        return self._queue_run(options.request, frozen.model_dump(mode="json", exclude={"experiment"}))
+        return self._queue_run(
+            options.request, frozen.model_dump(mode="json", exclude={"experiment"})
+        )
 
-    def submit(self, raw: bytes) -> dict:
+    def submit(self, raw: bytes) -> dict[str, object]:
         spec = RunSpec.model_validate_json(validate_json(raw))
         network = self.catalog.network_case(spec.revision)
         if network is not None and freeze_network(network)[0] == spec.revision:
-            return self.submit_case(spec.revision, spec.model_dump_json(exclude={"revision"}).encode())
+            return self.submit_case(
+                spec.revision, spec.model_dump_json(exclude={"revision"}).encode()
+            )
         return self._submit(spec, self.catalog.entries().get(spec.revision, spec.revision))
 
     def single_initial_preview(
-        self, case_id: str, revision: str, raw: bytes, *, local_editor: bool = False,
+        self,
+        case_id: str,
+        revision: str,
+        raw: bytes,
+        *,
+        local_editor: bool = False,
     ) -> SingleInitialPreview:
         options = CaseRunOptions.model_validate_json(validate_json(raw))
         source, historical_revision = self._editor_case(case_id, local_editor)
@@ -891,29 +1155,56 @@ class ResearchLab:
             selected = dict(cluster.profiles)[request.region]
             if selected.study.local_rules:
                 study = profile_load_events(selected.study, request.region, request.events)
-                return local_initial_preview(replace(selected, study=study), request.region, revision,
-                    SecondInputPolicy(step_seconds=request.sample_step_seconds, **setting.model_dump()), cluster=True)
+                return local_initial_preview(
+                    replace(selected, study=study),
+                    request.region,
+                    revision,
+                    SecondInputPolicy(
+                        step_seconds=request.sample_step_seconds, **setting.model_dump()
+                    ),
+                    cluster=True,
+                )
             preview = preview_cluster_member(
-                cluster, request.region, storage_enabled=request.storage_enabled,
+                cluster,
+                request.region,
+                storage_enabled=request.storage_enabled,
                 solver_seconds=request.solver.time_limit_seconds,
-                external_policy=SecondInputPolicy(step_seconds=request.sample_step_seconds, **setting.model_dump()),
+                external_policy=SecondInputPolicy(
+                    step_seconds=request.sample_step_seconds, **setting.model_dump()
+                ),
                 events=tuple(request.events),
             )
             return preview.model_copy(update={"revision": revision})
         profile, frozen = self._fleet_input(case_id, source, options, historical_revision)
-        self._verify_selected_revision(revision, frozen.revision, historical_revision, frozen.profile_sha256)
+        self._verify_selected_revision(
+            revision, frozen.revision, historical_revision, frozen.profile_sha256
+        )
         request = options.request
         effective = profile_load_events(profile.study, request.region, request.events)
-        disturbance = request.disturbance or (DisturbanceSettings() if effective.safe_start else None)
-        policy = (SecondInputPolicy(step_seconds=request.sample_step_seconds, **disturbance.model_dump())
-                  if disturbance is not None else None)
+        disturbance = request.disturbance or (
+            DisturbanceSettings() if effective.safe_start else None
+        )
+        policy = (
+            SecondInputPolicy(step_seconds=request.sample_step_seconds, **disturbance.model_dump())
+            if disturbance is not None
+            else None
+        )
         if effective.local_rules:
-            return local_initial_preview(replace(profile, study=effective), request.region, revision,
-                policy or SecondInputPolicy(step_seconds=request.sample_step_seconds, load_fraction=0, renewable_fraction=0),
-                cluster=False)
+            return local_initial_preview(
+                replace(profile, study=effective),
+                request.region,
+                revision,
+                policy
+                or SecondInputPolicy(
+                    step_seconds=request.sample_step_seconds, load_fraction=0, renewable_fraction=0
+                ),
+                cluster=False,
+            )
         return preview_fleet(
-            replace(profile, study=effective, revision=revision), region=request.region,
-            storage_enabled=request.storage_enabled, external_policy=policy,
+            replace(profile, study=effective, revision=revision),
+            region=request.region,
+            storage_enabled=request.storage_enabled,
+            external_policy=policy,
             solver_seconds=request.solver.single_quality_policy().solve_seconds[0],
         )
 
@@ -925,10 +1216,7 @@ class ResearchLab:
         if request.patent2_case is not None:
             raise ValueError("研发实验需要独立的通用任务身份")
         regions = {r.region_id for r in recipe.regions}
-        if (
-            request.region not in regions
-            or request.steps != recipe.regions[0].intervals
-        ):
+        if request.region not in regions or request.steps != recipe.regions[0].intervals:
             raise ValueError("运行区域或计划时段数与已保存的算例输入不一致")
         if spec.pcc_target is not None:
             fleet_recipe = uses_recipe_fleet(request.model_dump(mode="json"), spec.pcc_target)
@@ -939,7 +1227,9 @@ class ResearchLab:
             ):
                 raise ValueError("外部 PCC 目标需要单区域执行及兼容的运行条件")
             if not request.events:
-                boundary = target_boundary(recipe, request.region, spec.pcc_target, request.disturbance)
+                boundary = target_boundary(
+                    recipe, request.region, spec.pcc_target, request.disturbance
+                )
                 request = ResearchSimulationRequest.model_validate(
                     {**request.model_dump(), "single_boundary": boundary}
                 )
@@ -961,16 +1251,14 @@ class ResearchLab:
                 or end > first_minute + request.steps * 15
                 or not any(
                     begin <= tick < end
-                    for tick in range(
-                        first_minute, first_minute + 15 * request.steps, 15
-                    )
+                    for tick in range(first_minute, first_minute + 15 * request.steps, 15)
                 )
             )
             if event.target not in regions or invalid_window:
                 raise ValueError(f"事件 {event.event_id} 超出运行区域或时间范围")
         return request
 
-    def _submit(self, spec: RunSpec, case_id: str) -> dict:
+    def _submit(self, spec: RunSpec, case_id: str) -> dict[str, object]:
         recipe = self.load(spec.revision)
         request = self._prepare_request(spec, recipe)
         if spec.parent_run_id:
@@ -984,13 +1272,13 @@ class ResearchLab:
             pcc_target=spec.pcc_target,
             code_sha256=source_digest(),
             runtime_versions=research_runtime(),
-            curve_sha256=tuple(
-                sha256(c.csv.encode("utf-8")).hexdigest() for c in recipe.curves
-            ),
+            curve_sha256=tuple(sha256(c.csv.encode("utf-8")).hexdigest() for c in recipe.curves),
         ).model_dump(mode="json", exclude={"case_source_json", "experiment"})
         return self._queue_run(request, envelope)
 
-    def _queue_run(self, request: ResearchSimulationRequest, envelope: dict) -> dict:
+    def _queue_run(
+        self, request: ResearchSimulationRequest, envelope: dict[str, object]
+    ) -> dict[str, object]:
         try:
             return self.jobs.create(request, research=envelope).model_dump(mode="json")
         except JobQueueCapacityError as exc:
@@ -998,19 +1286,24 @@ class ResearchLab:
         except RetentionCapacityError as exc:
             raise ResearchStorageFull(str(exc)) from exc
 
-    def record(self, job_id: str, *, local_editor: bool = False) -> dict:
+    def record(self, job_id: str, *, local_editor: bool = False) -> dict[str, object]:
         for read in (self.jobs.cluster_fleet_record, self.jobs.fleet_record):
             frozen = read(job_id)
             if frozen is not None:
                 if not (local_editor or frozen.case.portable):
                     raise KeyError(job_id)
                 data = frozen.model_dump(mode="json")
-                data["experiment"] = Experiment.model_validate(frozen.experiment).model_dump(mode="json")
+                data["experiment"] = Experiment.model_validate(frozen.experiment).model_dump(
+                    mode="json"
+                )
                 return data
         return self._public_run(self.jobs.research_record(job_id))
 
     def verify_fleet_result(
-        self, job_id: str, result: SimulationResult, selected_case: str | None,
+        self,
+        job_id: str,
+        result: SimulationResult,
+        selected_case: str | None,
         selected_revision: str | None,
     ) -> bool:
         frozen = self.jobs.fleet_record(job_id) or self.jobs.cluster_fleet_record(job_id)
@@ -1024,7 +1317,9 @@ class ResearchLab:
             if selected_case != frozen.case_id or selected_revision not in accepted:
                 raise RuntimeError("结果身份核对失败，任务与提交时选择的算例或版本不一致。")
         identity = ResearchRunIdentity(
-            simulation_id=job_id, case_id=frozen.case_id, case_revision=frozen.revision,
+            simulation_id=job_id,
+            case_id=frozen.case_id,
+            case_revision=frozen.revision,
         )
         metadata = result.metadata
         request = SimulationRequestRecord.model_validate(frozen.request)
@@ -1040,23 +1335,22 @@ class ResearchLab:
             raise RuntimeError("结果身份核对失败，结果与本次任务的冻结输入不一致。")
         return True
 
-    def result_revision(
-        self, job_id: str, recorded_digest: str | None
-    ) -> dict[str, str]:
+    def result_revision(self, job_id: str, recorded_digest: str | None) -> dict[str, str]:
         try:
             saved = self.jobs.research_record(job_id)
         except KeyError:
             return {}
-        source = saved["revision"]
+        source = cast(str, saved["revision"])
         if recorded_digest != source:
             raise ValueError("结果与已保存的算例输入不一致")
-        digest = self._public_run(saved)["revision"]
+        digest = cast(str, self._public_run(saved)["revision"])
         return {source: digest} if source != digest else {}
 
-    def _public_run(self, saved: dict) -> dict:
+    def _public_run(self, saved: dict[str, object]) -> dict[str, object]:
         recipe = ResearchCase.model_validate_json(json.dumps(saved["case"]))
-        raw = frozen_source(recipe, saved["revision"])
-        if "curve_sha256" in saved and list(saved["curve_sha256"]) != [
+        revision = cast(str, saved["revision"])
+        raw = frozen_source(recipe, revision)
+        if "curve_sha256" in saved and list(cast(Iterable[str], saved["curve_sha256"])) != [
             sha256(curve.csv.encode()).hexdigest() for curve in recipe.curves
         ]:
             raise ValueError("冻结曲线与保存的 CSV 摘要不一致")
@@ -1066,15 +1360,21 @@ class ResearchLab:
             if not (self.directory / f"{digest}.json").is_file():
                 self._save(digest, raw)
         else:
-            digest = saved["revision"]
+            digest = revision
         experiment = Experiment.model_validate(saved.get("experiment", {}))
+        case_id = cast(str | None, saved.get("case_id"))
+        normalized = cast(
+            dict[str, JsonValue], {**saved, "experiment": experiment.model_dump(mode="json")}
+        )
         return {
-            **public_record({**saved, "experiment": experiment.model_dump(mode="json")}),
-            "case_id": saved.get("case_id") if saved.get("case_id") and len(saved["case_id"]) == 32 else digest,
+            **public_record(normalized),
+            "case_id": case_id if case_id and len(case_id) == 32 else digest,
             "revision": digest,
             "case_source_json": raw.decode("utf-8"),
             "curve_sha256": [sha256(c.csv.encode()).hexdigest() for c in public.curves],
         }
 
-    def history(self, *, local_editor: bool = False) -> list[dict]:
-        return [s.model_dump(mode="json") for s in self.jobs.research_runs(local_editor=local_editor)]
+    def history(self, *, local_editor: bool = False) -> list[dict[str, object]]:
+        return [
+            s.model_dump(mode="json") for s in self.jobs.research_runs(local_editor=local_editor)
+        ]

@@ -5,6 +5,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from oilfield_energy.bootstrap.adapters import simulation, simulation_reference
 from oilfield_energy.bootstrap.adapters.cluster_rolling import window_case
 from oilfield_energy.bootstrap.adapters.project_dataset import build_synthetic_case
 from oilfield_energy.service import SimulationRequest, SimulationResult, run_simulation
@@ -59,7 +60,7 @@ def test_public_single_path_uses_joint_planning_and_actual_feedback(
 
     monkeypatch.setattr(adapter, "realize_regional_plan", solve)
     monkeypatch.setattr(admm, "run_admm_coordination", no_admm)
-    monkeypatch.setattr(service, "run_admm_coordination", no_admm)
+    monkeypatch.setattr(simulation_reference, "run_admm_coordination", no_admm)
     result = run_simulation(
         SimulationRequest(
             steps=2,
@@ -204,6 +205,10 @@ def test_historical_result_does_not_acquire_execution_evidence():
     r = run_simulation(SimulationRequest(steps=2), input_case=small_case())
     old = r.model_dump(mode="json")
     del old["single_execution"]
+    with pytest.raises(ValueError, match="single execution evidence lacks a matching run"):
+        SimulationResult.model_validate(old)
+    old.pop("execution_bill", None)
+    old.pop("execution_network", None)
     with pytest.raises(ValueError, match="current unified execution evidence"):
         SimulationResult.model_validate(old)
 
@@ -220,9 +225,11 @@ def test_cli_uses_the_same_independent_workflow(monkeypatch, tmp_path):
     from oilfield_energy import service
     from tests.integration.service.test_fleet_submission import startup_profile
 
-    monkeypatch.setattr(cli, "build_synthetic_case", lambda steps: small_case())
-    monkeypatch.setattr(cli, "plot_microgrid", lambda *args, **kwargs: None)
-    monkeypatch.setattr(cli, "plot_cluster", lambda *args, **kwargs: None)
+    from oilfield_energy.bootstrap.adapters import cli_studies
+
+    monkeypatch.setattr(cli_studies, "build_synthetic_case", lambda steps: small_case())
+    monkeypatch.setattr(cli_studies, "plot_microgrid", lambda *args, **kwargs: None)
+    monkeypatch.setattr(cli_studies, "plot_cluster", lambda *args, **kwargs: None)
 
     def quick_case(region, steps):
         from dataclasses import replace
@@ -236,7 +243,7 @@ def test_cli_uses_the_same_independent_workflow(monkeypatch, tmp_path):
         })
         return replace(profile, study=study)
 
-    monkeypatch.setattr(service, "packaged_single_profile", quick_case)
+    monkeypatch.setattr(simulation, "packaged_single_profile", quick_case)
     cli.run(2, tmp_path, 30)
     summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
     evidence = summary["single_microgrid"]["unified_execution"]

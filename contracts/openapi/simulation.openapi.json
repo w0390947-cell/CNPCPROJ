@@ -3539,6 +3539,112 @@
         "title": "ACBoxCertificate",
         "description": "Bounds imply existence and uniqueness only inside the recorded voltage discs."
       },
+      "ACPathCertificate": {
+        "properties": {
+          "voltage_bounds": {
+            "items": {
+              "$ref": "#/components/schemas/Interval"
+            },
+            "type": "array",
+            "title": "Voltage Bounds"
+          },
+          "branch_mva_upper": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Branch Mva Upper"
+          },
+          "branch_current_pu_bounds": {
+            "items": {
+              "$ref": "#/components/schemas/Interval"
+            },
+            "type": "array",
+            "title": "Branch Current Pu Bounds"
+          },
+          "pcc_p_mw": {
+            "$ref": "#/components/schemas/Interval"
+          },
+          "pcc_q_mvar": {
+            "$ref": "#/components/schemas/Interval"
+          },
+          "contraction_upper": {
+            "type": "number",
+            "title": "Contraction Upper"
+          },
+          "high_voltage_uniqueness_upper": {
+            "type": "number",
+            "title": "High Voltage Uniqueness Upper"
+          },
+          "model": {
+            "type": "string",
+            "const": "radial-ac-path-v1",
+            "title": "Model",
+            "default": "radial-ac-path-v1"
+          },
+          "certified": {
+            "type": "boolean",
+            "const": true,
+            "title": "Certified",
+            "default": true
+          },
+          "reason": {
+            "type": "string",
+            "const": "",
+            "title": "Reason",
+            "default": ""
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/ACPathSegment"
+            },
+            "type": "array",
+            "minItems": 2,
+            "title": "Segments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "voltage_bounds",
+          "branch_mva_upper",
+          "branch_current_pu_bounds",
+          "pcc_p_mw",
+          "pcc_q_mvar",
+          "contraction_upper",
+          "high_voltage_uniqueness_upper",
+          "segments"
+        ],
+        "title": "ACPathCertificate",
+        "description": "Each segment has its own voltage discs and safe operating enclosure."
+      },
+      "ACPathSegment": {
+        "properties": {
+          "start_fraction": {
+            "type": "number",
+            "exclusiveMaximum": 1.0,
+            "minimum": 0.0,
+            "title": "Start Fraction"
+          },
+          "end_fraction": {
+            "type": "number",
+            "maximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "End Fraction"
+          },
+          "enclosure": {
+            "$ref": "#/components/schemas/ACBoxCertificate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start_fraction",
+          "end_fraction",
+          "enclosure"
+        ],
+        "title": "ACPathSegment"
+      },
       "ACRecoveryAttempt": {
         "properties": {
           "phase": {
@@ -4016,6 +4122,18 @@
               }
             ],
             "title": "Economic Cost Cny"
+          },
+          "forecast_purchased_mwh": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forecast Purchased Mwh"
           }
         },
         "additionalProperties": false,
@@ -5443,6 +5561,22 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Recovery Deadline Minute"
+          },
+          "required_receiving_branches": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Required Receiving Branches",
+            "default": []
+          },
+          "required_parent_receiving_branches": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Required Parent Receiving Branches",
+            "default": []
           }
         },
         "additionalProperties": false,
@@ -5741,6 +5875,23 @@
             "title": "Maximum Return Minutes",
             "default": 90
           },
+          "recover_storage_schedule": {
+            "type": "boolean",
+            "title": "Recover Storage Schedule",
+            "default": false
+          },
+          "group_native_ac": {
+            "type": "boolean",
+            "title": "Group Native Ac",
+            "default": false
+          },
+          "loss_recovery_minutes": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Loss Recovery Minutes",
+            "default": 2
+          },
           "within_minute": {
             "type": "string",
             "const": "zero_order_hold",
@@ -5751,6 +5902,18 @@
             "type": "boolean",
             "title": "Replay External Excursions",
             "default": false
+          },
+          "finite_affine_ac": {
+            "type": "boolean",
+            "title": "Finite Affine Ac",
+            "default": false
+          },
+          "finite_affine_ac_bisections": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Finite Affine Ac Bisections",
+            "default": 0
           },
           "device_intersample": {
             "type": "string",
@@ -10774,7 +10937,10 @@
           },
           "method": {
             "type": "string",
-            "const": "analytic_linear_segments",
+            "enum": [
+              "analytic_linear_segments",
+              "renewable_held_affine_segments"
+            ],
             "title": "Method",
             "default": "analytic_linear_segments"
           },
@@ -10795,6 +10961,9 @@
               },
               {
                 "$ref": "#/components/schemas/MultiDevicePathTrace"
+              },
+              {
+                "$ref": "#/components/schemas/RenewableHeldMinuteTrace"
               }
             ],
             "title": "Device"
@@ -10815,6 +10984,28 @@
                 "type": "null"
               }
             ]
+          },
+          "feeder_receiving_lower_mw": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feeder Receiving Lower Mw"
+          },
+          "parent_receiving_branches": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Parent Receiving Branches",
+            "default": []
           }
         },
         "additionalProperties": false,
@@ -11114,6 +11305,30 @@
       },
       "FiniteBackup": {
         "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "dispatch_reference",
+              "linear_ac_dispatch"
+            ],
+            "title": "Source",
+            "default": "dispatch_reference"
+          },
+          "anticipates_load_drops": {
+            "type": "boolean",
+            "title": "Anticipates Load Drops",
+            "default": false
+          },
+          "purchase_comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FiniteBackupPurchaseComparison"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "commands": {
             "items": {
               "$ref": "#/components/schemas/TubeCommand"
@@ -11129,6 +11344,26 @@
             "type": "array",
             "title": "Checkpoints",
             "default": []
+          },
+          "required_receiving_branches": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Required Receiving Branches",
+            "default": []
+          },
+          "receiving_planning_margin_mw": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receiving Planning Margin Mw"
           }
         },
         "additionalProperties": false,
@@ -11138,6 +11373,24 @@
         ],
         "title": "FiniteBackup",
         "description": "Candidate commands indexed by absolute simulation minute, including the last cycle."
+      },
+      "FiniteBackupPurchaseComparison": {
+        "properties": {
+          "reference_mwh": {
+            "$ref": "#/components/schemas/Interval"
+          },
+          "selected_mwh": {
+            "$ref": "#/components/schemas/Interval"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reference_mwh",
+          "selected_mwh"
+        ],
+        "title": "FiniteBackupPurchaseComparison",
+        "description": "Full-horizon envelopes on the same gross PCC purchase basis."
       },
       "FirmGeneration": {
         "properties": {
@@ -11316,6 +11569,28 @@
             "title": "Rolling Horizon Intervals",
             "default": 1
           },
+          "coordination": {
+            "type": "string",
+            "enum": [
+              "joint",
+              "regional_offers"
+            ],
+            "title": "Coordination",
+            "default": "joint"
+          },
+          "loss_recovery_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loss Recovery Minutes"
+          },
           "source": {
             "type": "string",
             "minLength": 1,
@@ -11329,6 +11604,32 @@
         ],
         "title": "FleetNetworkObjective",
         "description": "Frozen compromise policy for the joint interval solver."
+      },
+      "ForecastAdmissionProof": {
+        "properties": {
+          "certified_intervals": {
+            "type": "integer",
+            "title": "Certified Intervals"
+          },
+          "ac_requests": {
+            "type": "integer",
+            "title": "Ac Requests"
+          },
+          "receiving_lower_mw": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Receiving Lower Mw"
+          }
+        },
+        "type": "object",
+        "required": [
+          "certified_intervals",
+          "ac_requests",
+          "receiving_lower_mw"
+        ],
+        "title": "ForecastAdmissionProof"
       },
       "ForecastExcursion": {
         "properties": {
@@ -11348,7 +11649,8 @@
               "boundary_availability",
               "minute_load",
               "endpoint_load_change",
-              "minute_availability"
+              "minute_availability",
+              "opening_availability"
             ],
             "title": "Constraint"
           }
@@ -13887,7 +14189,14 @@
           },
           "networks": {
             "items": {
-              "$ref": "#/components/schemas/ACBoxCertificate"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ACBoxCertificate"
+                },
+                {
+                  "$ref": "#/components/schemas/ACPathCertificate"
+                }
+              ]
             },
             "type": "array",
             "title": "Networks"
@@ -13897,6 +14206,26 @@
           },
           "pcc_q_mvar": {
             "$ref": "#/components/schemas/Interval"
+          },
+          "receiving_lower_mw_by_region": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Receiving Lower Mw By Region"
+          },
+          "parent_receiving_branches_by_region": {
+            "additionalProperties": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Parent Receiving Branches By Region"
           }
         },
         "additionalProperties": false,
@@ -15267,6 +15596,28 @@
         ],
         "title": "OpenedResearchCase"
       },
+      "OpeningRenewableAvailability": {
+        "properties": {
+          "start_mw": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Start Mw"
+          },
+          "end_mw": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "End Mw"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start_mw",
+          "end_mw"
+        ],
+        "title": "OpeningRenewableAvailability",
+        "description": "Affine lower availability over the first minute of a held native forecast."
+      },
       "OperatingEvidence": {
         "properties": {
           "start": {
@@ -15595,6 +15946,57 @@
               }
             ],
             "title": "Reason"
+          },
+          "objective_mwh": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objective Mwh"
+          },
+          "model_lower_bound_mwh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Lower Bound Mwh"
+          },
+          "forecast_purchased_mwh": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forecast Purchased Mwh"
+          },
+          "secondary_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "accepted",
+                  "rejected",
+                  "no_time"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secondary Status"
           }
         },
         "additionalProperties": false,
@@ -17223,7 +17625,15 @@
             "title": "Transition"
           },
           "path_network": {
-            "$ref": "#/components/schemas/ACBoxCertificate"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ACBoxCertificate"
+              },
+              {
+                "$ref": "#/components/schemas/ACPathCertificate"
+              }
+            ],
+            "title": "Path Network"
           },
           "endpoint_network": {
             "$ref": "#/components/schemas/ACBoxCertificate"
@@ -17527,6 +17937,47 @@
           "high_mvar"
         ],
         "title": "ProfileSvg"
+      },
+      "PublishedMinuteBounds": {
+        "properties": {
+          "active": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/Interval"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Active"
+          },
+          "reactive": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/Interval"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Reactive"
+          },
+          "available_lower_mw": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Available Lower Mw"
+          }
+        },
+        "type": "object",
+        "required": [
+          "active",
+          "reactive",
+          "available_lower_mw"
+        ],
+        "title": "PublishedMinuteBounds"
       },
       "QueryRunStatusRequest": {
         "properties": {
@@ -18406,6 +18857,41 @@
             ],
             "title": "Solver Lower Bound Cny"
           },
+          "solver_objective_mwh": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Solver Objective Mwh"
+          },
+          "solver_lower_bound_mwh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Solver Lower Bound Mwh"
+          },
+          "forecast_purchased_mwh": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forecast Purchased Mwh"
+          },
           "optimization_quality": {
             "items": {
               "$ref": "#/components/schemas/OptimizationQuality"
@@ -19073,6 +19559,312 @@
           "magnitude"
         ],
         "title": "RenewableExecutionEvent"
+      },
+      "RenewableHeldMinuteTrace": {
+        "properties": {
+          "response_model": {
+            "type": "string",
+            "const": "renewable-held-minute-v1",
+            "title": "Response Model",
+            "default": "renewable-held-minute-v1"
+          },
+          "resource_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Resource Ids"
+          },
+          "step_seconds": {
+            "type": "integer",
+            "const": 1,
+            "title": "Step Seconds",
+            "default": 1
+          },
+          "duration_seconds": {
+            "type": "integer",
+            "const": 60,
+            "title": "Duration Seconds",
+            "default": 60
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/MultiDevicePathSample"
+            },
+            "type": "array",
+            "title": "Samples"
+          },
+          "storage": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StoragePathEvidence"
+            },
+            "type": "object",
+            "title": "Storage"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "resource_ids",
+          "samples",
+          "storage"
+        ],
+        "title": "RenewableHeldMinuteTrace",
+        "description": "Complete minute reconstructed from commands on the declared resource model."
+      },
+      "RenewableHoldSchedule": {
+        "properties": {
+          "resource_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Resource Ids"
+          },
+          "seconds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "minItems": 2,
+            "title": "Seconds"
+          },
+          "commands": {
+            "items": {
+              "$ref": "#/components/schemas/TubeCommand"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Commands"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "resource_ids",
+          "seconds",
+          "commands"
+        ],
+        "title": "RenewableHoldSchedule",
+        "description": "Commands in renewable ID order, with explicit common minute boundaries."
+      },
+      "RenewableMeasurementBasis": {
+        "properties": {
+          "disturbance_start_second": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Disturbance Start Second"
+          },
+          "bus_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Bus Ids"
+          },
+          "resource_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Resource Ids"
+          },
+          "active_mw": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Active Mw"
+          },
+          "reactive_mvar": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Reactive Mvar"
+          },
+          "renewable_mw": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Renewable Mw"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "disturbance_start_second",
+          "bus_ids",
+          "resource_ids",
+          "active_mw",
+          "reactive_mvar",
+          "renewable_mw"
+        ],
+        "title": "RenewableMeasurementBasis",
+        "description": "Captured nominal load and renewable input in the installed bus and device order."
+      },
+      "RenewablePacketAdmission": {
+        "properties": {
+          "proposal": {
+            "$ref": "#/components/schemas/RenewablePacketProposal"
+          },
+          "proof": {
+            "$ref": "#/components/schemas/ForecastAdmissionProof"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "proposal",
+          "proof"
+        ],
+        "title": "RenewablePacketAdmission"
+      },
+      "RenewablePacketProposal": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "const": "renewable-packet-proposal-v1",
+            "title": "Version",
+            "default": "renewable-packet-proposal-v1"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/RenewableHoldSchedule"
+          },
+          "forecasts": {
+            "prefixItems": [
+              {
+                "$ref": "#/components/schemas/PublishedMinuteBounds"
+              },
+              {
+                "$ref": "#/components/schemas/PublishedMinuteBounds"
+              },
+              {
+                "$ref": "#/components/schemas/PublishedMinuteBounds"
+              }
+            ],
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Forecasts"
+          },
+          "revision_slots": {
+            "items": {
+              "$ref": "#/components/schemas/RenewableRevisionSlot"
+            },
+            "type": "array",
+            "title": "Revision Slots",
+            "default": []
+          },
+          "measurement_bases": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "$ref": "#/components/schemas/RenewableMeasurementBasis"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RenewableMeasurementBasis"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measurement Bases"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schedule",
+          "forecasts"
+        ],
+        "title": "RenewablePacketProposal",
+        "description": "Opening schedule and the three published regimes of a finite simulation packet."
+      },
+      "RenewableRevisionDecision": {
+        "properties": {
+          "slot": {
+            "$ref": "#/components/schemas/RenewableRevisionSlot"
+          },
+          "elapsed_seconds": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Elapsed Seconds"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "adopted",
+              "retained"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RenewableHoldSchedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proof": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForecastAdmissionProof"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "slot",
+          "elapsed_seconds",
+          "status"
+        ],
+        "title": "RenewableRevisionDecision"
+      },
+      "RenewableRevisionSlot": {
+        "properties": {
+          "observed_second": {
+            "type": "integer",
+            "exclusiveMaximum": 119.0,
+            "minimum": 1.0,
+            "title": "Observed Second"
+          },
+          "release_second": {
+            "type": "integer",
+            "exclusiveMaximum": 120.0,
+            "minimum": 2.0,
+            "title": "Release Second"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "observed_second",
+          "release_second"
+        ],
+        "title": "RenewableRevisionSlot"
       },
       "ReportExecutionRequest": {
         "properties": {
@@ -22831,6 +23623,47 @@
             "title": "Track Outgoing Load Envelope",
             "default": false
           },
+          "project_standby_exchange": {
+            "type": "boolean",
+            "title": "Project Standby Exchange",
+            "default": false
+          },
+          "preserve_idle_inventory": {
+            "type": "boolean",
+            "title": "Preserve Idle Inventory",
+            "default": false
+          },
+          "finite_backup_ac_bisections": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Finite Backup Ac Bisections",
+            "default": 0
+          },
+          "check_finite_load_switch": {
+            "type": "boolean",
+            "title": "Check Finite Load Switch",
+            "default": false
+          },
+          "separate_held_renewable_availability": {
+            "type": "boolean",
+            "title": "Separate Held Renewable Availability",
+            "default": false
+          },
+          "pace_finite_energy_return": {
+            "type": "boolean",
+            "title": "Pace Finite Energy Return",
+            "default": false
+          },
+          "finite_energy_return_schedule": {
+            "type": "string",
+            "enum": [
+              "minute_energy",
+              "held_power"
+            ],
+            "title": "Finite Energy Return Schedule",
+            "default": "minute_energy"
+          },
           "storage_tracking_reserve_mwh": {
             "type": "number",
             "minimum": 0.0,
@@ -22888,6 +23721,11 @@
           "recertify_forecast_excursions": {
             "type": "boolean",
             "title": "Recertify Forecast Excursions",
+            "default": false
+          },
+          "retain_certified_external_successor": {
+            "type": "boolean",
+            "title": "Retain Certified External Successor",
             "default": false
           }
         },
@@ -23219,6 +24057,21 @@
               }
             ],
             "title": "Quality Policy"
+          },
+          "single_objective": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "cost",
+                  "purchased_energy"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Single Objective"
           },
           "single_solve_seconds": {
             "anyOf": [
@@ -24593,6 +25446,21 @@
             "title": "Candidate Economic Costs Cny",
             "default": []
           },
+          "candidate_purchased_mwh": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Candidate Purchased Mwh",
+            "default": []
+          },
           "candidate_outcomes": {
             "items": {
               "type": "string",
@@ -24633,7 +25501,10 @@
           },
           "selection_rule": {
             "type": "string",
-            "const": "original_target_then_intervention_then_cost",
+            "enum": [
+              "original_target_then_intervention_then_cost",
+              "purchased_energy_then_cost"
+            ],
             "title": "Selection Rule",
             "default": "original_target_then_intervention_then_cost"
           }
@@ -26091,6 +26962,18 @@
             "type": "number",
             "minimum": 0.0,
             "title": "Ramp P Mw"
+          },
+          "endpoint_p_max_mw": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint P Max Mw"
           }
         },
         "additionalProperties": false,
@@ -26245,6 +27128,14 @@
           "terminal_command": {
             "$ref": "#/components/schemas/TubeCommand"
           },
+          "receiving_branches": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Receiving Branches",
+            "default": []
+          },
           "finite_backup": {
             "anyOf": [
               {
@@ -26320,6 +27211,20 @@
               }
             ]
           },
+          "economic_objective": {
+            "type": "string",
+            "enum": [
+              "cost",
+              "purchased_energy"
+            ],
+            "title": "Economic Objective",
+            "default": "cost"
+          },
+          "finite_purchase_dispatch": {
+            "type": "boolean",
+            "title": "Finite Purchase Dispatch",
+            "default": false
+          },
           "device_command_events": {
             "items": {
               "$ref": "#/components/schemas/DeviceCommandEvent"
@@ -26342,6 +27247,18 @@
                 "type": "null"
               }
             ]
+          },
+          "record_pcc_commitments": {
+            "type": "boolean",
+            "title": "Record Pcc Commitments",
+            "default": false
+          },
+          "opening_renewable_availability": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/OpeningRenewableAvailability"
+            },
+            "type": "object",
+            "title": "Opening Renewable Availability"
           }
         },
         "additionalProperties": false,
@@ -26730,6 +27647,24 @@
                 "type": "null"
               }
             ]
+          },
+          "renewable_packet_admission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RenewablePacketAdmission"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "renewable_revisions": {
+            "items": {
+              "$ref": "#/components/schemas/RenewableRevisionDecision"
+            },
+            "type": "array",
+            "title": "Renewable Revisions",
+            "default": []
           },
           "external_continuation": {
             "type": "string",

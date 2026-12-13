@@ -1,18 +1,20 @@
 # pyright: strict
 """Aggregate recorded computation evidence; never reclassify an injected fault as latency."""
 
-from hashlib import sha256
 import json
+from hashlib import sha256
 from statistics import mean
+
 from oilfield_energy.workflows.baseline_study.api import (
-    paper_run_metrics,
     paired_mean_interval,
+    paper_run_metrics,
     successful_cost_subsets,
 )
 from oilfield_energy.workflows.baseline_study.contracts import (
-    StudyInput,
     PaperAssessment,
+    StudyInput,
 )
+
 from .contracts import AsyncRunResult
 from .contracts_metrics import (
     ComputationMetrics,

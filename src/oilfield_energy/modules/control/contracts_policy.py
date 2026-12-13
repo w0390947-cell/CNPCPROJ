@@ -63,7 +63,7 @@ class PolicyTransition(TubeValue, frozen=True):
     balance_q_error_mvar: float = Field(default=0, ge=0)
 
 
-class MultiDevicePolicyTransition(TubeValue):
+class MultiDevicePolicyTransition(TubeValue, frozen=True):
     endpoint: MultiDeviceBox
     path: MultiDeviceBox
     balance_p_error_mw: float = Field(default=0, ge=0)

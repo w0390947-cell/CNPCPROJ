@@ -1,27 +1,28 @@
 """Construct a numerical controller inside an owned asynchronous worker."""
 
-from collections.abc import Sequence
-from hashlib import sha256
-from pathlib import Path
 import argparse
-from dataclasses import asdict
 import json
 import os
+from collections.abc import Sequence
+from dataclasses import asdict
+from hashlib import sha256
+from pathlib import Path
 from time import perf_counter, sleep
+
 from oilfield_energy.runtime.parallel import run_single_threaded
 from oilfield_energy.runtime.process_usage import own_process_usage
-
 from oilfield_energy.workflows.baseline_study.api import LibraryController
 from oilfield_energy.workflows.baseline_study.contracts import (
     CandidateProposal,
-    Frame,
     Decision,
+    Frame,
     Selection,
 )
 from oilfield_energy.workflows.paper_realtime.contracts import DecisionJob
+
 from .adapters.baseline_inputs import recipe_case
 from .adapters.baseline_optimizer import select_library
-from .adapters.baseline_planner import candidate_for_study, HierarchicalCandidate
+from .adapters.baseline_planner import HierarchicalCandidate, candidate_for_study
 from .adapters.baseline_planner_contracts import PackagedStudyRecipe
 
 

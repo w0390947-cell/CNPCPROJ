@@ -8,7 +8,7 @@ import type {
   OpenedResearchCase,
   SingleFleetProfile,
 } from '@/shared/api/generated/research-case';
-import { getHealth } from '@/lib/simulation-api';
+import { getHealth } from '@/shared/api/simulation-client';
 import {
   PlatformHeader,
   PlatformNavigation,

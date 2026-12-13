@@ -5,10 +5,23 @@ from enum import Enum
 from math import isfinite
 from typing import Annotated, Literal, get_args
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    model_validator,
+)
 
 from oilfield_energy.modules.resources.contracts import WindReactivePolicy
-from .contracts_sampling import ExecutionTrace as ExecutionTrace
+
+from .contracts_cluster_inputs import ClusterInputBranch as ClusterInputBranch
+from .contracts_cluster_inputs import ClusterInputRegion as ClusterInputRegion
+from .contracts_cluster_inputs import ClusterRunInputs as ClusterRunInputs
+from .contracts_cluster_inputs import ClusterTimeSeriesPoint as ClusterTimeSeriesPoint
+from .contracts_communication import CommunicationConfig as CommunicationConfig
+from .contracts_communication import CommunicationMetrics as CommunicationMetrics
 from .contracts_device_commands import DeviceCommandEvent as DeviceCommandEvent
 from .contracts_device_commands import DeviceCommandReceipt as DeviceCommandReceipt
 from .contracts_external import DisturbanceSettings as DisturbanceSettings
@@ -20,29 +33,26 @@ from .contracts_external import RandomExecutionEvent as RandomExecutionEvent
 from .contracts_external import RenewableExecutionEvent as RenewableExecutionEvent
 from .contracts_external import SamplingStepSeconds as SamplingStepSeconds
 from .contracts_external import SecondInputPolicy as SecondInputPolicy
-from .contracts_sampling import SampledNetworkMetrics as SampledNetworkMetrics
-
 from .contracts_patent2 import Patent2Branch as Patent2Branch
 from .contracts_patent2 import Patent2Evidence as Patent2Evidence
 from .contracts_patent2 import Patent2Inputs as Patent2Inputs
 from .contracts_patent2 import Patent2Region as Patent2Region
 from .contracts_patent2 import Patent2RunRequest as Patent2RunRequest
 from .contracts_patent2 import Patent2Scenario as Patent2Scenario
-from .contracts_cluster_inputs import ClusterInputBranch as ClusterInputBranch
-from .contracts_cluster_inputs import ClusterInputRegion as ClusterInputRegion
-from .contracts_cluster_inputs import ClusterRunInputs as ClusterRunInputs, ClusterTimeSeriesPoint as ClusterTimeSeriesPoint
-
+from .contracts_sampling import ExecutionTrace as ExecutionTrace
+from .contracts_sampling import RenewableHeldNetworkEvidence as RenewableHeldNetworkEvidence
+from .contracts_sampling import SampledNetworkMetrics as SampledNetworkMetrics
 
 PackagedRegion = Literal["SC", "YA_B", "YA_C"]
 PACKAGED_REGIONS = get_args(PackagedRegion)
 RegionId = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]{0,31}$")]
 
 
-class StrictModel(BaseModel):
+class StrictModel(BaseModel, frozen=True):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True, allow_inf_nan=False)
 
 
-class NetworkScenarioSummaryMetadata(StrictModel):
+class NetworkScenarioSummaryMetadata(StrictModel, frozen=True):
     """Versioned archive metadata, separate from legacy calculation objects."""
 
     schema_version: Literal["network-scenarios-v2"]
@@ -54,7 +64,7 @@ class NetworkScenarioSummaryMetadata(StrictModel):
     field_acceptance_certified: Literal[False]
 
 
-class ResourceSpec(StrictModel):
+class ResourceSpec(StrictModel, frozen=True):
     resource_id: str
     bus_id: str
     kind: Literal["wind", "pv", "storage", "svg"]
@@ -64,13 +74,13 @@ class ResourceSpec(StrictModel):
     capacity_provenance: str | None = Field(default=None, min_length=1)
 
 
-class LoadSpec(StrictModel):
+class LoadSpec(StrictModel, frozen=True):
     bus_id: str
     peak_mw: float = Field(gt=0)
     power_factor: float = Field(gt=0, le=1)
 
 
-class StorageSpec(StrictModel):
+class StorageSpec(StrictModel, frozen=True):
     energy_mwh: float = Field(gt=0)
     minimum_mwh: float = Field(ge=0)
     initial_mwh: float = Field(gt=0)
@@ -78,7 +88,7 @@ class StorageSpec(StrictModel):
     eta_discharge: float = Field(gt=0, le=1)
 
 
-class RegionalStudySpec(StrictModel):
+class RegionalStudySpec(StrictModel, frozen=True):
     """Shared electrical and time-grid constraints of a single regional study."""
 
     schema_version: str
@@ -165,12 +175,12 @@ class RegionalStudySpec(StrictModel):
         return tuple(result)
 
 
-class StudySpec(RegionalStudySpec):
+class StudySpec(RegionalStudySpec, frozen=True):
     schema_version: Literal["shancheng-simulation-v1", "shancheng-simulation-v2", "SC-simulation-v1", "SC-simulation-v2"]
     region_id: PackagedRegion = "SC"
 
 
-class UnifiedDataset(StrictModel):
+class UnifiedDataset(StrictModel, frozen=True):
     """One version owns all regional recipes; variants retain their lineage."""
 
     schema_version: Literal["oilfield-unified-dataset-v1", "oilfield-unified-dataset-v2"]
@@ -215,7 +225,7 @@ class EventTimeAxis(str, Enum):
     COORDINATION_ITERATION = "coordination_iteration"
 
 
-class ScenarioEventRecord(BaseModel):
+class ScenarioEventRecord(BaseModel, frozen=True):
     """Stored event description; reading evidence does not authorize execution."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
@@ -266,7 +276,7 @@ class ScenarioEventRecord(BaseModel):
         return self
 
 
-class ScenarioEvent(ScenarioEventRecord):
+class ScenarioEvent(ScenarioEventRecord, frozen=True):
     """Executable load event on the study clock."""
 
     event_type: Literal[EventType.LOAD_SURGE, EventType.LOAD_DROP]

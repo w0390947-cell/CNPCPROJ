@@ -6,7 +6,10 @@ from dataclasses import dataclass
 from pydantic import ValidationError
 
 from oilfield_energy.modules.dispatch.contracts import (
-    AssessedIntervalPlanFailure, OptimizationQuality, UncertifiedIntervalPlan,
+    AssessedIntervalPlanFailure,
+    ClusterIntervalObjective,
+    OptimizationQuality,
+    UncertifiedIntervalPlan,
 )
 from oilfield_energy.modules.resources.contracts import DeviceState, TubeCommand
 from oilfield_energy.modules.studies.contracts import ExternalCycle
@@ -18,9 +21,11 @@ from .contracts_safety import (
     ClusterSafetyEvidence,
     ClusterSafetyStep,
 )
-from .safety_network import bind_cluster_domain
-from .safety_controller import ClusterSafetyController
+from .economic_recovery import ScaleRejectedEconomic
+from .loss_recovery import LossVoltageSelector
 from .safety_commands import terminal_energy_commands
+from .safety_controller import ClusterSafetyController
+from .safety_network import bind_cluster_domain
 
 
 @dataclass(frozen=True)
@@ -50,11 +55,21 @@ def run_device_feedback(
     terminal_energy_bounds: dict[str, dict[str, tuple[float, float]]] | None = None,
     energy_checkpoints: dict[int, dict[str, dict[str, tuple[float, float]]]] | None = None,
     controller: ClusterSafetyController | None = None,
-    scale_rejected_economic: bool = False,
+    scale_rejected_economic: ScaleRejectedEconomic | Callable[[int], ClusterIntervalObjective] = False,
+    select_loss_options: LossVoltageSelector | None = None,
+    retain_steps: bool = True,
 ) -> FleetClusterFeedback:
-    """Propose from completed observations and commit each minute jointly."""
+    """Propose from completed observations and commit each minute jointly.
+
+    With step retention disabled, the sink owns the ordered minute journal.
+    The returned safety record still carries the continuation and event metadata.
+    A callable loss objective is frozen once per window before planning. A failed
+    budget evaluation skips dispatch and never carries over the previous budget.
+    """
     if update_minutes < 1:
         raise ValueError("cluster update interval must be positive")
+    if not retain_steps and on_step is None:
+        raise ValueError("discarding completed steps requires a journal sink")
     if controller is None:
         try:
             controller = ClusterSafetyController(domain)
@@ -68,11 +83,20 @@ def run_device_feedback(
     failure = ""
     total = len(domain.regions[0].forecasts)
     command_window_changed = False
+    window_objective: ScaleRejectedEconomic = False
     for minute in range(total):
         if minute % update_minutes == 0:
             command_window_changed = False
             target = ()
+            window_objective = False
             try:
+                if callable(scale_rejected_economic):
+                    selected = scale_rejected_economic(minute)
+                    if selected.mode != "loss" or selected.voltage_budget_pu2 is None:
+                        raise ValueError("a window objective requires a bounded loss target")
+                    window_objective = selected
+                else:
+                    window_objective = scale_rejected_economic
                 regions = propose(minute, controller.states)
                 if tuple(plan.region for plan in regions) != names or any(
                     plan.status != "passed" or plan.time_minutes[:1] != (minute,)
@@ -117,7 +141,9 @@ def run_device_feedback(
                 command = controller.commands_for_endpoints(target)
                 offset = minute - windows[-1].start_minute
                 command = tuple(
-                    plan.nominal_commands[offset] if plan.nominal_commands and not command_window_changed else projected
+                    plan.nominal_commands[offset]
+                    if plan.nominal_commands and not command_window_changed
+                    else projected
                     for plan, projected in zip(windows[-1].regions, command, strict=True)
                 )
                 if bounds:
@@ -136,17 +162,29 @@ def run_device_feedback(
                 reason,
                 external=external(minute) if external is not None else None,
                 command_energy_bounds=bounds,
-                scale_rejected_economic=scale_rejected_economic,
+                scale_rejected_economic=(
+                    True if window_objective == "regional_cost" and minute != windows[-1].start_minute
+                    else window_objective
+                ),
+                select_loss_options=select_loss_options,
+                allow_loss_recovery=minute == windows[-1].start_minute,
             )
-            command_window_changed = command_window_changed or step.source == "scheduled_command"
+            # Nominal commands assume every earlier command in the window ran unchanged.
+            command_window_changed = (
+                command_window_changed
+                or step.source == "scheduled_command"
+                or (bool(target) and command != step.commands)
+            )
         except ValidationError:
             raise
         except ValueError as error:
             failure = str(error)
             break
         finally:
-            if on_step is not None and len(controller.steps) == minute + 1:
+            if on_step is not None and controller.minute == minute + 1:
                 on_step(controller.steps[-1])
+                if not retain_steps:
+                    controller.steps.clear()
         if controller.failure:
             failure = controller.failure
             break

@@ -47,6 +47,8 @@ test('selects saved cases by ID and pins each member input independently', async
       if (name === './client') return { researchApi };
       if (name === 'react/jsx-runtime') return jsx;
       if (name === 'react') return React;
+      if (name === './case-catalog.module.css' || name === './style.module.css')
+        return { default: {} };
       throw Error(name);
     },
   });

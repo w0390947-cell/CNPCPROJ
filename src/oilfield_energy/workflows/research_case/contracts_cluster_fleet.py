@@ -8,7 +8,6 @@ from .contracts_fleet import ProfileValue
 from .contracts_hour import CaseId, Digest
 from .contracts_inventory import NetworkResearchCase
 
-
 FleetCaseId = Annotated[str, Field(pattern=r"^(?:[a-f0-9]{32}|[a-f0-9]{64})$")]
 
 

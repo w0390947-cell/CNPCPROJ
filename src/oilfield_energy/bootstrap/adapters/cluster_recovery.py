@@ -6,13 +6,6 @@ from typing import Literal
 
 import numpy as np
 
-from oilfield_energy.data import ProjectCase
-from oilfield_energy.hierarchy_types import (
-    ADMMResult,
-    ClusterReference,
-    PhysicalCoordinationReference,
-)
-from oilfield_energy.model import OptimizationResult
 from oilfield_energy.modules.dispatch.api import (
     build_coordination_calibration,
     cluster_import_tracking_margin,
@@ -20,6 +13,7 @@ from oilfield_energy.modules.dispatch.api import (
 from oilfield_energy.modules.dispatch.contracts import (
     CoordinationNetworkCalibration,
     JointNetworkEvidence,
+    OptimizationResult,
     RegionalNetworkCandidate,
 )
 from oilfield_energy.modules.power_flow.api import (
@@ -44,6 +38,12 @@ from oilfield_energy.workflows.cluster_execution.contracts import (
     RegionalCalibrationFeedback,
     RegionalExecution,
 )
+from oilfield_energy.workflows.cluster_execution.contracts_coordination import (
+    ADMMResult,
+    ClusterReference,
+    PhysicalCoordinationReference,
+)
+from oilfield_energy.workflows.simulation.contracts_numerical import ProjectCase
 
 from .cluster_joint_recovery import solve_joint_reference
 

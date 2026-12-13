@@ -59,7 +59,5 @@ class LocalStudyArchive:
     def child(self, name: str) -> "LocalStudyArchive":
         _validate_component(name)
         if not self._created:
-            raise RuntimeError(
-                "parent archive must be created before selecting a child"
-            )
+            raise RuntimeError("parent archive must be created before selecting a child")
         return LocalStudyArchive(self._path / name)

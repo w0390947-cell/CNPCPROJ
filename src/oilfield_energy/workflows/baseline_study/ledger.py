@@ -1,8 +1,9 @@
 # pyright: strict
 """External deadline obligations survive early recovery and controller changes."""
 
-from .contracts import DeadlineTask, TaskResult, Verdict
 from oilfield_energy.workflows.cluster_execution.contracts import ClusterReserveEvent
+
+from .contracts import DeadlineTask, TaskResult, Verdict
 
 DEADLINE_RESULT_POLICY = "original deadline result sealed after observation"
 

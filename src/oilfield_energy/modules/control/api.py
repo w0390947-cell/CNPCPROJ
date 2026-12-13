@@ -25,13 +25,19 @@ from .application_dynamics import (
     execution_substeps,
     storage_response_command,
 )
-from .application_energy_policy import adjust_energy_checkpoint, certify_energy_return, energy_return_command
+from .application_energy_policy import (
+    adjust_energy_checkpoint,
+    certify_energy_return,
+    energy_return_command,
+)
 from .application_execution import (
     disaggregate_executed_generation,
     limit_synthetic_generation,
 )
+from .application_held_energy_return import held_energy_return_commands
 from .application_policy import balance_policy_command, certify_balance_policy
-from .application_protection import project_protection_target
+from .application_protection import HardCapReleaseGuard, project_protection_target
+from .application_reactive_allocation import allocate_bounded_reactive_power
 from .application_reactive_dynamics import (
     assess_reactive_cycle,
     reactive_cycle_response,
@@ -39,16 +45,23 @@ from .application_reactive_dynamics import (
 from .application_reactive_tracking import track_reactive_power
 from .application_restoration import CurtailmentLedger, RestorationMonitor
 from .application_safe_command import approach_backup_command, approach_device_command
+from .application_station_caps import ActuationArbiter
+from .application_storage_endpoints import track_storage_active_endpoints
 from .application_storage_tracking import select_storage_tracking
 from .application_tracking import assess_dynamic_tracking
 from .contracts import PlantInputs
 
 __all__ = [
+    "allocate_bounded_reactive_power",
+    "ActuationArbiter",
+    "HardCapReleaseGuard",
     "project_protection_target",
     "certify_cluster_device_transition",
     "execute_cluster_device_command",
     "certify_energy_return",
     "energy_return_command",
+    "held_energy_return_commands",
+    "track_storage_active_endpoints",
     "adjust_energy_checkpoint",
     "balance_policy_command",
     "certify_balance_policy",

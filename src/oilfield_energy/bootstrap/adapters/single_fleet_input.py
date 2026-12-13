@@ -1,11 +1,8 @@
 """Normalize a frozen inventory profile into the fleet execution input."""
 
 from collections import Counter
-from dataclasses import dataclass
 from hashlib import sha256
-import json
 from math import exp
-from typing import Literal
 
 from oilfield_energy.modules.dispatch.contracts import (
     IntervalBranch,
@@ -28,12 +25,38 @@ from oilfield_energy.modules.resources.contracts import (
     TubeStorage,
 )
 from oilfield_energy.modules.studies.contracts import (
-    DeviceCommandEvent, EventType, ExecutionEvent, RenewableExecutionEvent, ScenarioEvent, SecondInputPolicy,
+    DeviceCommandEvent,
+    ExecutionEvent,
+    RenewableExecutionEvent,
 )
-from oilfield_energy.workflows.research_case.contracts_hour import HourStudyInput
 from oilfield_energy.workflows.research_case.api import profile_energy_events
 from oilfield_energy.workflows.research_case.contracts import SingleFleetProfile, StorageEnergyEvent
+from oilfield_energy.workflows.research_case.contracts_hour import HourStudyInput
 from oilfield_energy.workflows.research_case.contracts_inventory import InventoryRegion
+from oilfield_energy.workflows.simulation.prepared_fleet import (
+    FleetAsset as FleetAsset,
+)
+from oilfield_energy.workflows.simulation.prepared_fleet import (
+    FleetBranch as FleetBranch,
+)
+from oilfield_energy.workflows.simulation.prepared_fleet import (
+    FleetBus as FleetBus,
+)
+from oilfield_energy.workflows.simulation.prepared_fleet import (
+    FleetNetworkIdentity as FleetNetworkIdentity,
+)
+from oilfield_energy.workflows.simulation.prepared_fleet import (
+    FleetProfile as FleetProfile,
+)
+from oilfield_energy.workflows.simulation.prepared_fleet import (
+    FleetRegion as FleetRegion,
+)
+from oilfield_energy.workflows.simulation.profile_rules import (
+    fleet_economic_objective as fleet_economic_objective,
+)
+from oilfield_energy.workflows.simulation.profile_rules import (
+    profile_load_events as profile_load_events,
+)
 from oilfield_energy.workflows.single_execution.contracts import (
     BoundedBusLoad,
     FirmGeneration,
@@ -48,66 +71,10 @@ from .single_interval import IntervalNumericalPorts
 from .single_planning import single_execution_policy
 
 
-@dataclass(frozen=True)
-class FleetBus:
-    id: str
-    name: str
-    voltage_kv: float | None
-
-
-@dataclass(frozen=True)
-class FleetBranch:
-    start: str
-    end: str
-
-
-@dataclass(frozen=True)
-class FleetAsset:
-    id: str
-    name: str
-    node: str
-    kind: Literal["wind", "pv", "storage", "svg"]
-    capacity: float
-    energy_mwh: float | None = None
-
-
-@dataclass(frozen=True)
-class FleetRegion:
-    id: str
-    nodes: tuple[FleetBus, ...]
-    branches: tuple[FleetBranch, ...]
-    resources: tuple[FleetAsset, ...]
-
-
-@dataclass(frozen=True)
-class FleetProfile:
-    study: SingleFleetProfile
-    region: InventoryRegion | FleetRegion
-    revision: str
-    pcc_target: tuple[float, float] | None = None
-    execution_events: tuple[ExecutionEvent, ...] = ()
-    storage_energy_events: tuple[StorageEnergyEvent, ...] | None = None
-    device_command_events: tuple[DeviceCommandEvent, ...] = ()
-
-    def energy_events(self) -> tuple[StorageEnergyEvent, ...]:
-        return profile_energy_events(self.study, self.region.id, self.storage_energy_events)
-
-    def billing_inputs(self, sampling: SecondInputPolicy, events: tuple[ScenarioEvent, ...] | list[ScenarioEvent]) -> str:
-        """Identify the common experiment inputs, independent of operating strategy."""
-        inputs = {
-            "region": self.region.id,
-            "study": self.study.model_dump(mode="json", exclude={"local_rules", "assumptions"}),
-            "sampling": sampling.model_dump(mode="json"),
-            "events": [e.model_dump(mode="json") for e in events],
-            "execution_events": [e.model_dump(mode="json") for e in self.execution_events],
-            "energy_events": [e.model_dump(mode="json") for e in self.energy_events()],
-            "commands": [e.model_dump(mode="json") for e in self.device_command_events],
-        }
-        return sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
-
-
 def validate_execution_events(
-    study: SingleFleetProfile, region: str, events: tuple[ExecutionEvent, ...],
+    study: SingleFleetProfile,
+    region: str,
+    events: tuple[ExecutionEvent, ...],
 ) -> None:
     for event in events:
         if event.target != region:
@@ -121,7 +88,9 @@ def validate_execution_events(
 
 
 def validate_device_command_events(
-    study: SingleFleetProfile, region: str, events: tuple[DeviceCommandEvent, ...],
+    study: SingleFleetProfile,
+    region: str,
+    events: tuple[DeviceCommandEvent, ...],
 ) -> None:
     devices = {d.id for d in (*study.wind, *study.pv, *study.storage, *study.svg)}
     for event in events:
@@ -132,52 +101,11 @@ def validate_device_command_events(
                 raise ValueError(f"设备指令 {event.event_id} 的目标设备不存在")
 
 
-def profile_load_events(
-    study: SingleFleetProfile, region: str, events: list[ScenarioEvent]
-) -> SingleFleetProfile:
-    applicable = tuple(event for event in events if event.target == region)
-    if not applicable:
-        return study
-    start = study.start.hour * 60 + study.start.minute
-    ticks = range(start, start + study.periods * study.step_minutes, study.step_minutes)
-    windows = [(event, *event.clock_window(start)) for event in applicable]
-    for event, begin, end in windows:
-        if (
-            event.event_type not in (EventType.LOAD_DROP, EventType.LOAD_SURGE)
-            or begin < ticks.start
-            or end > ticks.stop
-            or not any(begin <= minute < end for minute in ticks)
-        ):
-            raise ValueError(f"事件 {event.event_id} 超出运行类型或时间范围")
-
-    def adjust(series: tuple[tuple[float, ...], ...]) -> tuple[tuple[float, ...], ...]:
-        scaled = list(series)
-        for event, begin, end in windows:
-            for index, minute in enumerate(ticks):
-                if begin <= minute < end:
-                    scaled[index] = tuple(value * event.magnitude for value in scaled[index])
-        return tuple(scaled)
-
-    return study.model_copy(update={
-        "p_load_mw": adjust(study.p_load_mw),
-        "q_load_mvar": adjust(study.q_load_mvar),
-    })
-
-
-@dataclass(frozen=True)
-class FleetNetworkIdentity:
-    bus_ids: tuple[str, ...]
-    branch_ids: tuple[str, ...]
-    branch_kinds: tuple[str, ...]
-
-
 def fleet_from_hour(study: HourStudyInput) -> SingleFleetProfile:
     raw = study.model_dump(mode="json", include=set(SingleFleetProfile.model_fields))
     raw.pop("schema_version", None)
     for kind in ("wind", "pv", "storage"):
-        raw[kind] = tuple(
-            {k: v for k, v in item.items() if k != "name"} for item in raw[kind]
-        )
+        raw[kind] = tuple({k: v for k, v in item.items() if k != "name"} for item in raw[kind])
     return SingleFleetProfile.model_validate(
         {
             **raw,
@@ -192,7 +120,7 @@ def verify_fleet_profile(study: SingleFleetProfile, region: InventoryRegion | Fl
     if not isinstance(buses, list) or not isinstance(branches, list):
         raise ValueError("the executable profile needs a bus and branch inventory")
     declared = {b.id: b.voltage_kv for b in region.nodes}
-    included = {}
+    included: set[str] = set()
     for bus in buses:
         if not isinstance(bus, dict):
             raise ValueError("profile bus is not a network object")
@@ -202,11 +130,9 @@ def verify_fleet_profile(study: SingleFleetProfile, region: InventoryRegion | Fl
             or key not in declared
             or declared[key] != bus.get("nominal_voltage_kv")
         ):
-            raise ValueError(
-                "profile bus voltage or identity differs from the inventory"
-            )
-        included[key] = bus["nominal_voltage_kv"]
-    supplied = Counter()
+            raise ValueError("profile bus voltage or identity differs from the inventory")
+        included.add(key)
+    supplied: Counter[frozenset[str]] = Counter()
     for branch in branches:
         if not isinstance(branch, dict):
             raise ValueError("profile branch is not a network object")
@@ -218,8 +144,8 @@ def verify_fleet_profile(study: SingleFleetProfile, region: InventoryRegion | Fl
         supplied[frozenset((stub.from_bus_id, stub.to_bus_id))] += 1
     if (
         len(included) != len(buses)
-        or set(included) & set(study.excluded_bus_ids)
-        or set(included) | set(study.excluded_bus_ids) != declared.keys()
+        or included & set(study.excluded_bus_ids)
+        or included | set(study.excluded_bus_ids) != declared.keys()
         or supplied != Counter(frozenset((b.start, b.end)) for b in region.branches)
     ):
         raise ValueError("profile connectivity differs from the saved inventory")
@@ -255,7 +181,7 @@ def prepare_interval_profile(
     storage_enabled: bool = True,
     energy_events: tuple[StorageEnergyEvent, ...] | None = None,
     cluster_member: bool = False,
-):
+) -> tuple[MultiDeviceState, IntervalNumericalPorts, FleetNetworkIdentity]:
     if isinstance(study, HourStudyInput):
         time_limit = study.solver_seconds if time_limit is None else time_limit
         study = fleet_from_hour(study)
@@ -294,7 +220,7 @@ def prepare_interval_profile(
     assert dynamics is not None
     alpha = 1 - exp(-1 / dynamics.time_constant_minutes)
     pv_alpha = 1 - exp(-1 / dynamics.pv_time_constant_minutes)
-    active = []
+    active: list[TubeResource] = []
     for kind, rows in (("wind", study.wind), ("pv", study.pv)):
         total = sum(installed[d.id].capacity for d in rows)
         for device in rows:
@@ -334,8 +260,12 @@ def prepare_interval_profile(
             device.capacity_mwh,
         ):
             raise ValueError(f"frozen storage profile does not match {device.id}")
-        if max(device.power_mw, device.reactive_limit_mvar) > (device.apparent_mva or device.power_mw):
-            raise ValueError(f"storage converter capacity differs from the power limits: {device.id}")
+        if max(device.power_mw, device.reactive_limit_mvar) > (
+            device.apparent_mva or device.power_mw
+        ):
+            raise ValueError(
+                f"storage converter capacity differs from the power limits: {device.id}"
+            )
         active.append(
             TubeResource(
                 resource_id=device.id,
@@ -375,23 +305,25 @@ def prepare_interval_profile(
                 for d in renewable
             ),
         )
-        for k, (pl, ql) in enumerate(
-            zip(study.p_load_mw, study.q_load_mvar, strict=True)
-        )
+        for k, (pl, ql) in enumerate(zip(study.p_load_mw, study.q_load_mvar, strict=True))
     )
     minutes = len(periods) * study.step_minutes
     forecast = tuple(periods[k // study.step_minutes] for k in range(minutes))
     research = SingleResearchPolicy(
-        source=("Frozen research profile, exact held loads and availability; standard response defaults"
-                if study.curve_interpolation == "hold" else
-                "Frozen research profile, linearly interpolated loads and availability; standard response defaults"),
+        source=(
+            "Frozen research profile, exact held loads and availability; standard response defaults"
+            if study.curve_interpolation == "hold"
+            else "Frozen research profile, linearly interpolated loads and availability; standard response defaults"
+        ),
         recertify_forecast_excursions=True,
         load_relative_error=0,
         wind_nameplate_error=0,
         pv_nameplate_error=0,
         forecast_interpolation=study.curve_interpolation,
     )
-    scheduled_energy = profile_energy_events(study, region.id, energy_events) if energy_events is not None else ()
+    scheduled_energy = (
+        profile_energy_events(study, region.id, energy_events) if energy_events is not None else ()
+    )
     ident = sha256(
         (
             network.model_dump_json()
@@ -422,14 +354,18 @@ def prepare_interval_profile(
     q0 = (0.0,) * (len(active) - len(study.svg))
     if study.safe_start:
         # The original recipe starts at its recovery point, with zero renewable P.
-        compensation = sum(sum(row) for row in study.q_load_mvar) / len(periods) - sum(network.shunt_q_mvar)
+        compensation = sum(sum(row) for row in study.q_load_mvar) / len(periods) - sum(
+            network.shunt_q_mvar
+        )
         initial_p = terminal_p = (0.0,) * len(active)
         terminal_q = q0 + tuple(min(r.high_mvar, max(r.low_mvar, compensation)) for r in study.svg)
     else:
         initial_p = tuple(d.available_mw[0] for d in renewable) + inactive
         terminal_p = tuple(min(d.available_mw) for d in renewable) + inactive
-        terminal_q = q0 + tuple(d.startup_mvar if d.startup_mvar is not None
-                                 else min(d.high_mvar, max(d.low_mvar, 0.0)) for d in study.svg)
+        terminal_q = q0 + tuple(
+            d.startup_mvar if d.startup_mvar is not None else min(d.high_mvar, max(d.low_mvar, 0.0))
+            for d in study.svg
+        )
     terminal = TubeCommand(p_mw=terminal_p, q_mvar=terminal_q)
     initial = MultiDeviceState(
         p_mw=initial_p,
@@ -439,28 +375,39 @@ def prepare_interval_profile(
     tolerance = study.terminal_energy_tolerance_mwh
     tasks = tuple(
         TerminalEnergyTask(
-            task_id=f"{region.id}:terminal-storage-energy" if len(storage) == 1 else f"{region.id}:{device.id}:terminal-energy",
+            task_id=f"{region.id}:terminal-storage-energy"
+            if len(storage) == 1
+            else f"{region.id}:{device.id}:terminal-energy",
             resource_id=device.id,
             deadline_step=minutes,
-            energy_mwh=PowerInterval(low=max(device.minimum_mwh, target - tolerance),
-                                     high=min(device.capacity_mwh, target + tolerance)),
+            energy_mwh=PowerInterval(
+                low=max(device.minimum_mwh, target - tolerance),
+                high=min(device.capacity_mwh, target + tolerance),
+            ),
             source="冻结算例的期末电量目标、容差及仿真结束时刻",
         )
-        for device in storage if energy_events is None and (target := device.terminal_mwh) is not None
+        for device in storage
+        if energy_events is None and (target := device.terminal_mwh) is not None
     )
-    checkpoint_rows = []
+    checkpoint_rows: list[StorageEnergyCheckpoint] = []
     if storage_enabled and energy_events is not None:
         storage_devices = {device.id: device for device in storage}
         for event in scheduled_energy:
             device = storage_devices[event.device_id]
-            checkpoint_rows.append(StorageEnergyCheckpoint(
-                device.id, event.deadline_minute, max(device.minimum_mwh, event.target_mwh - event.tolerance_mwh),
-                min(device.capacity_mwh, event.target_mwh + event.tolerance_mwh),
-            ))
+            checkpoint_rows.append(
+                StorageEnergyCheckpoint(
+                    device.id,
+                    event.deadline_minute,
+                    max(device.minimum_mwh, event.target_mwh - event.tolerance_mwh),
+                    min(device.capacity_mwh, event.target_mwh + event.tolerance_mwh),
+                )
+            )
         if checkpoint_rows and all(row.minute == minutes for row in checkpoint_rows):
             tasks = tuple(
                 TerminalEnergyTask(
-                    task_id=event.event_id, resource_id=row.storage_id, deadline_step=row.minute,
+                    task_id=event.event_id,
+                    resource_id=row.storage_id,
+                    deadline_step=row.minute,
                     energy_mwh=PowerInterval(low=row.low_mwh, high=row.high_mwh),
                     source="冻结算例编排的储能电量事件",
                 )
@@ -488,22 +435,36 @@ def prepare_interval_profile(
             IntervalBranch(b.parent, b.child, b.r_pu, b.x_pu, b.tap_ratio, b.s_max_mva)
             for b in resolved.branches
         ),
-        storage=tuple(IntervalStorage(
-            **{**d.model_dump(exclude={"initial_p", "initial_q"}),
-               "terminal_mwh": d.terminal_mwh if energy_events is None else None,
-               "apparent_mva": d.apparent_mva or d.power_mw},
-        ) for d in storage),
+        storage=tuple(
+            IntervalStorage(
+                id=d.id,
+                bus=d.bus,
+                power_mw=d.power_mw,
+                minimum_mwh=d.minimum_mwh,
+                capacity_mwh=d.capacity_mwh,
+                initial_mwh=d.initial_mwh,
+                eta_charge=d.eta_charge,
+                eta_discharge=d.eta_discharge,
+                terminal_mwh=d.terminal_mwh if energy_events is None else None,
+                apparent_mva=d.apparent_mva or d.power_mw,
+                reactive_limit_mvar=d.reactive_limit_mvar,
+            )
+            for d in storage
+        ),
         renewables=tuple(
             IntervalRenewable(
-                d.id, d.bus, d.available_mw, d.apparent_mva or installed[d.id].capacity / (1000 if installed[d.id].kind == "pv" else 1),
-                d.reactive_limit_mvar, d.reactive_over_active,
+                d.id,
+                d.bus,
+                d.available_mw,
+                d.apparent_mva
+                or installed[d.id].capacity / (1000 if installed[d.id].kind == "pv" else 1),
+                d.reactive_limit_mvar,
+                d.reactive_over_active,
                 reactive_injection_only=d.reactive_injection_only,
-            ) for d in renewable
+            )
+            for d in renewable
         ),
-        svgs=tuple(
-            IntervalSvg(d.id, d.bus, d.low_mvar, d.high_mvar, d.s_mva)
-            for d in study.svg
-        ),
+        svgs=tuple(IntervalSvg(d.id, d.bus, d.low_mvar, d.high_mvar, d.s_mva) for d in study.svg),
         p_load_mw=study.p_load_mw,
         q_load_mvar=study.q_load_mvar,
         purchase_price=study.purchase_price,

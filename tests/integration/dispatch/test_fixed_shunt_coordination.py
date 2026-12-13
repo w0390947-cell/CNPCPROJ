@@ -5,6 +5,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from oilfield_energy.bootstrap.adapters import simulation_reference
 from oilfield_energy.ac_consistency import solve_case_ac_consistent
 from oilfield_energy.admm import CoordinationWorkspace, run_admm_coordination
 from oilfield_energy.bootstrap.adapters.cluster_execution import (
@@ -225,7 +226,9 @@ def test_reused_controller_refreshes_shunt_values_and_clears_them_after_switchin
 def test_all_entry_routes_deliver_typed_shunt_evidence(monkeypatch, entry, tmp_path):
     """Stop at the coordination boundary; do not run a device simulation."""
     import oilfield_energy.service as service
+    from oilfield_energy.bootstrap.adapters import cluster_study
     from oilfield_energy.bootstrap.adapters.cluster_study import run_cluster_study
+    from oilfield_energy.bootstrap.adapters.prepared_study_case import load_prepared_study
 
     case = fixed_case(steps=4)
     checked = solve_case_ac_consistent(
@@ -241,8 +244,13 @@ def test_all_entry_routes_deliver_typed_shunt_evidence(monkeypatch, entry, tmp_p
         captured.update(kwargs["loss_calibration"])
         raise ReachedCoordination
 
-    monkeypatch.setattr(service, "_solve", lambda *a, **kw: (checked.optimization, {}))
-    monkeypatch.setattr(service, "run_admm_coordination", receive)
+    monkeypatch.setattr(simulation_reference, "_solve", lambda *a, **kw: (checked.optimization, {}))
+    monkeypatch.setattr(simulation_reference, "run_admm_coordination", receive)
+
+    def run_frozen(original, _, deadline, *, prepared_case):
+        return service.run_simulation(original, input_case=load_prepared_study(prepared_case))
+
+    monkeypatch.setattr(cluster_study, "run_managed_simulation", run_frozen)
     request = service.SimulationRequest(
         scenario_type="cluster_coordination", steps=4, storage_enabled=False
     )

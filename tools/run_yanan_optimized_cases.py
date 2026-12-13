@@ -18,7 +18,9 @@ from oilfield_energy.bootstrap.adapters.runtime_versions import research_runtime
 from oilfield_energy.bootstrap.adapters.single_fleet_input import verify_fleet_profile
 from oilfield_energy.bootstrap.adapters.source_snapshot import source_digest
 from oilfield_energy.bootstrap.research_lab import ResearchLab
-from oilfield_energy.job_manager import JobState, JobStatus, SimulationJobManager, atomic_write_json
+from oilfield_energy.job_manager import SimulationJobManager
+from oilfield_energy.runtime.job_files import atomic_write_json
+from oilfield_energy.workflows.simulation.contracts_job import JobState, JobStatus
 from oilfield_energy.modules.studies.contracts import DisturbanceSettings
 from oilfield_energy.runtime.job_budget import JobExecutionLimits
 from oilfield_energy.runtime.job_lease import JobRootLease
@@ -83,6 +85,7 @@ def settings(job_hours: float) -> dict:
         "runner_sha256": sha256(Path(__file__).read_bytes()).hexdigest(),
         "job_limits": limits.model_dump(mode="json"),
         "solver": {"formulation": "misocp", "quality_policy": "quality-first-v1",
+                   "single_objective": "purchased_energy",
                    "single_solve_seconds": list(SOLVE_SECONDS)},
         "scenario_type": "single_microgrid", "storage_enabled": True,
         "sample_step_seconds": 1, "disturbance": DisturbanceSettings().model_dump(mode="json"),

@@ -1,0 +1,184 @@
+name: Project quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Python (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 180 || 25 }}
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      MPLBACKEND: Agg
+      PYTHONUTF8: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install locked dependencies
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install uv==0.10.8
+          uv lock --check
+          uv sync --locked --extra field-dev --python 3.12
+          New-Item -ItemType Directory -Path tmp -Force | Out-Null
+          uv --quiet export --locked --format requirements.txt --no-dev --no-emit-project --no-header --output-file tmp/ci-requirements.txt
+          if ((Get-FileHash tmp/ci-requirements.txt).Hash -ne (Get-FileHash requirements.txt).Hash) {
+            throw 'requirements.txt differs from the uv.lock export.'
+          }
+      - name: Verify architecture and generated contracts
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          uv run --no-sync python -B -m tools.check_architecture
+          uv run --no-sync python -B -m tools.export_economic_contracts --check
+          uv run --no-sync python -B -m tools.export_research_contracts --check
+          uv run --no-sync python -B -m tools.export_control_contracts --check
+          uv run --no-sync python -B -m tools.export_field_initialization_contracts --check
+          uv run --no-sync python -B -m tools.export_job_runtime_schema --check
+          uv run --no-sync python -B -m tools.export_network_scenario_contract --check
+          uv run --no-sync python -B -m tools.export_comparison_contract --check
+          uv run --no-sync python -B -m tools.generate_study_archive_schemas --check
+      - name: Verify architecture, contracts and core numerical properties
+        run: |
+          New-Item -ItemType Directory -Path tmp -Force | Out-Null
+          uv run --no-sync python -B -m pytest -q -p no:cacheprovider --basetemp tmp/ci `
+            tests/architecture tests/contracts tests/unit/resources tests/unit/dispatch `
+            tests/unit/power_flow/test_ac_envelope.py `
+            tests/unit/power_flow/test_ac_path.py `
+            tests/workflows/test_cluster_affine_backup.py `
+            tests/workflows/test_single_paced_energy.py `
+            tests/integration/service/test_single_planning_boundaries.py::test_economic_fallback_executes_through_service_after_reference_failure `
+            tests/integration/dispatch/test_distributed_interval_coordination.py `
+            tests/test_network_model.py tests/test_equipment_limits.py
+      - name: Verify strict types for the Python package and gate tooling
+        run: uv run --no-sync pyright --project configs/quality/architecture_migration_pyright.json
+      - name: Lint Python code and check migrated formatting
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          uv run --no-sync ruff check --config configs/quality/field_dataset_ruff.toml src/oilfield_energy tools/check_frontend_architecture.py tools/export_python_release_licenses.py
+          $sources = Get-Content -LiteralPath configs/quality/ruff_format_sources.txt
+          uv run --no-sync ruff format --check --config configs/quality/field_dataset_ruff.toml @sources
+      - name: Build and verify a clean installation
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          uv build --no-sources --wheel --sdist --out-dir tmp/ci-release
+          uv --quiet export --format cyclonedx1.5 --locked --no-dev --output-file tmp/ci-release/python-lock.cdx.json
+          $wheel = @(Get-ChildItem -LiteralPath tmp/ci-release -Filter '*.whl')
+          $sdist = @(Get-ChildItem -LiteralPath tmp/ci-release -Filter '*.tar.gz')
+          if ($wheel.Count -ne 1) { throw 'Expected exactly one wheel.' }
+          if ($sdist.Count -ne 1) { throw 'Expected exactly one source distribution.' }
+          $env:UV_PROJECT_ENVIRONMENT = Join-Path $pwd 'tmp/ci-install-core'
+          uv sync --locked --no-default-groups --no-install-project --python 3.12
+          $python = Join-Path $env:UV_PROJECT_ENVIRONMENT ($IsWindows ? 'Scripts/python.exe' : 'bin/python')
+          uv pip install --python $python --no-deps $wheel[0].FullName
+          uv pip check --python $python
+          & $python -I -B -c 'from importlib.util import find_spec; from oilfield_energy import NetworkModelV2; assert all(find_spec(name) is None for name in (''fastapi'', ''matplotlib'', ''cvxpy'', ''pyscipopt'', ''scipy''))'
+          & $python -I -B -m oilfield_energy.entrypoints.field_dataset --help
+          & $python -I -B -m oilfield_energy.cli field-power-flow --demo `
+            --input tests/fixtures/field_dataset/field_snapshot_request.json `
+            --at 2026-09-13T12:00:00+08:00 --output tmp/ci-core-fixed-ac
+          $env:UV_PROJECT_ENVIRONMENT = Join-Path $pwd 'tmp/ci-install'
+          uv sync --locked --no-install-project --python 3.12
+          $python = Join-Path $env:UV_PROJECT_ENVIRONMENT ($IsWindows ? 'Scripts/python.exe' : 'bin/python')
+          uv pip install --python $python --no-deps $wheel[0].FullName
+          uv pip check --python $python
+          & $python -I -B -c 'from oilfield_energy.web_api import health; assert ''SCIP'' in health().solvers'
+          & $python -I -B -m oilfield_energy.cli network-scenarios --steps 4 --output tmp/ci-installed-network
+          & $python -I -B tools/export_python_release_licenses.py tmp/ci-release/python-licenses.json
+          $env:UV_PROJECT_ENVIRONMENT = Join-Path $pwd 'tmp/ci-install-source'
+          uv sync --locked --no-install-project --python 3.12
+          $python = Join-Path $env:UV_PROJECT_ENVIRONMENT ($IsWindows ? 'Scripts/python.exe' : 'bin/python')
+          uv pip install --python $python --no-deps $sdist[0].FullName
+          uv pip check --python $python
+          & $python -I -B -c 'from oilfield_energy.web_api import health; assert ''SCIP'' in health().solvers'
+          Get-ChildItem -LiteralPath tmp/ci-release -File |
+            Where-Object { $_.Extension -in '.whl', '.gz', '.json' } | Get-FileHash -Algorithm SHA256 |
+            Select-Object Hash, Path | ConvertTo-Json | Set-Content -Encoding utf8 tmp/ci-release/file-hashes.json
+      - name: Run full backend suite
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: uv run --no-sync python -B -m pytest -p no:cacheprovider --basetemp tmp/ci-full --junitxml tmp/full-backend.xml
+      - name: Audit locked Python runtime dependencies
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        run: |
+          uv run --isolated --locked --only-group audit --python 3.12 pip-audit `
+            --disable-pip --require-hashes --strict --timeout 20 `
+            -r requirements.txt -f json -o tmp/ci-release/python-audit.json
+      - name: Save nightly evidence
+        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verified-python-${{ matrix.os }}
+          path: |
+            tmp/full-backend.xml
+            tmp/ci-core-fixed-ac/
+            tmp/ci-release/
+          if-no-files-found: warn
+
+  frontend:
+    name: Frontend types, tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web/frontend
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/frontend/package-lock.json
+      - run: npm ci --include=dev
+      - run: npm exec -- tsc --noEmit --incremental false
+      - name: Verify registered feature imports
+        working-directory: .
+        run: python3 -B -m tools.check_frontend_architecture
+      - name: Lint and format the shared transport boundary
+        run: |
+          files=(shared/api/{origin,research-transport,simulation-client,simulation-result}.ts)
+          npm exec -- oxlint "${files[@]}"
+          npm exec -- oxfmt --check "${files[@]}"
+      - run: node --experimental-strip-types --test tests/simulation-api.test.mjs tests/job-status-schema.test.mjs tests/frontend-architecture.test.mjs
+      - run: npm run test:dashboard
+      - name: Run full frontend suite
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: node --experimental-strip-types --test
+      - run: npm run build
+      - name: Record frontend production dependencies
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: npm sbom --package-lock-only --omit=dev --sbom-format cyclonedx > frontend-lock.cdx.json
+      - name: Check frontend production dependencies for high severity advisories
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: npm audit --omit=dev --audit-level=high --json > frontend-audit.json
+      - name: Save frontend nightly evidence
+        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verified-frontend
+          path: |
+            web/frontend/dist/
+            web/frontend/frontend-lock.cdx.json
+            web/frontend/frontend-audit.json

@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from oilfield_energy.bootstrap.adapters import simulation_reference
 from oilfield_energy import service
 
 
@@ -20,7 +21,7 @@ def test_service_exposes_selected_regions_optimized_wind_q(monkeypatch, region):
         solved.append(result[0])
         return result
 
-    monkeypatch.setattr(service, "_solve", capture)
+    monkeypatch.setattr(simulation_reference, "_solve", capture)
     result = service.run_simulation(
         service.SimulationRequest.model_validate(
             {

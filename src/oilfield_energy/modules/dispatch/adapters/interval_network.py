@@ -1,26 +1,36 @@
 """Regional branch-flow equations used by nominal and forecast operating points."""
 
 from collections import defaultdict
+from collections.abc import Mapping, Sequence
 
-from pyscipopt import Expr, Model, quicksum
-from .interval_conic_start import IntervalConicStart, apparent_limit
+from pyscipopt import Expr, Model, Variable, quicksum
 
 from ..contracts_hourly import (
     IntervalDispatchInput,
     IntervalNetworkReserve,
     IntervalNoSolution,
 )
+from .interval_conic_start import (
+    IntervalConicStart,
+    Scalar,
+    apparent_limit,
+    bind_current_cone,
+)
+
+NetworkInjections = defaultdict[str, list[Expr]]
 
 
 def bind_network(
-    model: Model, inputs: IntervalDispatchInput, reserve: IntervalNetworkReserve,
+    model: Model,
+    inputs: IntervalDispatchInput,
+    reserve: IntervalNetworkReserve,
     start: IntervalConicStart | None = None,
     *,
     measure_losses: bool = False,
-):
+) -> tuple[NetworkInjections, NetworkInjections, list[Expr], list[Expr], dict[str, Variable]]:
     base = inputs.base_mva
-    p_injection = defaultdict(list)
-    q_injection = defaultdict(list)
+    p_injection: NetworkInjections = defaultdict(list)
+    q_injection: NetworkInjections = defaultdict(list)
     active_losses: list[Expr] = []
     reactive_losses: list[Expr] = []
     voltage = {
@@ -32,9 +42,7 @@ def bind_network(
     }
     for i, bus in enumerate(inputs.buses):
         if reserve.voltage_low_pu and reserve.voltage_low_pu[i]:
-            model.addCons(
-                voltage[bus] >= (inputs.min_voltage_pu + reserve.voltage_low_pu[i]) ** 2
-            )
+            model.addCons(voltage[bus] >= (inputs.min_voltage_pu + reserve.voltage_low_pu[i]) ** 2)
         if reserve.voltage_high_pu and reserve.voltage_high_pu[i]:
             maximum = inputs.max_voltage_pu - reserve.voltage_high_pu[i]
             if maximum <= 0:
@@ -52,6 +60,10 @@ def bind_network(
         current = model.addVar(ub=(limit * line.tap_ratio / inputs.min_voltage_pu) ** 2)
         p_receive = p_send - line.r_pu * current
         q_receive = q_send - line.x_pu * current
+        if line.minimum_receiving_mw is not None:
+            model.addCons(p_receive >= line.minimum_receiving_mw / base)
+        if line.minimum_parent_import_mw is not None:
+            model.addCons(-p_send >= line.minimum_parent_import_mw / base)
         apparent_limit(model, p_send, q_send, limit, start)
         apparent_limit(model, p_receive, q_receive, limit, start)
         if reserve.branch_mva and reserve.branch_mva[i]:
@@ -60,9 +72,7 @@ def bind_network(
                 raise IntervalNoSolution("empty planning branch capacity range")
             apparent_limit(model, p_send, q_send, reduced, start)
             apparent_limit(model, p_receive, q_receive, reduced, start)
-        row = model.addCons(p_send**2 + q_send**2 <= parent_voltage * current)
-        if start is not None:
-            start.cones[row.ptr()] = (parent_voltage + current, 2 * p_send, 2 * q_send, parent_voltage - current)
+        bind_current_cone(model, p_send, q_send, parent_voltage, current, start)
         model.addCons(
             voltage[line.child]
             == parent_voltage
@@ -83,10 +93,10 @@ def bind_network(
 def bind_load_balance(
     model: Model,
     buses: tuple[str, ...],
-    network_p,
-    network_q,
-    devices_p,
-    devices_q,
+    network_p: Mapping[str, Sequence[Scalar]],
+    network_q: Mapping[str, Sequence[Scalar]],
+    devices_p: Mapping[str, Sequence[Scalar]],
+    devices_q: Mapping[str, Sequence[Scalar]],
     p_load: tuple[float, ...],
     q_load: tuple[float, ...],
 ) -> None:

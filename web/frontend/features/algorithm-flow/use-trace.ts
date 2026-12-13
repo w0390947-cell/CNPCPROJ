@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getAlgorithmTrace } from '@/lib/simulation-api';
+import { getAlgorithmTrace } from '@/shared/api/simulation-client';
 import type { AlgorithmTraceBatch } from '../../shared/api/generated/algorithm-trace';
 import { mergeTrace } from './model';
 

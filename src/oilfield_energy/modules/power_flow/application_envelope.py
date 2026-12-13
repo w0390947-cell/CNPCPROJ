@@ -50,6 +50,36 @@ class _Complex:
         return magnitude(self.real, self.imag)
 
 
+@dataclass(frozen=True)
+class _BranchCoefficients:
+    parent: int
+    child: int
+    inverse_tap: F
+    impedance: _Complex
+    impedance_upper: F
+
+
+def _injection_current(demand: _Complex, voltage: _Complex, shunt: F) -> _Complex:
+    # A transit bus has no constant-power current. Only evaluate terms whose
+    # coefficients are nonzero, keeping both components in exact arithmetic.
+    current = demand.divide(voltage).conjugate() if demand.real or demand.imag else _Complex()
+    if not shunt:
+        return current
+    return _Complex(current.real - shunt * voltage.imag, current.imag + shunt * voltage.real)
+
+
+@lru_cache(maxsize=32)
+def _branch_coefficients(network: RadialEnvelope) -> tuple[_BranchCoefficients, ...]:
+    """Reuse the exact coefficients of an immutable network across demand boxes."""
+    branches: list[_BranchCoefficients] = []
+    for line in network.branches:
+        impedance = _Complex(F(line.r_pu), F(line.x_pu))
+        branches.append(_BranchCoefficients(
+            line.parent, line.child, 1 / F(line.tap), impedance, impedance.norm()[1],
+        ))
+    return tuple(branches)
+
+
 def _centre(network: RadialEnvelope, demand: list[_Complex]) -> tuple[complex, ...]:
     return _point_voltages(
         network, tuple(complex(float(s.real), float(s.imag)) for s in demand)
@@ -60,21 +90,27 @@ def _point_voltages(
     network: RadialEnvelope, demand: tuple[complex, ...]
 ) -> tuple[complex, ...]:
     n, slack = len(network.buses), network.slack
-    voltage = [complex(network.slack_voltage_pu)] * n
+    slack_voltage = complex(network.slack_voltage_pu)
+    voltage = [slack_voltage] * n
+    conjugate_demand = tuple(s.conjugate() for s in demand)
+    shunt_admittance = tuple(1j * b / network.base_mva for b in network.shunt_q_mvar)
+    # These coefficients are constant throughout one solve. Preserve the
+    # original divisions and the topological order within each sweep.
+    branches = tuple(
+        (line.parent, line.child, line.tap, complex(line.r_pu, line.x_pu))
+        for line in network.branches
+    )
     for _ in range(200):
         current = [
-            s.conjugate() / v.conjugate() + 1j * b / network.base_mva * v
-            for s, v, b in zip(demand, voltage, network.shunt_q_mvar, strict=True)
+            s / v.conjugate() + y * v
+            for s, v, y in zip(conjugate_demand, voltage, shunt_admittance, strict=True)
         ]
-        for line in reversed(network.branches):
-            current[line.parent] += current[line.child] / line.tap
+        for parent, child, tap, _ in reversed(branches):
+            current[parent] += current[child] / tap
         updated = voltage.copy()
-        updated[slack] = complex(network.slack_voltage_pu)
-        for line in network.branches:
-            updated[line.child] = (
-                updated[line.parent] / line.tap
-                - complex(line.r_pu, line.x_pu) * current[line.child]
-            )
+        updated[slack] = slack_voltage
+        for parent, child, tap, impedance in branches:
+            updated[child] = updated[parent] / tap - impedance * current[child]
         if any(
             not isfinite(v.real) or not isfinite(v.imag) or abs(v) < 1e-12
             for v in updated
@@ -218,18 +254,19 @@ def _certify_ac_box(
     if len(p_mw) != n or len(q_mvar) != n:
         raise ValueError("AC box bus axis differs from network")
     base = F(network.base_mva)
-    demand = [
-        _Complex(
-            (F(p.low) + F(p.high)) / (2 * base), (F(q.low) + F(q.high)) / (2 * base)
-        )
-        for p, q in zip(p_mw, q_mvar, strict=True)
-    ]
-    uncertainty = [
-        magnitude(
-            (F(p.high) - F(p.low)) / (2 * base), (F(q.high) - F(q.low)) / (2 * base)
-        )[1]
-        for p, q in zip(p_mw, q_mvar, strict=True)
-    ]
+    branches = _branch_coefficients(network)
+    half_per_unit = 1 / (2 * base)
+    demand: list[_Complex] = []
+    uncertainty: list[F] = []
+    for p, q in zip(p_mw, q_mvar, strict=True):
+        p_low, p_high, q_low, q_high = F(p.low), F(p.high), F(q.low), F(q.high)
+        demand.append(_Complex((p_low + p_high) * half_per_unit, (q_low + q_high) * half_per_unit))
+        if p_low == p_high and q_low == q_high:
+            uncertainty.append(F(0))
+        else:
+            uncertainty.append(magnitude(
+                (p_high - p_low) * half_per_unit, (q_high - q_low) * half_per_unit,
+            )[1])
     try:
         proposed = _centre(network, demand)
     except (ValueError, ZeroDivisionError, OverflowError):
@@ -247,48 +284,49 @@ def _certify_ac_box(
     )
     shunts = [F(q) / base for q in network.shunt_q_mvar]
     currents = [
-        s.divide(z).conjugate() + _Complex(F(0), b) * z
+        _injection_current(s, z, b)
         for s, z, b in zip(demand, v, shunts, strict=True)
     ]
-    for line in reversed(network.branches):
-        currents[line.parent] = currents[line.parent] + currents[line.child].scale(
-            1 / F(line.tap)
-        )
+    for line in reversed(branches):
+        currents[line.parent] = currents[line.parent] + currents[line.child].scale(line.inverse_tap)
     mapped = v.copy()
-    for line in network.branches:
+    for line in branches:
         mapped[line.child] = (
-            mapped[line.parent].scale(1 / F(line.tap))
-            - _Complex(F(line.r_pu), F(line.x_pu)) * currents[line.child]
+            mapped[line.parent].scale(line.inverse_tap) - line.impedance * currents[line.child]
         )
     residual = [(a - b).norm()[1] for a, b in zip(mapped, v, strict=True)]
-    # These exact bounds are independent of the trial disc radius. Compute
-    # them once per proof, retaining the same rational arithmetic and order.
+    # These exact bounds are independent of the trial disc radius.
     demand_norms = [s.norm()[1] for s in demand]
-    impedance_norms = [
-        magnitude(F(line.r_pu), F(line.x_pu))[1] for line in network.branches
-    ]
+    demand_upper = [norm + delta for norm, delta in zip(demand_norms, uncertainty, strict=True)]
+    shunt_norms = [abs(q) for q in shunts]
+    minimum_voltage_squared = F(network.voltage_min_pu) ** 2
     # At most one solution whose bus magnitudes meet Vmin. This separate
     # pairwise bound makes adjacent accepted discs refer to the same branch;
     # existence and safety still come from the self-map below, not from Vmin.
     unique_current = [
         F(0)
         if i == network.slack
-        else (demand_norms[i] + uncertainty[i]) / F(network.voltage_min_pu) ** 2
-        + abs(shunts[i])
+        else demand_upper[i] / minimum_voltage_squared + shunt_norms[i]
         for i in range(n)
     ]
-    for line in reversed(network.branches):
-        unique_current[line.parent] += unique_current[line.child] / F(line.tap)
+    for line in reversed(branches):
+        unique_current[line.parent] += unique_current[line.child] * line.inverse_tap
     unique_gain = [F(0)] * n
-    for line, zabs in zip(network.branches, impedance_norms, strict=True):
+    for line in branches:
         unique_gain[line.child] = (
-            unique_gain[line.parent] / F(line.tap) + zabs * unique_current[line.child]
+            unique_gain[line.parent] * line.inverse_tap + line.impedance_upper * unique_current[line.child]
         )
-    if max(unique_gain) >= 1:
+    unique_gain_max = max(unique_gain)
+    if unique_gain_max >= 1:
         return (
             ACBoxCertificate(certified=False, reason="high-voltage uniqueness bound unavailable"),
             (),
         )
+    # The positive-floor check below excludes any centre with zero lower magnitude.
+    inverse_voltage_demand = [
+        demand_norm / floor if floor else F(0)
+        for demand_norm, (floor, _) in zip(demand_norms, norms, strict=True)
+    ]
     minimum_radius = F(0)
     # Radius proposals never enter acceptance without exact re-evaluation.
     last_reason = "no self-mapping contraction disc found"
@@ -302,31 +340,30 @@ def _certify_ac_box(
             if min(floors) <= 0:
                 continue
             di = [
-                uncertainty[i] / floors[i]
-                + demand_norms[i] * radii[i] / (norms[i][0] * floors[i])
-                + abs(shunts[i]) * radii[i]
+                (uncertainty[i] + inverse_voltage_demand[i] * radii[i]) / floors[i]
+                + shunt_norms[i] * radii[i]
                 for i in range(n)
             ]
             lipschitz = [
                 F(0)
                 if i == network.slack
-                else (demand_norms[i] + uncertainty[i]) / floors[i] ** 2
-                + abs(shunts[i])
+                else demand_upper[i] / floors[i] ** 2 + shunt_norms[i]
                 for i in range(n)
             ]
-            for line in reversed(network.branches):
-                di[line.parent] += di[line.child] / F(line.tap)
-                lipschitz[line.parent] += lipschitz[line.child] / F(line.tap)
+            for line in reversed(branches):
+                di[line.parent] += di[line.child] * line.inverse_tap
+                lipschitz[line.parent] += lipschitz[line.child] * line.inverse_tap
             dv, gain = [F(0)] * n, [F(0)] * n
             # The slack is an uncertain parameter, not an iterated unknown.
             # Its radius propagates through each tap; uniqueness is per source value.
             dv[network.slack] = source_radius
-            for line, zabs in zip(network.branches, impedance_norms, strict=True):
-                dv[line.child] = dv[line.parent] / F(line.tap) + zabs * di[line.child]
+            for line in branches:
+                dv[line.child] = dv[line.parent] * line.inverse_tap + line.impedance_upper * di[line.child]
                 gain[line.child] = (
-                    gain[line.parent] / F(line.tap) + zabs * lipschitz[line.child]
+                    gain[line.parent] * line.inverse_tap + line.impedance_upper * lipschitz[line.child]
                 )
-            if max(gain) >= 1:
+            gain_max = max(gain)
+            if gain_max >= 1:
                 continue
             # With increasing trial radius, floors decrease and each error
             # bound di and dv is nondecreasing. Until this required radius is
@@ -344,10 +381,10 @@ def _certify_ac_box(
             branch_bounds: list[F] = []
             current_bounds: list[PowerInterval] = []
             sending_bounds: list[PowerInterval] = []
-            for line in network.branches:
-                parent, child, tap = line.parent, line.child, F(line.tap)
+            for line in branches:
+                parent, child, inverse_tap = line.parent, line.child, line.inverse_tap
                 vmax = max(
-                    (norms[parent][1] + radii[parent]) / tap,
+                    (norms[parent][1] + radii[parent]) * inverse_tap,
                     norms[child][1] + radii[child],
                 )
                 cm = currents[child].norm()
@@ -359,9 +396,9 @@ def _certify_ac_box(
                     )
                 )
                 if branch_power:
-                    centre = (v[parent] * currents[child].conjugate()).real * base / tap
+                    centre = (v[parent] * currents[child].conjugate()).real * base * inverse_tap
                     # Enclose V_parent/tap times conjugate(I_child), including the cross term.
-                    spread = base / tap * (
+                    spread = base * inverse_tap * (
                         norms[parent][1] * di[child] + radii[parent] * (cm[1] + di[child])
                     )
                     sending_bounds.append(PowerInterval(
@@ -406,8 +443,8 @@ def _certify_ac_box(
                 reason=", ".join(reasons),
                 voltage_center=tuple((z.real, z.imag) for z in proposed),
                 voltage_radius_pu=upper(max(radius, source_radius)),
-                contraction_upper=upper(max(gain)),
-                high_voltage_uniqueness_upper=upper(max(unique_gain)),
+                contraction_upper=upper(gain_max),
+                high_voltage_uniqueness_upper=upper(unique_gain_max),
                 voltage_bounds=voltage_bounds,
                 branch_mva_upper=tuple(upper(x) for x in branch_bounds),
                 branch_current_pu_bounds=tuple(current_bounds),

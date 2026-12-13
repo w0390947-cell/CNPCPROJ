@@ -2,15 +2,19 @@
 
 from dataclasses import replace
 
+from oilfield_energy.modules.dispatch.contracts import ClusterIntervalObjective, IntervalStorage
+from oilfield_energy.modules.dispatch.scip import solve_distributed_cluster_intervals
 from oilfield_energy.modules.power_flow.contracts import PowerFactorEnvelopeFailure
 from oilfield_energy.modules.resources.api import midpoint_state, point_box
-from oilfield_energy.modules.resources.contracts import DeviceBox, TubeCommand
+from oilfield_energy.modules.resources.contracts import DeviceBox, MultiDeviceBox, TubeCommand
 from oilfield_energy.workflows.cluster_execution.api import (
     NetworkCertificateCache,
     certify_cluster_finite_step,
     cluster_finite_continuation,
-    project_cluster_energy_checkpoint,
+    prefer_loss_schedule,
     project_cluster_endpoints,
+    project_cluster_energy_checkpoint,
+    require_parent_import_capacity,
 )
 from oilfield_energy.workflows.cluster_execution.contracts import (
     ClusterContinuation,
@@ -41,11 +45,39 @@ def _planning_ports(
     )) for port in ports)
 
 
+def _inventory_matched_ports(
+    ports: tuple[IntervalNumericalPorts, ...],
+    retained: ClusterContinuation,
+    targets: dict[int, dict[str, dict[str, tuple[float, float]]]],
+) -> tuple[IntervalNumericalPorts, ...]:
+    """Match the first backup's uncommitted inventory for loss comparisons only."""
+    horizon = len(retained.commands)
+    result: list[IntervalNumericalPorts] = []
+    for port, box in zip(ports, retained.terminal, strict=True):
+        if not isinstance(box, MultiDeviceBox):
+            raise ValueError("loss comparison requires individual storage inventories")
+        inputs = port.inputs
+        storage: list[IntervalStorage] = []
+        for device in inputs.storage:
+            if (
+                device.terminal_bounds(inputs.terminal_energy_tolerance_mwh) is None
+                and device.id not in targets.get(horizon, {}).get(port.region, {})
+            ):
+                band = box.storage_energy_mwh[device.id]
+                device = replace(device, terminal_mwh=(band.low + band.high) / 2)
+                bounds = device.terminal_bounds(inputs.terminal_energy_tolerance_mwh)
+                assert bounds is not None
+                targets.setdefault(horizon, {}).setdefault(port.region, {})[device.id] = bounds
+            storage.append(device)
+        result.append(replace(port, inputs=replace(inputs, storage=tuple(storage))))
+    return tuple(result)
+
+
 def _correct_reactive(
     domain: ClusterSafetyDomain, aims: tuple[TubeCommand, ...], error: PowerFactorEnvelopeFailure,
 ) -> tuple[TubeCommand, ...]:
     residual = (error.q.low + error.q.high) / 2
-    adjusted = []
+    adjusted: list[TubeCommand] = []
     for region, aim in zip(domain.regions, aims, strict=True):
         q = list(aim.q_mvar)
         if error.region in (None, region.region):
@@ -97,11 +129,14 @@ def _move(
 def _segment(
     domain: ClusterSafetyDomain, ports: tuple[IntervalNumericalPorts, ...], opening: tuple[DeviceBox, ...],
     first: int, stop: int, solver_seconds: float, targets: dict[int, dict[str, dict[str, tuple[float, float]]]],
+    *, regional_objective: ClusterIntervalObjective | None = None,
 ) -> tuple[list[tuple[TubeCommand, ...]], list[JointPathCertificate]]:
     interval = ports[0].inputs.step_minutes
     start = first * interval
     plans = coordinate_fleet_window(
         domain, ports, tuple(midpoint_state(box) for box in opening), start, solver_seconds, stop_period=stop,
+        objective=regional_objective,
+        solver=solve_distributed_cluster_intervals if regional_objective is not None else None,
     )
     boxes = opening
     network = NetworkCertificateCache(domain)
@@ -123,7 +158,10 @@ def _segment(
 
 def build_cluster_finite_backup(
     domain: ClusterSafetyDomain, ports: tuple[IntervalNumericalPorts, ...], solver_seconds: float,
+    *, regional_objective: ClusterIntervalObjective | None = None,
 ) -> ClusterContinuation:
+    for region in domain.regions:
+        require_parent_import_capacity(region, 0, len(region.forecasts))
     initial = tuple(point_box(r.initial) for r in domain.regions)
     boxes = initial
     commands: list[tuple[TubeCommand, ...]] = []
@@ -137,7 +175,7 @@ def build_cluster_finite_backup(
         bounds[row.device_id] = max(low, row.low_mwh), min(high, row.high_mwh)
     first = 0
     while first < periods:
-        failures = []
+        failures: list[str] = []
         for width in (4, 2, 1):
             stop = min(periods, first + width)
             for planning_ports in candidates:
@@ -158,4 +196,31 @@ def build_cluster_finite_backup(
         steps.extend(new_steps)
         boxes = new_steps[-1].endpoints
         first = stop
-    return cluster_finite_continuation(domain, 0, initial, tuple(commands), tuple(steps))
+    retained = cluster_finite_continuation(domain, 0, initial, tuple(commands), tuple(steps))
+    if regional_objective is None or regional_objective.mode != "loss" or domain.device_command_events:
+        return retained
+    # Keep the complete proven fallback while assembling a second schedule.
+    # A failure anywhere in the new trajectory discards the entire alternative.
+    boxes = initial
+    commands, steps = [], []
+    try:
+        comparable = _inventory_matched_ports(candidates[-1], retained, targets)
+        for first in range(0, periods, 4):
+            new_commands, new_steps = _segment(
+                domain, comparable, boxes, first, min(periods, first + 4), solver_seconds, targets,
+                regional_objective=regional_objective,
+            )
+            commands.extend(new_commands)
+            steps.extend(new_steps)
+            boxes = new_steps[-1].endpoints
+        alternate = cluster_finite_continuation(domain, 0, initial, tuple(commands), tuple(steps))
+        for port, box in zip(comparable, alternate.terminal, strict=True):
+            if not isinstance(box, MultiDeviceBox):
+                return retained
+            for key, (low, high) in targets.get(len(commands), {}).get(port.region, {}).items():
+                band = box.storage_energy_mwh[key]
+                if not low <= band.low <= band.high <= high:
+                    return retained
+        return prefer_loss_schedule(domain, retained, alternate, regional_objective.voltage_budget_pu2)
+    except (ValueError, FloatingPointError, OverflowError):
+        return retained

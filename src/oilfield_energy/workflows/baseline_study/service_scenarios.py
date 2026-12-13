@@ -1,22 +1,25 @@
 # pyright: strict
 """Fixed E5 request families and paired state diagnostics."""
 
-from random import Random
 from math import sqrt
+from random import Random
 from typing import Literal
+
 from oilfield_energy.modules.resources.api import point_box
 from oilfield_energy.modules.resources.contracts import TubeState
-from oilfield_energy.workflows.cluster_execution.api import certify_full_reserve_box
-from oilfield_energy.workflows.cluster_execution.api import certify_cluster_joint_boxes
+from oilfield_energy.workflows.cluster_execution.api import (
+    certify_cluster_joint_boxes,
+    certify_full_reserve_box,
+)
 from oilfield_energy.workflows.cluster_execution.contracts import ClusterSafetyDomain
-from .contracts import StudyInput, Frame, DeadlineTask, Method, ServiceClaim
+
+from .contracts import DeadlineTask, Frame, Method, ServiceClaim, StudyInput
 from .contracts_experiment import ServiceRequest
 from .library import basic_deadline
+from .physical_scope import single_storage_model, single_storage_states
 from .services import service_admission
 
-RequestFamily = Literal[
-    "positive", "negative", "reversal", "alternating", "random_walk"
-]
+RequestFamily = Literal["positive", "negative", "reversal", "alternating", "random_walk"]
 
 
 def request_sequence(
@@ -30,14 +33,10 @@ def request_sequence(
     if family not in ("positive", "negative", "reversal", "alternating", "random_walk"):
         raise ValueError("unknown frozen request family")
     assert domain.delivery_policy is not None and domain.reserve_policy is not None
-    rng = Random(
-        seed if random_family == 0 else f"paper-service-v1:{seed}:{random_family}"
-    )
+    rng = Random(seed if random_family == 0 else f"paper-service-v1:{seed}:{random_family}")
     level = 0.0
     rows: list[tuple[float, ...]] = []
-    for k in range(
-        domain.reserve_policy.support_minutes + domain.delivery_policy.response_minutes
-    ):
+    for k in range(domain.reserve_policy.support_minutes + domain.delivery_policy.response_minutes):
         desired = (
             1.0
             if family == "positive"
@@ -69,17 +68,9 @@ def service_offers(
     *,
     random_family: int = 0,
 ) -> tuple[ServiceRequest, ...]:
-    sequence = request_sequence(
-        domain, family, seed, opposite, random_family=random_family
-    )
-    return (
-        ServiceRequest(call_id="primary", start_minute=0, requests_mw=sequence),
-    ) + (
-        (
-            ServiceRequest(
-                call_id="second", start_minute=second_minute, requests_mw=sequence
-            ),
-        )
+    sequence = request_sequence(domain, family, seed, opposite, random_family=random_family)
+    return (ServiceRequest(call_id="primary", start_minute=0, requests_mw=sequence),) + (
+        (ServiceRequest(call_id="second", start_minute=second_minute, requests_mw=sequence),)
         if second_minute is not None
         else ()
     )
@@ -147,6 +138,8 @@ def compare_service_claims(
 def service_state_frames(study: StudyInput) -> tuple[tuple[str, Frame], ...]:
     """Predeclared E5a samples; failed/unknown boundary states are never dropped."""
     output: list[tuple[str, Frame]] = []
+    opening = single_storage_states(study.domain)
+    models = tuple(single_storage_model(r.devices) for r in study.domain.regions)
     for label, energy, power, reactive in (
         ("standby", None, None, None),
         ("low-energy", 0.0, 0.0, 0.0),
@@ -156,12 +149,9 @@ def service_state_frames(study: StudyInput) -> tuple[tuple[str, Frame], ...]:
         ("pf-negative", 0.5, 0.0, -0.5),
     ):
         states: list[TubeState] = []
-        for r in study.domain.regions:
-            s = r.initial
-            i = next(
-                i for i, x in enumerate(r.devices.resources) if x.kind == "storage"
-            )
-            x = r.devices.resources[i]
+        for model, s in zip(models, opening, strict=True):
+            i = next(i for i, x in enumerate(model.resources) if x.kind == "storage")
+            x = model.resources[i]
             p, q = list(s.p_mw), list(s.q_mvar)
             if power is not None:
                 p[i] = power * (x.p.high if power >= 0 else -x.p.low)
@@ -170,7 +160,7 @@ def service_state_frames(study: StudyInput) -> tuple[tuple[str, Frame], ...]:
             if label == "capacity-circle":
                 p[i] = 0.99 * min(x.p.high, x.s_mva)
             if label in ("capacity-circle", "pf-positive", "pf-negative"):
-                for j, device in enumerate(r.devices.resources):
+                for j, device in enumerate(model.resources):
                     if device.q.low == device.q.high == 0:
                         continue
                     level = (
@@ -181,19 +171,14 @@ def service_state_frames(study: StudyInput) -> tuple[tuple[str, Frame], ...]:
                         else -0.5
                     )
                     cap = sqrt(max(0.0, device.s_mva**2 - p[j] ** 2))
-                    q[j] = level * min(
-                        cap, device.q.high if level >= 0 else -device.q.low
-                    )
+                    q[j] = level * min(cap, device.q.high if level >= 0 else -device.q.low)
             e = (
                 s.energy_mwh
                 if energy is None
-                else r.devices.energy_mwh.low
-                + energy * (r.devices.energy_mwh.high - r.devices.energy_mwh.low)
+                else model.energy_mwh.low + energy * (model.energy_mwh.high - model.energy_mwh.low)
             )
             states.append(
-                s.model_copy(
-                    update={"p_mw": tuple(p), "q_mvar": tuple(q), "energy_mwh": e}
-                )
+                s.model_copy(update={"p_mw": tuple(p), "q_mvar": tuple(q), "energy_mwh": e})
             )
         output.append(
             (

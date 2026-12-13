@@ -1,8 +1,8 @@
 """Pure transitions of absolute-time reserve obligations; never called by solvers."""
 
 # pyright: strict
-from typing import Literal
 from math import isfinite
+from typing import Literal
 
 from .contracts_reserve import ReserveRecoveryTask
 

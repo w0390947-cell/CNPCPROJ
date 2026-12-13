@@ -6,7 +6,7 @@ import type {
   ACBoxCertificate,
   SingleInitialNetwork,
 } from '@/shared/api/generated/single-execution';
-import type { SimulationResult } from '@/lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import { EvidenceTable } from '@/shared/ui/result-panel';
 import controls from '@/shared/ui/execution-controls.module.css';
 import { interval, kindLabels, value } from './presentation';

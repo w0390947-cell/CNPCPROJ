@@ -1,16 +1,19 @@
 """Same-target L1 experiment contract; independent of the old DLR-only artifacts."""
 
 from typing import Literal
+
 from pydantic import Field, model_validator
+
 from oilfield_energy.modules.dispatch.contracts import DirectionalPacket
 from oilfield_energy.workflows.baseline_study.contracts import (
-    PhysicalStep,
-    Decision,
     Commands,
-    TrialPath,
     ConstraintMarginSummary,
+    Decision,
+    PhysicalStep,
+    TrialPath,
 )
-from .contracts_dlr_ac import Value, DLRACRequest, ProjectionAttempt
+
+from .contracts_dlr_ac import DLRACRequest, ProjectionAttempt, Value
 
 L1Method = Literal["DLR-AC-directional-v1", "P-L1-common-target-v1"]
 

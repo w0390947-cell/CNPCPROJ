@@ -3,8 +3,6 @@
 from collections.abc import Callable
 from hashlib import sha256
 
-from oilfield_energy.modules.resources.contracts import DeviceBox
-
 from oilfield_energy.modules.control.api import energy_return_command
 from oilfield_energy.modules.control.contracts import EnergyReturnPolicy
 from oilfield_energy.modules.resources.api import (
@@ -12,6 +10,7 @@ from oilfield_energy.modules.resources.api import (
     midpoint_state,
     validate_device_box,
 )
+from oilfield_energy.modules.resources.contracts import DeviceBox
 
 from .contracts_tasks import TaskContinuation
 from .contracts_unified import UnifiedDomain, UnifiedPlanCertificate
@@ -25,6 +24,9 @@ def complete_fleet_tasks(
     certify_tail: Callable[[UnifiedDomain, DeviceBox, int], UnifiedPlanCertificate],
 ) -> UnifiedPlanCertificate:
     tasks = domain.energy_tasks
+    task_devices = tuple((key, task) for task in tasks if (key := task.resource_id) is not None)
+    if not tasks or len(task_devices) != len(tasks):
+        raise ValueError("fleet energy deadlines require identified storage devices")
     primary = tasks[0]
     deadline = primary.deadline_step
     k = plan.start_step
@@ -54,10 +56,10 @@ def complete_fleet_tasks(
     while k < deadline and not (
         satisfied()
         and all(
-            box.p_mw[positions[t.resource_id]].low
-            == box.p_mw[positions[t.resource_id]].high
+            box.p_mw[positions[key]].low
+            == box.p_mw[positions[key]].high
             == 0
-            for t in tasks
+            for key, _ in task_devices
         )
     ):
         model = device_model_at(domain, k)
@@ -65,9 +67,7 @@ def complete_fleet_tasks(
         reason = "no joint energy-return command certified"
         for fraction in (1.0, 0.5, 0.25, 0.125, 0.0625):
             command = domain.terminal_command
-            for task in tasks:
-                key = task.resource_id
-                assert key is not None
+            for key, task in task_devices:
                 r = model.resources[positions[key]]
                 bounds = task.interval(box)
                 policy = EnergyReturnPolicy(
@@ -119,7 +119,7 @@ def complete_fleet_tasks(
         tubes=(recovery_source,),
         deadline_energy_mwh=primary.interval(at_deadline),
         additional_deadline_energy_mwh={
-            t.resource_id: t.interval(at_deadline) for t in tasks[1:]
+            key: task.interval(at_deadline) for key, task in task_devices[1:]
         },
     )
     return plan.model_copy(

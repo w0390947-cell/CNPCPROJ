@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+
 from oilfield_energy.workflows.baseline_study.contracts import PaperRunMetrics
 
 

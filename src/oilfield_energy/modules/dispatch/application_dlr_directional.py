@@ -2,13 +2,13 @@
 
 from .contracts_dlr import DLRDevice
 from .contracts_dlr_directional import (
-    DLRStorage,
     Direction,
-    DirectionalPacket,
     DirectionalCycleRequest,
     DirectionalCycleResult,
+    DirectionalPacket,
+    DLRStorage,
 )
-from .domain_dlr import dlr_packet, dlr_dispatch
+from .domain_dlr import dlr_dispatch, dlr_packet
 
 
 def directional_devices(

@@ -1,10 +1,13 @@
 """Display events observe committed simulation state; they never certify a run."""
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
-from .contracts import ExecutionPolicy, RollingUpdate
-from .contracts_safety import ClusterSafetyDomain, ClusterSafetyStep
+
 from oilfield_energy.modules.dispatch.contracts import ReserveRecoveryTask
+
+from .contracts import ExecutionPolicy, RollingUpdate
 from .contracts_reserve import ReserveClusterCertificate
+from .contracts_safety import ClusterSafetyDomain, ClusterSafetyStep
 
 
 class DisplayEvent(BaseModel):

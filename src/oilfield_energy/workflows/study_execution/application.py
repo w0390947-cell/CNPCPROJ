@@ -21,6 +21,8 @@ def execute_study(
     run: StudyRun[RequestT],
     runner: Callable[[RequestT], StudyResult[ResultT]],
     archive: StudyArchive,
+    *,
+    authorize_completion: Callable[[], object] | None = None,
 ) -> StudyResult[ResultT]:
     """Never overwrite a run; preserve rejection and propagate computation errors.
 
@@ -36,17 +38,23 @@ def execute_study(
         StudyPublication(status="running").model_dump_json(exclude_none=True),
     )
     try:
+        if _RESERVED.intersection(run.inputs):
+            raise ValueError("study input uses a reserved archive filename")
+        for name, document in run.inputs.items():
+            archive.write_document(name, document)
         result = runner(run.request)
-        if _RESERVED.intersection(result.documents):
+        if (_RESERVED | run.inputs.keys()).intersection(result.documents):
             raise ValueError("study result uses a reserved archive filename")
         for name, document in result.documents.items():
             archive.write_document(name, document)
+        if authorize_completion is not None:
+            authorize_completion()
         archive.write_document(
             "study.json",
             StudyPublication(
                 status="completed",
                 certified=result.certified,
-                documents=("request.json", *result.documents),
+                documents=("request.json", *run.inputs, *result.documents),
             ).model_dump_json(),
         )
         return result
@@ -55,9 +63,7 @@ def execute_study(
         # the computation error if failure publication itself cannot complete.
         archive.write_document(
             "failure.json",
-            StudyFailure(
-                type=type(error).__name__, message=str(error)
-            ).model_dump_json(),
+            StudyFailure(type=type(error).__name__, message=str(error)).model_dump_json(),
         )
         archive.write_document(
             "study.json",
@@ -70,6 +76,8 @@ def execute_batch(
     runs: Sequence[StudyRun[RequestT]],
     runner: Callable[[RequestT], StudyResult[ResultT]],
     archive: StudyArchive,
+    *,
+    authorize_completion: Callable[[], object] | None = None,
 ) -> bool:
     """Run independent cases serially; return true only if all are certified.
 
@@ -84,7 +92,9 @@ def execute_batch(
     for index, run in enumerate(runs):
         name = f"{index:04d}"
         try:
-            result = execute_study(run, runner, archive.child(name))
+            result = execute_study(
+                run, runner, archive.child(name), authorize_completion=authorize_completion
+            )
             status = "certified" if result.certified else "uncertified"
             rows.append(BatchEntry(run=name, status=status))
         except Exception as error:

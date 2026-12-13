@@ -1,8 +1,15 @@
 """Immutable planning-security parameters and values, with no control state machine."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from math import isclose, isfinite
 from numbers import Integral, Real
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import numpy as np
+    from numpy.typing import NDArray
 
 
 @dataclass(frozen=True)
@@ -161,3 +168,16 @@ class SecurityThresholds:
     risk_buffer_mw: float
     restore_buffer_mw: float
     was_clipped: bool = False
+
+
+@dataclass(frozen=True)
+class PlanningSecurityTrajectory:
+    """一个区域在计划时间尺度上的风险特征和有效PCC安全下界。"""
+
+    name: str
+    net_load_forecast_mw: NDArray[np.float64]
+    load_change_rate: NDArray[np.float64]
+    reverse_flow_probability: NDArray[np.float64]
+    risk_index: NDArray[np.float64]
+    calculated_safety_threshold_mw: NDArray[np.float64]
+    effective_floor_mw: NDArray[np.float64]

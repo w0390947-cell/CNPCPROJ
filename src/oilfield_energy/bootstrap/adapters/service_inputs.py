@@ -4,10 +4,11 @@ from oilfield_energy.workflows.baseline_study.api import (
     service_scenario,
 )
 from oilfield_energy.workflows.baseline_study.contracts import (
-    ServiceFamily,
     Profile,
+    ServiceFamily,
     StudyInput,
 )
+
 from .baseline_planner_contracts import PackagedStudyRecipe
 from .experiment_inputs import scenario_recipe
 from .service_standby import prepare_service_recipe

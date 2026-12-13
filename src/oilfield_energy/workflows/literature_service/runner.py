@@ -1,14 +1,17 @@
 # pyright: strict
 """DLR reference plus explicit AC adapter on the common physical object."""
 
-from hashlib import sha256
 from collections.abc import Callable
+from hashlib import sha256
+
 from oilfield_energy.modules.dispatch.api import dlr_dispatch, dlr_packet
 from oilfield_energy.modules.dispatch.contracts import DLRDevice
 from oilfield_energy.modules.resources.contracts import TubeCommand, TubeState
 from oilfield_energy.workflows.baseline_study.api import (
     advance_physical_object,
     emergency_commands,
+    single_storage_model,
+    single_storage_states,
     validate_observations,
 )
 from oilfield_energy.workflows.baseline_study.contracts import (
@@ -16,6 +19,7 @@ from oilfield_energy.workflows.baseline_study.contracts import (
     Frame,
     StudyInput,
 )
+
 from .contracts import DLRACRequest, DLRACResult, DLRACStep, ProjectionAttempt
 from .projection import pcc_power, project_reference
 from .targets import recovery_reference, storage_axis
@@ -41,43 +45,36 @@ Projection = Callable[
 ]
 
 
-def execute_dlr_ac(
-    study: StudyInput, request: DLRACRequest, project: Projection
-) -> DLRACResult:
+def execute_dlr_ac(study: StudyInput, request: DLRACRequest, project: Projection) -> DLRACResult:
     """Shared execution/accounting for live candidate search and saved-prefix replay."""
     if study.tasks or study.service_requests or study.faults or study.forecast_releases:
         raise ValueError(
             "L1 requires a dedicated input without P deadline/service/fault/release events"
         )
-    if (
-        len(study.observations)
-        != len(request.discharge_requests_mw) + request.recovery_minutes
-    ):
-        raise ValueError(
-            "observations must exactly cover the call and declared recovery horizon"
-        )
+    if len(study.observations) != len(request.discharge_requests_mw) + request.recovery_minutes:
+        raise ValueError("observations must exactly cover the call and declared recovery horizon")
     validate_observations(study)
     regions = study.domain.regions
-    axes = tuple(storage_axis(r.devices) for r in regions)
-    states = tuple(r.initial for r in regions)
+    models = tuple(single_storage_model(r.devices) for r in regions)
+    axes = tuple(storage_axis(model) for model in models)
+    states = single_storage_states(study.domain)
     if any(s.p_mw[i] != 0 for s, i in zip(states, axes, strict=True)):
         raise ValueError("L1 call must begin with stopped storage")
     devices = tuple(
         DLRDevice(
-            device_id=r.region + ":" + r.devices.resources[i].resource_id,
-            discharge_mw=r.devices.resources[i].p.high,
-            charge_mw=-r.devices.resources[i].p.low,
-            extractable_mwh=(s.energy_mwh - r.devices.energy_mwh.low)
-            * r.devices.eta_discharge,
-            round_trip_efficiency=r.devices.eta_charge * r.devices.eta_discharge,
+            device_id=r.region + ":" + model.resources[i].resource_id,
+            discharge_mw=model.resources[i].p.high,
+            charge_mw=-model.resources[i].p.low,
+            extractable_mwh=(s.energy_mwh - model.energy_mwh.low) * model.eta_discharge,
+            round_trip_efficiency=model.eta_charge * model.eta_discharge,
         )
-        for r, s, i in zip(regions, states, axes, strict=True)
+        for r, model, s, i in zip(regions, models, states, axes, strict=True)
     )
     packet = dlr_packet(devices, request.reserved_mwh)
     goals = tuple(s.energy_mwh for s in states)
     floors = tuple(
-        goal - e / r.devices.eta_discharge
-        for goal, e, r in zip(goals, packet.virtual_energy_mwh, regions, strict=True)
+        goal - e / model.eta_discharge
+        for goal, e, model in zip(goals, packet.virtual_energy_mwh, models, strict=True)
     )
     # Freeze all non-storage channels before the call. In particular SVG changes
     # in the adapter cannot redefine the counterfactual baseline or hide losses.
@@ -92,9 +89,9 @@ def execute_dlr_ac(
             else None
         )
         remaining = tuple(
-            max(0.0, min(e, (s.energy_mwh - floor) * r.devices.eta_discharge))
-            for s, floor, r, e in zip(
-                states, floors, regions, packet.virtual_energy_mwh, strict=True
+            max(0.0, min(e, (s.energy_mwh - floor) * model.eta_discharge))
+            for s, floor, model, e in zip(
+                states, floors, models, packet.virtual_energy_mwh, strict=True
             )
         )
         reference_reason = ""
@@ -107,12 +104,9 @@ def execute_dlr_ac(
                 # De-rate only the reference to the current integrator capability;
                 # continue measuring the original request, never replace it.
                 capacity = sum(
-                    min(d.discharge_mw, e * 60)
-                    for d, e in zip(devices, remaining, strict=True)
+                    min(d.discharge_mw, e * 60) for d, e in zip(devices, remaining, strict=True)
                 )
-                reference, _ = dlr_dispatch(
-                    devices, remaining, min(requested, capacity), 1 / 60
-                )
+                reference, _ = dlr_dispatch(devices, remaining, min(requested, capacity), 1 / 60)
         else:
             reference = recovery_reference(study, frame, goals)
         attempts, selected, exhausted, elapsed = project(
@@ -126,9 +120,7 @@ def execute_dlr_ac(
             goals,
         )
         command = (
-            attempts[selected].command
-            if selected is not None
-            else emergency_commands(study, frame)
+            attempts[selected].command if selected is not None else emergency_commands(study, frame)
         )
         physical = advance_physical_object(study, frame, command)
         baseline_states = tuple(
@@ -152,9 +144,7 @@ def execute_dlr_ac(
             if requested is not None and all(p is not None for p in delivered)
             else None
         )
-        errors = tuple(
-            s.energy_mwh - goal for s, goal in zip(physical.after, goals, strict=True)
-        )
+        errors = tuple(s.energy_mwh - goal for s, goal in zip(physical.after, goals, strict=True))
         returned = (
             requested is None
             and all(abs(e) <= request.return_tolerance_mwh for e in errors)
@@ -185,8 +175,7 @@ def execute_dlr_ac(
                 initial_energy_error_mwh=errors,
                 returned=returned,
                 storage_reference_correction_mw=tuple(
-                    s.p_mw[i] - p
-                    for s, i, p in zip(physical.after, axes, reference, strict=True)
+                    s.p_mw[i] - p for s, i, p in zip(physical.after, axes, reference, strict=True)
                 ),
                 pcc_delivery_minus_storage_mw=(
                     delivered[-1]

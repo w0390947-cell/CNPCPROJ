@@ -1,7 +1,9 @@
 """SCIP selector over certified common trajectories; no continuous optimum claim."""
 
 from math import isfinite
+
 from pyscipopt import Model, quicksum
+
 from oilfield_energy.workflows.baseline_study.contracts import Selection
 
 

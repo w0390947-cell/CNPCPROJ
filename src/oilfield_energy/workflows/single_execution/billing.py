@@ -5,9 +5,24 @@ from functools import lru_cache
 from itertools import repeat
 from math import fsum, isfinite
 
-from oilfield_energy.modules.power_flow.api import DailyLineMeter, ExecutionNetworkMonitor, radial_point_observation
-from oilfield_energy.modules.power_flow.contracts import ACPointObservation, ExecutionNetworkFinding
+from oilfield_energy.modules.power_flow.api import (
+    DailyLineMeter,
+    ExecutionNetworkMonitor,
+    radial_point_observation,
+)
+from oilfield_energy.modules.power_flow.contracts import (
+    ACPointObservation,
+    ExecutionNetworkFinding,
+    RadialEnvelope,
+)
+from oilfield_energy.modules.resources.contracts import (
+    DeviceModel,
+    DeviceTrace,
+    RenewableHeldMinuteTrace,
+)
 from oilfield_energy.modules.studies.api import sampled_energy_mwh
+from oilfield_energy.modules.studies.contracts import ExternalCycle
+
 from .contracts import SingleExecution
 from .contracts_billing import ExecutionBill, ExecutionCharges
 from .contracts_unified import UnifiedStep
@@ -81,8 +96,79 @@ def _meter_minute(
         load_samples = repeat(held, len(samples) - 1)
     else:
         load_samples = ((s.load_p_mw, s.load_q_mvar) for s in external.samples[:-1])
-    purchased, throughput = [], []
-    observations = []
+    return _meter_samples(
+        row.step,
+        trace.device,
+        load_samples,
+        coordinates,
+        storage,
+        observe,
+        price,
+        throughput_rate,
+        line_meter,
+        network_monitor,
+    )
+
+
+def meter_external_minute(
+    network: RadialEnvelope,
+    devices: DeviceModel,
+    external: ExternalCycle,
+    trace: DeviceTrace | RenewableHeldMinuteTrace,
+    price: float,
+    throughput_rate: float,
+    *,
+    line_meter: DailyLineMeter | None = None,
+    network_monitor: ExecutionNetworkMonitor | None = None,
+) -> ExecutionCharges:
+    """Meter a minute of physical samples without implying a safety certificate."""
+    minute, second = divmod(external.start_second, 60)
+    if (
+        second
+        or external.bus_ids != network.buses
+        or external.resource_ids != tuple(resource.resource_id for resource in devices.resources)
+        or trace.duration_seconds != 60
+        or trace.step_seconds != external.policy.step_seconds
+        or (isinstance(trace, RenewableHeldMinuteTrace) and trace.resource_ids != external.resource_ids)
+    ):
+        raise ValueError("external loads and device samples must share a network and minute clock")
+    coordinates = tuple(network.buses.index(resource.bus) for resource in devices.resources)
+    storage = tuple(i for i, resource in enumerate(devices.resources) if resource.kind == "storage")
+
+    def observe(p: tuple[float, ...], q: tuple[float, ...]) -> ACPointObservation:
+        return radial_point_observation(network, p, q, branch_powers=line_meter is not None)
+
+    load_samples = ((sample.load_p_mw, sample.load_q_mvar) for sample in external.samples[:-1])
+    return _meter_samples(
+        minute,
+        trace,
+        load_samples,
+        coordinates,
+        storage,
+        observe,
+        price,
+        throughput_rate,
+        line_meter,
+        network_monitor,
+    )
+
+
+def _meter_samples(
+    minute: int,
+    trace: DeviceTrace | RenewableHeldMinuteTrace,
+    load_samples: Iterable[tuple[tuple[float, ...], tuple[float, ...]]],
+    coordinates: tuple[int, ...],
+    storage: tuple[int, ...],
+    observe: Callable[[tuple[float, ...], tuple[float, ...]], ACPointObservation],
+    price: float,
+    throughput_rate: float,
+    line_meter: DailyLineMeter | None,
+    network_monitor: ExecutionNetworkMonitor | None,
+) -> ExecutionCharges:
+    samples = trace.samples
+    purchased: list[float] = []
+    throughput: list[float] = []
+    observations: list[tuple[ACPointObservation, float]] = []
     for left, right, (load_p, load_q) in zip(
         samples[:-1], samples[1:], load_samples, strict=True
     ):
@@ -98,11 +184,11 @@ def _meter_minute(
             if not isfinite(mw):
                 raise ValueError("并网点受电功率无法核算")
             if network_monitor is not None:
-                network_monitor.record(row.step, left.elapsed_seconds, flow)
+                network_monitor.record(minute, left.elapsed_seconds, flow)
         except (ValueError, ArithmeticError) as error:
             if network_monitor is not None:
                 network_monitor.record_gap(ExecutionNetworkFinding(
-                    minute=row.step, sample_second=left.elapsed_seconds,
+                    minute=minute, sample_second=left.elapsed_seconds,
                     reason=str(error) or "无法取得实际交流运行点",
                 ))
             raise
@@ -116,9 +202,9 @@ def _meter_minute(
         throughput.append(cycled)
     energy = fsum(purchased)
     if network_monitor is not None:
-        network_monitor.finish_minute(row.step)
+        network_monitor.finish_minute(minute)
     if line_meter is not None:
-        line_meter.record(row.step, observations)
+        line_meter.record(minute, observations)
     return ExecutionCharges(
         purchased_mwh=energy,
         purchase_cost_cny=energy * price,

@@ -7,6 +7,9 @@ from typing import Literal, Protocol
 
 from oilfield_energy.modules.measurements.contracts import CapturedDataset
 
+from .contracts_workbook_readiness import FieldCaseReadiness as FieldCaseReadiness
+from .contracts_workbook_readiness import FieldDataNotReadyError as FieldDataNotReadyError
+
 Operation = Literal["check", "seal", "run"]
 
 

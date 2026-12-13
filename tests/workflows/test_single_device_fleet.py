@@ -1,10 +1,14 @@
 """Fleet acceptance cases through the standard single-microgrid control loop."""
 
+import json
+import sys
+
 import pytest
 
 from oilfield_energy.bootstrap.adapters.single_interval import IntervalNumericalPorts
 from oilfield_energy.modules.dispatch.adapters.interval_scip import solve_intervals
 from oilfield_energy.modules.dispatch.contracts import (
+    CostRates,
     IntervalBranch,
     IntervalDispatchInput,
     IntervalRenewable,
@@ -26,18 +30,31 @@ from oilfield_energy.modules.resources.contracts import (
     TubeResource,
     TubeStorage,
 )
+from oilfield_energy.modules.studies.contracts import ExternalCycle, ExternalSample, SecondInputPolicy
 from oilfield_energy.workflows.single_execution.api import (
+    UnifiedSingleController,
+    admit_tracking_target,
+    device_model_at,
+    find_invariant_standby,
+    prepare_certified_cycle,
     run_unified_feedback,
     verify_unified_execution,
 )
 from oilfield_energy.workflows.single_execution.contracts import (
     BoundedBusLoad,
     FirmGeneration,
+    OpeningRenewableAvailability,
     SingleForecastEnvelope,
     SingleResearchPolicy,
     UnifiedDomain,
     UnifiedExecution,
 )
+from oilfield_energy.workflows.single_execution.network import (
+    linear_transition_network_box,
+    unified_network_box,
+)
+from oilfield_energy.workflows.single_execution.standby_tracking import standby_target
+from tools.verify_execution_refinement import main as verify_refinement
 
 
 def interval(value):
@@ -68,8 +85,144 @@ def model(resources, storages=()):
     )
 
 
+@pytest.mark.parametrize("across_buses", [False, True])
+def test_projected_standby_certifies_simultaneous_wind_and_pv_movement(across_buses, monkeypatch):
+    wind = resource("wind", "wind", I(low=0, high=2), interval(0), 2)
+    if across_buses:
+        wind = wind.model_copy(update={"bus": "pcc"})
+    devices = model((
+        wind,
+        resource("pv", "pv", I(low=0, high=2), interval(0), 2),
+    ))
+    branch = (EnvelopeBranch(parent=0, child=1, r_pu=0.0001, x_pu=0.0002, tap=1, rating_mva=5),)
+    network = RadialEnvelope(
+        network_id="projected", buses=("pcc", "load") if across_buses else ("load",),
+        branches=branch if across_buses else (), slack=0, base_mva=10,
+        slack_voltage_pu=1, shunt_q_mvar=(0, 0) if across_buses else (0,),
+        voltage_min_pu=0.95, voltage_max_pu=1.05,
+        pcc_min_mw=0, pcc_max_mw=5, pf_min=0.95,
+    )
+    loads = (BoundedBusLoad(bus="load", p_mw=interval(1.25), q_mvar=interval(0)),)
+    if across_buses:
+        loads = (BoundedBusLoad(bus="pcc", p_mw=interval(0), q_mvar=interval(0)), *loads)
+    forecast = SingleForecastEnvelope(
+        loads=loads,
+        generation=(FirmGeneration(resource_id="wind", minimum_available_mw=0.8),
+                    FirmGeneration(resource_id="pv", minimum_available_mw=2)),
+    )
+    domain = UnifiedDomain(
+        version="unified-single-v9", devices=devices, network=network, forecasts=(forecast,) * 2,
+        research=SingleResearchPolicy(forecast_interpolation="hold", project_standby_exchange=True),
+        opening_renewable_availability={"wind": OpeningRenewableAvailability(start_mw=1, end_mw=0.8)},
+        terminal_command=TubeCommand(p_mw=(0.7, 0), q_mvar=(0, 0)),
+        p_band_mw=0.05, q_band_mvar=0.05, response_steps=1, context_id=devices.context_id,
+    )
+    state = MultiDeviceState(p_mw=(1, 0), q_mvar=(0, 0), storage_energy_mwh={})
+    nominal = TubeCommand(p_mw=state.p_mw, q_mvar=state.q_mvar)
+    plan = standby_target(domain, state, 0, 1, (0.1, 0), nominal, None, 0, True, allow_alternate=True)
+    assert plan is not None and plan.tracking is not None
+    assert plan.tracking.target_p_mw == 0.1
+    assert plan.tracking.standby_goal is not None
+    assert plan.tracking.standby_goal.p_mw == pytest.approx((0.8, 0.35), abs=0.001)
+    transition = certify_device_transition(device_model_at(domain, 0), plan.initial, plan.commands[0])
+    assert not unified_network_box(domain, transition.path, forecast).certified
+    path = linear_transition_network_box(domain, transition.initial, transition.endpoint, forecast)
+    assert path.certified
+    assert path.pcc_p_mw is not None and path.pcc_p_mw.low > 0.09
+    observed = forecast.model_copy(update={"generation": (
+        FirmGeneration(resource_id="wind", minimum_available_mw=1), forecast.generation[1],
+    )})
+    assert prepare_certified_cycle(domain, state, plan.initial, 0, plan, observed).path_network == path
+    export = point_box(state.model_copy(update={"p_mw": (0.8, 0.6)}))
+    assert not linear_transition_network_box(domain, transition.initial, export, forecast).certified
+    old_research = domain.research.model_copy(update={"project_standby_exchange": False})
+    replayed = standby_target(domain.model_copy(update={"research": old_research}), state, 0, 1,
+                             (0.1, 0), nominal, None, 0, True, allow_alternate=True)
+    assert replayed is not None and replayed.tracking is not None
+    assert replayed.tracking.target_p_mw > 0.3
+
+    requested = (0.06, 0)
+    priced = domain.model_copy(update={
+        "economic_objective": "purchased_energy",
+        "economic_prices_cny_per_mwh": (720.0, 720.0),
+        "economic_rates": CostRates(0, 0, 0),
+        "research": domain.research.model_copy(update={"certified_economic_candidates": 2}),
+    })
+
+    def ordinary(_domain, _initial, _start, _end, _deadline, target, _nominal, **_):
+        if target == requested:
+            raise ValueError("fixture original target is unavailable")
+        return plan.model_copy(update={"tracking": plan.tracking.model_copy(update={
+            "standby_goal": None, "target_p_mw": target[0], "target_q_mvar": target[1],
+        })})
+
+    module = "oilfield_energy.workflows.single_execution.admission"
+    monkeypatch.setattr(f"{module}.certify_tracking_target", ordinary)
+    monkeypatch.setattr(f"{module}.standby_target", lambda *args, **kwargs: plan)
+    monkeypatch.setattr(f"{module}.admitted_policy_economics",
+                        lambda _domain, candidate: (72.0, 0.10) if candidate == plan else (108.0, 0.15))
+    admission = admit_tracking_target(priced, state, 0, 1, requested, nominal, "economic", None, 0)
+    assert admission.plan == plan
+    assert admission.selected_candidate == 1
+    assert admission.candidate_purchased_mwh == (None, 0.10, 0.15)
+
+
+@pytest.mark.parametrize("breach", [False, True])
+def test_opening_availability_certifies_only_the_observed_first_minute(breach):
+    wind = resource("wind", "wind", I(low=0, high=2), interval(0), 2)
+    devices = model((wind,))
+    net = RadialEnvelope(
+        network_id="opening", buses=("load",), branches=(), slack=0, base_mva=10,
+        slack_voltage_pu=1, shunt_q_mvar=(0,), voltage_min_pu=0.95, voltage_max_pu=1.05,
+        pcc_min_mw=0, pcc_max_mw=5, pf_min=0.95,
+    )
+    observed = SingleForecastEnvelope(
+        loads=(BoundedBusLoad(bus="load", p_mw=interval(2), q_mvar=interval(0)),),
+        generation=(FirmGeneration(resource_id="wind", minimum_available_mw=1),),
+    )
+    forecast = observed.model_copy(update={
+        "generation": (FirmGeneration(resource_id="wind", minimum_available_mw=0.96),),
+    })
+    domain = UnifiedDomain(
+        version="unified-single-v9", network=net, devices=devices, forecasts=(forecast,) * 2,
+        research=SingleResearchPolicy(forecast_interpolation="hold", recertify_forecast_excursions=True),
+        terminal_command=TubeCommand(p_mw=(0.8,),q_mvar=(0,)), p_band_mw=0.05, q_band_mvar=0.05,
+        response_steps=1, context_id=devices.context_id,
+    )
+    state = MultiDeviceState(p_mw=(1,), q_mvar=(0,), storage_energy_mwh={})
+    with pytest.raises(ValueError, match="实际起点"):
+        UnifiedSingleController(domain, state)
+    bounded = domain.model_copy(update={"opening_renewable_availability": {
+        "wind": OpeningRenewableAvailability(start_mw=1, end_mw=0.9),
+    }})
+    with pytest.raises(ValueError, match="renewable endpoint exceeds"):
+        certify_device_transition(device_model_at(bounded, 0), point_box(state), TubeCommand(p_mw=(0.95,), q_mvar=(0,)))
+    standby = find_invariant_standby(
+        bounded.model_copy(update={"terminal_command": TubeCommand(p_mw=(0.95,), q_mvar=(0,))}),
+        state,
+    )
+    assert standby is not None and standby.terminal_command.p_mw == (0.9,)
+    c = UnifiedSingleController(bounded, state)
+    cycle = ExternalCycle(start_second=0, bus_ids=("load",), resource_ids=("wind",), policy=SecondInputPolicy(),
+                          source="captured_profile_with_native_variation", source_sha256="test",
+                          samples=tuple(ExternalSample(load_p_mw=(2,), load_q_mvar=(0,),
+                                                       available_mw=(0.985 if breach and k == 5 else 1,))
+                                        for k in range(61)))
+    row = c.advance(observed, context_id=bounded.context_id, target=(1.2, 0), proposal=None, external=cycle)
+    assert not row.simulation.failure and not row.simulation.device.interventions
+    assert row.after.p_mw == (0.8,)
+    assert device_model_at(bounded, 1).resources[0].endpoint_p_max_mw is None
+    assert device_model_at(bounded, 1).resources[0].p.high == 0.96
+    if breach:
+        assert row.external_continuation == "unproven"
+        assert row.first_forecast_excursion.constraint == "opening_availability"
+        assert row.first_forecast_excursion.second == 5
+    else:
+        assert row.external_continuation == "certified"
+
+
 @pytest.mark.parametrize("wind,pv,svg", [(0, 0, 0), (0, 2, 0), (2, 0, 0), (2, 2, 2)])
-def test_fleet_without_storage_uses_standard_minute_feedback(wind, pv, svg):
+def test_fleet_without_storage_uses_standard_minute_feedback(wind, pv, svg, tmp_path, monkeypatch):
     network = RadialEnvelope(
         network_id="fleet-fixture",
         buses=("pcc", "load"),
@@ -171,6 +324,18 @@ def test_fleet_without_storage_uses_standard_minute_feedback(wind, pv, svg):
     verify_unified_execution(
         UnifiedExecution.model_validate_json(result.model_dump_json())
     )
+    evidence = tmp_path / "execution.json"
+    report = tmp_path / "refinement.json"
+    evidence.write_text(result.model_dump_json(), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", [
+        "verify_execution_refinement", "--kind", "single",
+        "--input", str(evidence), "--output", str(report),
+    ])
+    verify_refinement()
+    checked = json.loads(report.read_bytes())
+    assert checked["passed"]
+    assert len(checked["results"]) == len(result.steps)
+    assert all(row["endpoint_energy_error_mwh"] == [0, 0, 0] for row in checked["results"])
 
 
 def test_storage_is_integrated_independently_through_a_sign_reversal():

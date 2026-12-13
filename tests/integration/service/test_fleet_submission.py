@@ -6,7 +6,7 @@ from time import monotonic, sleep
 
 import pytest
 
-from oilfield_energy.modules.dispatch.contracts import JOINT_PQ_MODEL
+from oilfield_energy.modules.dispatch.contracts import JOINT_PQ_MODEL, PURCHASE_ENERGY_TOLERANCE_MWH
 from oilfield_energy.modules.studies.contracts import RenewableExecutionEvent
 from oilfield_energy.workflows.single_execution.api import optimized_execution_bill, verify_unified_execution
 from oilfield_energy.bootstrap.adapters.single_fleet_execution import preview_fleet
@@ -133,6 +133,14 @@ def fleet_source(equipment):
     return source
 
 
+@pytest.mark.parametrize(("axis", "value"), [("buses", {}), ("branches", "not an array")])
+def test_frozen_fleet_rejects_malformed_network_axes(axis, value):
+    profile = fleet_source(())["fleet_profile"]
+    profile["network"][axis] = value
+    with pytest.raises(ValueError, match="fleet network buses and branches must be arrays"):
+        SingleFleetProfile.model_validate(profile)
+
+
 @pytest.mark.parametrize(
     "equipment", [(), ("pv", "pv"), ("wind", "wind", "pv", "pv", "svg", "svg")]
 )
@@ -249,6 +257,59 @@ def test_saved_fleet_uses_normal_submission(tmp_path, equipment):
         (proposal,) = execution.unified.economic_proposals
         assert proposal.pq_witness.inputs.version == JOINT_PQ_MODEL
         assert proposal.result.storage_energy_by_id_mwh == {}
+
+
+@pytest.mark.parametrize("region", ["shaji", "xinzhai"])
+def test_yanan_fleet_uses_the_same_purchase_strategy_after_region_rename(tmp_path, region):
+    source = fleet_source(("pv",))
+    source["network"]["regions"][0]["id"] = region
+    source["network"]["members"] = [region]
+    path = "/api/research/cases/" + "c" * 32
+    with running_client(create_app(root=tmp_path)) as client:
+        saved = client.post(path, source)
+        assert saved.status_code == 200, saved.body
+        queued = client.post(path + "/runs", {
+            "request": {
+                "region": region.upper(), "steps": 1,
+                "disturbance": {"load_fraction": 0, "renewable_fraction": 0},
+            },
+        })
+        assert queued.status_code == 202, queued.body
+        job = queued.json()
+        job_id = job["simulation_id"]
+        url = f"/api/simulations/{job_id}"
+        deadline = monotonic() + 60
+        while job["state"] in {"queued", "running"}:
+            assert monotonic() < deadline, job
+            sleep(0.1)
+            job = client.get(url).json()
+        assert job["state"] == "succeeded", job
+        frozen = client.get(f"/api/research/runs/{job_id}/input").json()
+        assert frozen["request"]["solver"]["single_objective"] == "purchased_energy"
+        result = SimulationResult.model_validate(client.get(url + "/result").json())
+        assert result.execution_bill.metered_minutes == 15
+        snapshot = json.loads(result.single_execution.input_record.input_snapshot_json)
+        assert snapshot["primal_start"]["reference_objective"] == "feasibility"
+        assert snapshot["primal_start"]["rolling_objective"] == "feasibility"
+        reference, = result.computation_quality.reference_optimizations["optimized"]
+        selected = reference.attempts[reference.selected_attempt - 1]
+        assert selected.objective_mwh is not None and selected.forecast_purchased_mwh is not None
+        assert selected.secondary_status in {"accepted", "rejected"}
+        assert selected.model_lower_bound_cny is None
+        unified = result.single_execution.unified
+        study = snapshot["study"]
+        assert unified.domain.economic_prices_cny_per_mwh == (study["purchase_price"][0],) * 15
+        assert unified.domain.economic_rates is not None
+        assert unified.domain.economic_rates.storage_throughput_cny_per_mwh == study[
+            "storage_throughput_cny_per_mwh"
+        ]
+        (admission,) = unified.target_admissions
+        assert admission.selection_rule == "purchased_energy_then_cost"
+        assert admission.selected_candidate is not None
+        adopted_purchase = admission.candidate_purchased_mwh[admission.selected_candidate]
+        assert adopted_purchase is not None
+        measured_candidates = tuple(value for value in admission.candidate_purchased_mwh if value is not None)
+        assert adopted_purchase <= min(measured_candidates) + PURCHASE_ENERGY_TOLERANCE_MWH
 
 
 def startup_profile(name, p, q, **readings):

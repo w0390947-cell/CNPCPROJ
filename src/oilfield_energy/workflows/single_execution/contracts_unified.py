@@ -7,21 +7,32 @@ from pydantic import Field, model_validator
 from oilfield_energy.modules.control.contracts import (
     BalancePolicy,
 )
-from oilfield_energy.modules.dispatch.contracts import CostRates, PQPlanningWitness, StorageEnergyCheckpoint
+from oilfield_energy.modules.dispatch.api import purchased_energy_choice
+from oilfield_energy.modules.dispatch.contracts import (
+    CostRates,
+    PQPlanningWitness,
+    SingleEconomicObjective,
+    StorageEnergyCheckpoint,
+)
 from oilfield_energy.modules.power_flow.contracts import PowerInterval, RadialEnvelope
 from oilfield_energy.modules.resources.contracts import (
     DeviceBox,
-    TubeCommand,
     DeviceModel,
+    DeviceState,
     MultiDeviceBox,
     MultiDeviceModel,
-    DeviceState,
+    TubeCommand,
 )
-from oilfield_energy.modules.studies.contracts import DeviceCommandEvent, DeviceCommandReceipt, ExecutionTrace
+from oilfield_energy.modules.studies.contracts import (
+    DeviceCommandEvent,
+    DeviceCommandReceipt,
+    ExecutionTrace,
+)
 from oilfield_energy.workflows.cluster_execution.contracts import RegionalExecution
 
 from .contracts_domain import BoundedBusLoad, FirmGeneration, SingleValue
 from .contracts_preparation import PreparedUnifiedCycle
+from .contracts_renewable_forecast import RenewablePacketAdmission, RenewableRevisionDecision
 from .contracts_tasks import HardTaskAssessment, TaskContinuation, TerminalEnergyTask
 
 
@@ -37,6 +48,16 @@ class SingleResearchPolicy(SingleValue, frozen=True):
     forecast_interpolation: Literal["linear", "hold"] = "linear"
     # Older bounded-change certificates used the next baseline for end-of-minute tracking.
     track_outgoing_load_envelope: bool = Field(default=False, exclude_if=lambda value: not value)
+    project_standby_exchange: bool = Field(default=False, exclude_if=lambda value: not value)
+    preserve_idle_inventory: bool = Field(default=False, exclude_if=lambda value: not value)
+    # Zero preserves the whole-box proof and certificate digests of older studies.
+    finite_backup_ac_bisections: int = Field(default=0, ge=0, le=5, exclude_if=lambda value: value == 0)
+    check_finite_load_switch: bool = Field(default=False, exclude_if=lambda value: not value)
+    separate_held_renewable_availability: bool = Field(default=False, exclude_if=lambda value: not value)
+    pace_finite_energy_return: bool = Field(default=False, exclude_if=lambda value: not value)
+    finite_energy_return_schedule: Literal["minute_energy", "held_power"] = Field(
+        default="minute_energy", exclude_if=lambda value: value == "minute_energy",
+    )
     storage_tracking_reserve_mwh: float = Field(default=0.002, ge=0)
     energy_reference_cost_cny_per_mwh: float = Field(default=50, ge=0)
     certified_economic_candidates: int = Field(default=3, ge=1, le=8)
@@ -49,6 +70,21 @@ class SingleResearchPolicy(SingleValue, frozen=True):
     )
     # Missing in archived domains, whose replay stops at the first failed premise.
     recertify_forecast_excursions: bool = Field(default=False, exclude_if=lambda value: not value)
+    retain_certified_external_successor: bool = Field(
+        default=False, exclude_if=lambda value: not value,
+    )
+
+    @model_validator(mode="after")
+    def switch_premises(self) -> "SingleResearchPolicy":
+        if self.check_finite_load_switch and not (
+            self.forecast_interpolation == "hold"
+            and self.track_outgoing_load_envelope
+            and self.within_step_disturbance == "bounded_load_change"
+        ):
+            raise ValueError("a split finite load switch requires a declared held load profile")
+        if self.separate_held_renewable_availability and self.forecast_interpolation != "hold":
+            raise ValueError("separate renewable availability requires a declared held profile")
+        return self
 
 
 class SingleForecastEnvelope(SingleValue, frozen=True):
@@ -61,11 +97,49 @@ class StoragePlanScope(SingleValue, frozen=True):
     external_pcc_target: tuple[float, float] | None = None
 
 
+class OpeningRenewableAvailability(SingleValue, frozen=True):
+    """Affine lower availability over the first minute of a held native forecast."""
+
+    start_mw: float = Field(ge=0)
+    end_mw: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def descending(self) -> "OpeningRenewableAvailability":
+        if self.end_mw > self.start_mw:
+            raise ValueError("opening availability may only decrease")
+        return self
+
+
+class FiniteBackupPurchaseComparison(SingleValue, frozen=True):
+    """Full-horizon envelopes on the same gross PCC purchase basis."""
+
+    reference_mwh: PowerInterval
+    selected_mwh: PowerInterval
+
+    @model_validator(mode="after")
+    def strict_purchase_improvement(self) -> "FiniteBackupPurchaseComparison":
+        if self.selected_mwh.low < 0 or self.selected_mwh.high >= self.reference_mwh.low:
+            raise ValueError(
+                "selected finite backup must bound a strict reduction in gross PCC purchase"
+            )
+        return self
+
+
 class FiniteBackup(SingleValue, frozen=True):
     """Candidate commands indexed by absolute simulation minute, including the last cycle."""
 
+    source: Literal["dispatch_reference", "linear_ac_dispatch"] = Field(
+        default="dispatch_reference", exclude_if=lambda value: value == "dispatch_reference",
+    )
+    anticipates_load_drops: bool = Field(default=False, exclude_if=lambda value: not value)
+    purchase_comparison: FiniteBackupPurchaseComparison | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+    )
+
     commands: tuple[TubeCommand, ...] = Field(min_length=1)
     checkpoints: tuple[StorageEnergyCheckpoint, ...] = ()
+    required_receiving_branches: tuple[int, ...] = Field(default=(), exclude_if=lambda value: not value)
+    receiving_planning_margin_mw: float | None = Field(default=None, gt=0, exclude_if=lambda value: value is None)
 
     def check_energy(self, minute: int, box: DeviceBox) -> None:
         for point in self.checkpoints:
@@ -92,6 +166,8 @@ class UnifiedDomain(SingleValue, frozen=True):
         default=(), exclude_if=lambda value: not value
     )
     terminal_command: TubeCommand
+    # Applies even when the rolling controller uses an invariant standby.
+    receiving_branches: tuple[int, ...] = Field(default=(), exclude_if=lambda value: not value)
     finite_backup: FiniteBackup | None = Field(default=None, exclude_if=lambda value: value is None)
     # Frozen reference through the last protected deadline. Absent in historical runs.
     command_energy_schedule: FiniteBackup | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -105,11 +181,22 @@ class UnifiedDomain(SingleValue, frozen=True):
 
     economic_prices_cny_per_mwh: tuple[float, ...] = ()
     economic_rates: CostRates | None = None
+    economic_objective: SingleEconomicObjective = Field(default="cost", exclude_if=lambda v: v == "cost")
+    finite_purchase_dispatch: bool = Field(default=False, exclude_if=lambda value: not value)
     device_command_events: tuple[DeviceCommandEvent, ...] = Field(default=(), exclude_if=lambda value: not value)
 
     replan_on_command_release: bool = Field(default=False, exclude_if=lambda value: not value)
 
     storage_plan_scope: StoragePlanScope | None = Field(default=None, exclude_if=lambda value: value is None)
+    record_pcc_commitments: bool = Field(default=False, exclude_if=lambda value: not value)
+    opening_renewable_availability: dict[str, OpeningRenewableAvailability] = Field(
+        default_factory=dict, exclude_if=lambda value: not value,
+    )
+
+    @property
+    def execution_receiving_branches(self) -> tuple[int, ...]:
+        finite = self.finite_backup.required_receiving_branches if self.finite_backup else ()
+        return tuple(dict.fromkeys((*self.receiving_branches, *finite)))
 
     @property
     def protected_energy_schedule(self) -> FiniteBackup | None:
@@ -117,12 +204,19 @@ class UnifiedDomain(SingleValue, frozen=True):
 
     @property
     def records_tracking_commitments(self) -> bool:
-        return self.replan_on_command_release or self.storage_plan_scope is not None
+        return (
+            self.record_pcc_commitments
+            or self.finite_purchase_dispatch
+            or self.replan_on_command_release
+            or self.storage_plan_scope is not None
+        )
 
     def uses_storage_plan(self, start: int) -> bool:
         return self.storage_plan_scope is not None and start < self.storage_plan_scope.last_deadline_minute
 
     def planning_starts(self, total: int, interval: int) -> list[int]:
+        if self.finite_purchase_dispatch:
+            return []
         starts = set(range(0, total, interval))
         if self.replan_on_command_release:
             # Same-device intervals cannot overlap. A contiguous successor keeps ownership.
@@ -153,6 +247,30 @@ class UnifiedDomain(SingleValue, frozen=True):
             raise ValueError(
                 "unified execution requires its explicit physical model and forecast bounds"
             )
+        if len(set(self.receiving_branches)) != len(self.receiving_branches) or any(
+            not 0 <= index < len(self.network.branches) for index in self.receiving_branches
+        ):
+            raise ValueError("receiving scope must name distinct in-service branches")
+        if self.finite_purchase_dispatch and (
+            self.economic_objective != "purchased_energy" or self.finite_backup is None
+            or not isinstance(self.devices, MultiDeviceModel) or self.devices.step_minutes != 1
+            or self.research.forecast_interpolation != "hold"
+            or self.device_command_events
+            or self.storage_plan_scope is not None and self.storage_plan_scope.external_pcc_target is not None
+        ):
+            raise ValueError("finite purchase dispatch requires a complete plan without an external PCC obligation")
+        if self.opening_renewable_availability:
+            renewable = {r.resource_id: r for r in self.devices.resources if r.kind in ("wind", "pv")}
+            if (
+                self.version != "unified-single-v9" or self.devices.step_minutes != 1
+                or self.research.forecast_interpolation != "hold"
+                or any(
+                    key not in renewable
+                    or bound.start_mw > renewable[key].p.high or bound.end_mw < renewable[key].p.low
+                    for key, bound in self.opening_renewable_availability.items()
+                )
+            ):
+                raise ValueError("opening availability does not match the held renewable forecast")
         protected = self.command_energy_schedule
         deadline = max((p.minute for p in protected.checkpoints), default=0) if protected else 0
         for schedule, end in ((self.finite_backup, len(self.forecasts)), (protected, deadline)):
@@ -165,6 +283,13 @@ class UnifiedDomain(SingleValue, frozen=True):
                     or any(p.storage_id not in pcs or not 1 <= p.minute <= end or p.low_mwh > p.high_mwh
                            for p in schedule.checkpoints)):
                 raise ValueError("energy schedule must match its deadlines and installed equipment")
+            branches = schedule.required_receiving_branches
+            if len(set(branches)) != len(branches) or any(
+                not 0 <= branch < len(self.network.branches) for branch in branches
+            ):
+                raise ValueError("finite receiving requirement must name distinct in-service branches")
+            if schedule.receiving_planning_margin_mw is not None and not branches:
+                raise ValueError("a receiving planning reserve requires a receiving scope")
         if self.additional_energy_tasks and (self.energy_task is None or not isinstance(self.devices, MultiDeviceModel)):
             raise ValueError("additional terminal tasks require independent storage devices")
         if self.energy_tasks and isinstance(self.devices, MultiDeviceModel):
@@ -217,6 +342,7 @@ class AllocationTrial(SingleValue, frozen=True):
     reason: str = ""
     intervention: float | None = Field(default=None, ge=0)
     economic_cost_cny: float | None = None
+    forecast_purchased_mwh: float | None = Field(default=None, ge=0, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def evidence(self) -> "AllocationTrial":
@@ -227,6 +353,7 @@ class AllocationTrial(SingleValue, frozen=True):
             not self.reason
             or self.intervention is not None
             or self.economic_cost_cny is not None
+            or self.forecast_purchased_mwh is not None
         ):
             raise ValueError(
                 "unproven allocation requires its failure, not a fabricated score"
@@ -262,19 +389,23 @@ class TargetTrackingCertificate(SingleValue, frozen=True):
             raise ValueError("tracking certificate axes differ")
         if self.allocation_trials:
             certified = [x for x in self.allocation_trials if x.status == "certified"]
+            energy_scores = [(x.forecast_purchased_mwh, x.economic_cost_cny or 0.0, x.construction)
+                             for x in certified if x.forecast_purchased_mwh is not None]
+            expected = purchased_energy_choice(energy_scores) if energy_scores else min(
+                certified,
+                key=lambda x: (
+                    x.intervention if x.intervention is not None else float("inf"),
+                    x.economic_cost_cny or 0.0,
+                    x.construction,
+                ),
+                default=None,
+            )
+            expected_index = expected.construction if isinstance(expected, AllocationTrial) else expected
             if (
                 tuple(x.construction for x in self.allocation_trials)
                 != tuple(range(len(self.allocation_trials)))
                 or not certified
-                or self.construction
-                != min(
-                    certified,
-                    key=lambda x: (
-                        x.intervention if x.intervention is not None else float("inf"),
-                        x.economic_cost_cny or 0,
-                        x.construction,
-                    ),
-                ).construction
+                or self.construction != expected_index
             ):
                 raise ValueError(
                     "allocation selection differs from certified intervention/cost evidence"
@@ -317,13 +448,14 @@ class TargetAdmission(SingleValue, frozen=True):
     plan: UnifiedPlanCertificate | None = None
     reason: str = ""
     candidate_economic_costs_cny: tuple[float | None, ...] = ()
+    candidate_purchased_mwh: tuple[float | None, ...] = Field(default=(), exclude_if=lambda v: not v)
     candidate_outcomes: tuple[Literal["certified", "construction_unproven"], ...] = ()
     candidate_reasons: tuple[str, ...] = ()
     selected_candidate: int | None = Field(default=None, ge=0)
     economic_scope: Literal["firm_forecast_midpoint_feedback_prefix"] = (
         "firm_forecast_midpoint_feedback_prefix"
     )
-    selection_rule: Literal["original_target_then_intervention_then_cost"] = (
+    selection_rule: Literal["original_target_then_intervention_then_cost", "purchased_energy_then_cost"] = (
         "original_target_then_intervention_then_cost"
     )
 
@@ -351,6 +483,7 @@ class TargetAdmission(SingleValue, frozen=True):
         if (
             self.candidate_outcomes
             and self.candidate_outcomes[0] == "certified"
+            and self.selection_rule == "original_target_then_intervention_then_cost"
             and (self.selected_candidate != 0 or len(self.attempted_targets) != 1)
         ):
             raise ValueError(
@@ -373,6 +506,8 @@ class TargetAdmission(SingleValue, frozen=True):
             self.candidate_economic_costs_cny
         ) != len(self.attempted_targets):
             raise ValueError("candidate costs must match attempted targets")
+        if self.candidate_purchased_mwh and len(self.candidate_purchased_mwh) != len(self.attempted_targets):
+            raise ValueError("candidate purchases must match attempted targets")
         if self.selected_candidate is not None and self.selected_candidate >= len(
             self.attempted_targets
         ):
@@ -388,19 +523,27 @@ class TargetAdmission(SingleValue, frozen=True):
         ):
             raise ValueError("external target cannot be rewritten during admission")
         if self.plan is not None:
+            purchases = [
+                (energy, self.candidate_economic_costs_cny[i] or 0.0, i)
+                for i, energy in enumerate(self.candidate_purchased_mwh)
+                if energy is not None
+            ]
             ranked = [
                 (cost, i)
                 for i, cost in enumerate(self.candidate_economic_costs_cny)
                 if cost is not None
             ]
             expected = (
-                0
-                if ranked and self.candidate_economic_costs_cny[0] is not None
+                purchased_energy_choice(purchases)
+                if self.selection_rule == "purchased_energy_then_cost" and purchases
+                else 0
+                if self.selection_rule == "original_target_then_intervention_then_cost"
+                and ranked and self.candidate_economic_costs_cny[0] is not None
                 else min(ranked)[1]
                 if ranked
                 else self.selected_candidate
             )
-            if ranked and self.selected_candidate != expected:
+            if self.selected_candidate != expected:
                 raise ValueError(
                     "selected candidate violates original-target priority or forecast cost ordering"
                 )
@@ -469,7 +612,7 @@ class ForecastExcursion(SingleValue, frozen=True):
     second: int = Field(ge=0)
     subject: str
     constraint: Literal["boundary_load", "boundary_availability", "minute_load",
-                        "endpoint_load_change", "minute_availability"]
+                        "endpoint_load_change", "minute_availability", "opening_availability"]
 
 
 class UnifiedStep(SingleValue, frozen=True):
@@ -499,6 +642,12 @@ class UnifiedStep(SingleValue, frozen=True):
     # Additive display evidence. Historical records keep None; never manufacture it.
     cycle_evidence: PreparedUnifiedCycle | None = None
     simulation: ExecutionTrace | None = None
+    renewable_packet_admission: RenewablePacketAdmission | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+    )
+    renewable_revisions: tuple[RenewableRevisionDecision, ...] = Field(
+        default=(), exclude_if=lambda value: not value,
+    )
     external_continuation: Literal["not_required", "certified", "unproven"] = (
         "not_required"
     )
@@ -532,7 +681,7 @@ def window_admission_status(
         return "rejected"
     windows = {(a.start_step, a.end_step) for a in admissions}
     expected = automatic_target_windows(domain, total, interval)
-    if domain.storage_plan_scope is not None and not expected and not windows:
+    if (domain.storage_plan_scope is not None or domain.finite_purchase_dispatch) and not expected and not windows:
         return "not_applicable"
     return "passed" if expected and windows == expected else "not_assessed"
 
@@ -540,11 +689,15 @@ def window_admission_status(
 def automatic_target_windows(
     domain: UnifiedDomain, total: int, interval: int,
 ) -> set[tuple[int, int]]:
-    windows = set()
+    windows: set[tuple[int, int]] = set()
     starts = domain.planning_starts(total, interval)
+    if not starts:
+        return windows
     for start, next_start in zip(starts, [*starts[1:], total], strict=True):
         if domain.uses_storage_plan(start):
-            if domain.storage_plan_scope.external_pcc_target is not None:
+            scope = domain.storage_plan_scope
+            assert scope is not None
+            if scope.external_pcc_target is not None:
                 windows.add((start, next_start))
             continue
         end, short = domain.automatic_window(start, total, interval)
@@ -606,7 +759,7 @@ class UnifiedExecution(SingleValue, frozen=True):
         starts = self.domain.planning_starts(self.requested_steps, self.update_steps)
         if [w.start_minute for w in self.planning_windows] != starts[:len(self.planning_windows)]:
             raise ValueError("rolling planning starts differ from the execution clock")
-        ends = dict(zip(starts, [*starts[1:], self.requested_steps], strict=True))
+        ends = dict(zip(starts, [*starts[1:], self.requested_steps] if starts else [], strict=True))
         for window in self.planning_windows:
             start, end = window.start_minute, window.end_minute
             deadline = window.storage_deadline_minute
@@ -647,6 +800,11 @@ class UnifiedExecution(SingleValue, frozen=True):
             )
         if self.target_admission_status != admission_status:
             raise ValueError("target acceptance conclusion differs from its evidence")
+        if self.domain.finite_purchase_dispatch and (
+            not self.assess_all_windows or self.economic_proposals or self.target_admissions
+            or self.tracking_status != cycle_tracking_status(self.steps, self.target_admission_status)
+        ):
+            raise ValueError("finite purchase dispatch has unexpected tracking evidence")
         scope = self.domain.storage_plan_scope
         if scope is not None:
             if not self.assess_all_windows:
@@ -665,7 +823,7 @@ class UnifiedExecution(SingleValue, frozen=True):
                 raise ValueError("target admission outside declared PCC assessment windows")
             if self.tracking_status != cycle_tracking_status(self.steps, self.target_admission_status):
                 raise ValueError("PCC tracking conclusion differs from its committed minutes")
-        elif self.tracking_status == "not_applicable":
+        elif self.tracking_status == "not_applicable" and not self.domain.finite_purchase_dispatch:
             raise ValueError("PCC exemption requires an explicit assessment scope")
         task = self.domain.energy_task
         if task is None:
@@ -705,6 +863,8 @@ class UnifiedExecution(SingleValue, frozen=True):
             ):
                 raise ValueError("hard task assessment differs from its evidence")
         state = self.initial
+        pending_held_plan: int | None = None
+        receiving_branches = set(self.domain.execution_receiving_branches)
         for k, row in enumerate(self.steps):
             if row.external_continuation == "unproven" and (
                 not row.external_failure
@@ -722,6 +882,17 @@ class UnifiedExecution(SingleValue, frozen=True):
             ):
                 raise ValueError("unified evidence has a causal gap")
             plan = self.plans[row.plan_index]
+            held = row.simulation is not None and row.simulation.method == "renewable_held_affine_segments"
+            opening = row.renewable_packet_admission is not None
+            if (
+                held != (opening or pending_held_plan is not None)
+                or opening and pending_held_plan is not None
+                or pending_held_plan is not None and row.plan_index != pending_held_plan
+                or held and (plan.tracking is not None or row.cycle_evidence is not None)
+                or not held and row.renewable_revisions
+            ):
+                raise ValueError("renewable packet evidence has a gap or overlaps another command policy")
+            pending_held_plan = row.plan_index if opening else None
             cycle = row.cycle_evidence
             if (
                 row.simulation
@@ -736,6 +907,15 @@ class UnifiedExecution(SingleValue, frozen=True):
                 )
             ):
                 raise ValueError("external execution differs from its recorded path")
+            if (
+                receiving_branches and row.simulation is not None and row.simulation.external is not None
+                and row.external_continuation == "certified"
+                and (
+                    bool(row.simulation.parent_receiving_branches)
+                    or not receiving_branches <= (row.simulation.feeder_receiving_lower_mw or {}).keys()
+                )
+            ):
+                raise ValueError("certified execution lacks its required receiving evidence")
             if cycle is not None and (
                 cycle.transition.command != row.command
                 or not cycle.path_network.certified
@@ -820,7 +1000,7 @@ class UnifiedExecution(SingleValue, frozen=True):
                         )
             state = row.after
         if self.status == "passed" and (
-            len(self.steps) != self.requested_steps or not self.plans
+            len(self.steps) != self.requested_steps or not self.plans or pending_held_plan is not None
         ):
             raise ValueError("safety success requires the complete executed chain")
         if self.tracking_status == "passed" and (

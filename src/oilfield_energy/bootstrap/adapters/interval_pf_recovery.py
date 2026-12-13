@@ -5,15 +5,22 @@ from contextlib import ExitStack, contextmanager
 from math import acos, isfinite, tan
 from time import monotonic
 from typing import TypeVar
+
 from pydantic import ValidationError
 
-from oilfield_energy.modules.dispatch.adapters.interval_trace import IntervalTrace
 from oilfield_energy.modules.dispatch.adapters.interval_scip import SCIP_FEASIBILITY_TOLERANCE
-from oilfield_energy.modules.dispatch.contracts import IntervalNetworkReserve, IntervalNoSolution, UncertifiedIntervalPlan
-from oilfield_energy.modules.power_flow.contracts import NetworkEnvelopeFailure, PowerFactorEnvelopeFailure
-from oilfield_energy.workflows.cluster_execution.contracts import ExecutionCheck, RegionalExecution
-
+from oilfield_energy.modules.dispatch.adapters.interval_trace import IntervalTrace
+from oilfield_energy.modules.dispatch.contracts import (
+    IntervalNetworkReserve,
+    IntervalNoSolution,
+    UncertifiedIntervalPlan,
+)
+from oilfield_energy.modules.power_flow.contracts import (
+    NetworkEnvelopeFailure,
+    PowerFactorEnvelopeFailure,
+)
 from oilfield_energy.workflows.cluster_execution.api import ForecastReplan, ReserveKey
+from oilfield_energy.workflows.cluster_execution.contracts import ExecutionCheck, RegionalExecution
 
 T = TypeVar("T")
 PFHeadroom = Mapping[tuple[str | None, int], float]

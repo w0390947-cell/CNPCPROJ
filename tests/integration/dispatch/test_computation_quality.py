@@ -110,7 +110,7 @@ def feasible_single_solve():
 def test_single_budget_still_requires_optimality_evidence(
     monkeypatch, feasible_single_solve, termination, gap, adopted
 ):
-    from oilfield_energy import ac_consistency
+    from oilfield_energy.bootstrap.adapters import reference_scip as ac_consistency
 
     case, physical = feasible_single_solve
     incumbent = replace(

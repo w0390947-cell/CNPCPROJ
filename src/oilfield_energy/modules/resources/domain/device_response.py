@@ -1,7 +1,9 @@
 """Shared device physics: lagged endpoints, linear paths and energy envelopes."""
 
 from fractions import Fraction as F
+from functools import lru_cache
 from math import ulp
+from typing import overload
 
 from oilfield_energy.kernel.enclosures import lower, upper
 from oilfield_energy.kernel.intervals import Interval
@@ -11,11 +13,11 @@ from ..contracts import (
     DeviceModel,
     DeviceState,
     DeviceTransition,
+    EnergyModel,
     MultiDeviceBox,
     MultiDeviceModel,
     MultiDeviceState,
     MultiDeviceTransition,
-    EnergyModel,
     StorageEnergyParameters,
     TubeBox,
     TubeCommand,
@@ -39,6 +41,14 @@ def _point(value: float) -> Interval:
     return Interval(low=value, high=value)
 
 
+@overload
+def point_box(state: TubeState) -> TubeBox: ...
+
+
+@overload
+def point_box(state: MultiDeviceState) -> MultiDeviceBox: ...
+
+
 def point_box(state: DeviceState) -> DeviceBox:
     p, q = tuple(map(_point, state.p_mw)), tuple(map(_point, state.q_mvar))
     if isinstance(state, TubeState):
@@ -46,9 +56,7 @@ def point_box(state: DeviceState) -> DeviceBox:
     return MultiDeviceBox(
         p_mw=p,
         q_mvar=q,
-        storage_energy_mwh={
-            key: _point(value) for key, value in state.storage_energy_mwh.items()
-        },
+        storage_energy_mwh={key: _point(value) for key, value in state.storage_energy_mwh.items()},
     )
 
 
@@ -57,9 +65,7 @@ def tube_contains(box: DeviceBox, state: DeviceState) -> bool:
         energy_ok = box.energy_mwh.contains(state.energy_mwh)
     elif isinstance(box, MultiDeviceBox) and isinstance(state, MultiDeviceState):
         a, b = box.storage_energy_mwh, state.storage_energy_mwh
-        energy_ok = a.keys() == b.keys() and all(
-            a[key].contains(value) for key, value in b.items()
-        )
+        energy_ok = a.keys() == b.keys() and all(a[key].contains(value) for key, value in b.items())
     else:
         return False
     return (
@@ -78,9 +84,7 @@ def tube_hull(first: DeviceBox, second: DeviceBox) -> DeviceBox:
     p = tuple(hull(a, b) for a, b in zip(first.p_mw, second.p_mw, strict=True))
     q = tuple(hull(a, b) for a, b in zip(first.q_mvar, second.q_mvar, strict=True))
     if isinstance(first, TubeBox) and isinstance(second, TubeBox):
-        return TubeBox(
-            p_mw=p, q_mvar=q, energy_mwh=hull(first.energy_mwh, second.energy_mwh)
-        )
+        return TubeBox(p_mw=p, q_mvar=q, energy_mwh=hull(first.energy_mwh, second.energy_mwh))
     if isinstance(first, MultiDeviceBox) and isinstance(second, MultiDeviceBox):
         a, b = first.storage_energy_mwh, second.storage_energy_mwh
         if a.keys() == b.keys():
@@ -92,15 +96,27 @@ def tube_hull(first: DeviceBox, second: DeviceBox) -> DeviceBox:
     raise ValueError("energy axes differ")
 
 
+@lru_cache(maxsize=8192)
+def _within_rating(
+    p_peak: float, q_peak: float, rating: float, p_floor: float, ratio: float | None
+) -> bool:
+    """Cache only the exact capability inequality, independent of device identity."""
+    pm, qm = F(p_peak), F(q_peak)
+    return pm**2 + qm**2 <= F(rating) ** 2 and (
+        ratio is None or qm <= F(ratio) * F(p_floor)
+    )
+
+
 def validate_resource_box(r: TubeResource, p: Interval, q: Interval) -> None:
-    pm, qm = max(abs(F(p.low)), abs(F(p.high))), max(abs(F(q.low)), abs(F(q.high)))
     if (
         p.low < r.p.low
         or p.high > r.p.high
         or q.low < r.q.low
         or q.high > r.q.high
-        or pm**2 + qm**2 > F(r.s_mva) ** 2
-        or (r.q_over_p is not None and qm > F(r.q_over_p) * max(F(0), F(p.low)))
+        or not _within_rating(
+            max(abs(p.low), abs(p.high)), max(abs(q.low), abs(q.high)),
+            r.s_mva, max(0.0, p.low), r.q_over_p,
+        )
     ):
         raise ValueError(f"device path capability: {r.resource_id}")
 
@@ -115,16 +131,11 @@ def validate_device_box(model: DeviceModel, box: DeviceBox) -> None:
 
 def check_energy(model: DeviceModel, box: DeviceBox) -> None:
     if isinstance(model, TubeDeviceModel) and isinstance(box, TubeBox):
-        if (
-            box.energy_mwh.low < model.energy_mwh.low
-            or box.energy_mwh.high > model.energy_mwh.high
-        ):
+        if box.energy_mwh.low < model.energy_mwh.low or box.energy_mwh.high > model.energy_mwh.high:
             raise ValueError("storage energy envelope")
         return
     if not isinstance(model, MultiDeviceModel) or not isinstance(box, MultiDeviceBox):
-        raise ValueError(
-            "storage energy representation differs from the declared model"
-        )
+        raise ValueError("storage energy representation differs from the declared model")
     bounds = {s.resource_id: s.energy_mwh for s in model.storages}
     if box.storage_energy_mwh.keys() != bounds.keys():
         raise ValueError("storage energy axes differ")
@@ -137,17 +148,13 @@ def storage_integrals(
     model: DeviceModel,
 ) -> dict[str, tuple[int, StorageEnergyParameters]]:
     """Bind the signed-power model to each installed PCS and its efficiency."""
-    indices = {
-        r.resource_id: i for i, r in enumerate(model.resources) if r.kind == "storage"
-    }
+    indices = {r.resource_id: i for i, r in enumerate(model.resources) if r.kind == "storage"}
     if isinstance(model, TubeDeviceModel):
         (key,) = indices
         return {
             key: (
                 indices[key],
-                StorageEnergyParameters(
-                    model.step_minutes, model.eta_charge, model.eta_discharge
-                ),
+                StorageEnergyParameters(model.step_minutes, model.eta_charge, model.eta_discharge),
             )
         }
     return {
@@ -168,22 +175,23 @@ def active_settling_resolution(model: DeviceModel, resource: TubeResource) -> fl
 
 
 def device_response(value: F, target: float, alpha: float, resolution: float) -> F:
-    result = (1 - F(alpha)) * value + F(alpha) * F(target)
-    return F(target) if abs(result - F(target)) <= F(resolution) else result
+    u = F(target)
+    if value == u or alpha == 1.0:
+        return u
+    residual = (value - u) * (1 - F(alpha))
+    return u if abs(residual) <= F(resolution) else u + residual
 
 
-def response_image(
-    interval: Interval, target: float, alpha: float, resolution: float
-) -> Interval:
-    a, u = F(alpha), F(target)
-    return Interval(
-        low=lower(device_response(F(interval.low), float(u), float(a), resolution)),
-        high=upper(device_response(F(interval.high), float(u), float(a), resolution)),
+def response_image(interval: Interval, target: float, alpha: float, resolution: float) -> Interval:
+    lo = device_response(F(interval.low), target, alpha, resolution)
+    hi = lo if interval.low == interval.high else device_response(
+        F(interval.high), target, alpha, resolution
     )
+    return Interval(low=lower(lo), high=upper(hi))
 
 
 def _response_movement_bound(
-    interval: Interval, target: float, alpha: float, resolution: float
+    interval: Interval, target: float, alpha: float, resolution: float, image: Interval
 ) -> F:
     """Bound |response(p,u)-p| with the SAME p, including settling and rounding.
 
@@ -192,11 +200,11 @@ def _response_movement_bound(
     linear pieces. Independent source/image extrema would invent transitions
     between different initial states and can reject a valid common return.
     """
-    lo, hi, a, u = F(interval.low), F(interval.high), F(alpha), F(target)
-    if lo == hi:
-        y = device_response(lo, target, alpha, resolution)
+    lo = F(interval.low)
+    if interval.low == interval.high:
         # Preserve the existing outward-rounded singleton check exactly.
-        return max(abs(F(lower(y)) - lo), abs(F(upper(y)) - lo))
+        return max(abs(F(image.low) - lo), abs(F(image.high) - lo))
+    hi, a, u = F(interval.high), F(alpha), F(target)
     if a == 1:
         return max(abs(u - lo), abs(u - hi))
     radius = F(resolution) / (1 - a)
@@ -208,14 +216,11 @@ def _response_movement_bound(
         # The actual executor converts the rational endpoint to binary64.
         # One ulp at the largest image magnitude safely bounds rounding also
         # at interior states; the settling branch returns the exact float u.
-        magnitude = max(
-            abs(float(device_response(x, target, alpha, resolution))) for x in (lo, hi)
-        )
+        magnitude = max(abs(float(device_response(x, target, alpha, resolution))) for x in (lo, hi))
         bound = max(bound, exact + F(ulp(magnitude)))
     # Both bounds are sufficient. Keeping the smaller one also preserves old
     # positive certificates in tiny boxes where a uniform ulp allowance alone
     # can exceed the original directed endpoint enclosure.
-    image = response_image(interval, target, alpha, resolution)
     independent = max(abs(F(image.high) - lo), abs(hi - F(image.low)))
     return min(bound, independent)
 
@@ -267,9 +272,7 @@ def _checked_transition(
     if model.version not in ("cluster-device-v1", "unified-multi-device-v1"):
         raise ValueError("device proof requires its declared response/energy model")
     validate_device_box(model, box)
-    if len(command.p_mw) != len(model.resources) or len(command.q_mvar) != len(
-        model.resources
-    ):
+    if len(command.p_mw) != len(model.resources) or len(command.q_mvar) != len(model.resources):
         raise ValueError("command identity axis differs")
     target = box.model_copy(
         update={
@@ -291,16 +294,14 @@ def _checked_transition(
         response_image(q, u, model.alpha_q, model.settling_resolution)
         for q, u in zip(box.q_mvar, command.q_mvar, strict=True)
     )
-    for r, p, u in zip(model.resources, box.p_mw, command.p_mw, strict=True):
+    for r, p, u, image in zip(model.resources, box.p_mw, command.p_mw, ps, strict=True):
         resolution = active_settling_resolution(model, r)
-        if _response_movement_bound(p, u, r.alpha_p, resolution) > F(r.ramp_p_mw):
-            raise ValueError(
-                "cluster P movement exceeds cycle budget: " + r.resource_id
-            )
+        if _response_movement_bound(p, u, r.alpha_p, resolution, image) > F(r.ramp_p_mw):
+            raise ValueError("cluster P movement exceeds cycle budget: " + r.resource_id)
     if sum(
         (
-            _response_movement_bound(q, u, model.alpha_q, model.settling_resolution)
-            for q, u in zip(box.q_mvar, command.q_mvar, strict=True)
+            _response_movement_bound(q, u, model.alpha_q, model.settling_resolution, image)
+            for q, u, image in zip(box.q_mvar, command.q_mvar, qs, strict=True)
         ),
         F(0),
     ) > F(model.aggregate_q_ramp_mvar):
@@ -309,12 +310,10 @@ def _checked_transition(
         model, box, ps, qs, check_internal_energy=check_internal_energy
     )
     if isinstance(box, TubeBox):
-        return TubeTransition(
-            initial=box, command=command, endpoint=endpoint, path=path
-        )
-    return MultiDeviceTransition(
-        initial=box, command=command, endpoint=endpoint, path=path
-    )
+        assert isinstance(endpoint, TubeBox) and isinstance(path, TubeBox)
+        return TubeTransition(initial=box, command=command, endpoint=endpoint, path=path)
+    assert isinstance(endpoint, MultiDeviceBox) and isinstance(path, MultiDeviceBox)
+    return MultiDeviceTransition(initial=box, command=command, endpoint=endpoint, path=path)
 
 
 def enclose_device_path(
@@ -332,9 +331,7 @@ def enclose_device_path(
         path = tube_hull(box, endpoint).model_copy(update={"energy_mwh": path_energy})
     elif isinstance(model, MultiDeviceModel) and isinstance(box, MultiDeviceBox):
         envelopes = {
-            key: _enclose_energy(
-                box.storage_energy_mwh[key], box.p_mw[i], ps[i], parameters
-            )
+            key: _enclose_energy(box.storage_energy_mwh[key], box.p_mw[i], ps[i], parameters)
             for key, (i, parameters) in storage_integrals(model).items()
         }
         endpoint = MultiDeviceBox(
@@ -343,15 +340,17 @@ def enclose_device_path(
             storage_energy_mwh={key: pair[0] for key, pair in envelopes.items()},
         )
         path = tube_hull(box, endpoint).model_copy(
-            update={
-                "storage_energy_mwh": {key: pair[1] for key, pair in envelopes.items()}
-            }
+            update={"storage_energy_mwh": {key: pair[1] for key, pair in envelopes.items()}}
         )
     else:
-        raise ValueError(
-            "storage energy representation differs from the declared model"
-        )
+        raise ValueError("storage energy representation differs from the declared model")
     validate_device_box(model, endpoint)
+    for resource, power in zip(model.resources, endpoint.p_mw, strict=True):
+        if resource.endpoint_p_max_mw is not None and power.high > resource.endpoint_p_max_mw:
+            raise ValueError(
+                "renewable endpoint exceeds the opening availability envelope: "
+                + resource.resource_id
+            )
     # Every channel shares the linear interpolation parameter. Convex device
     # capability follows from the source and endpoint checks; a rectangular
     # hull would discard this correlation. Energy needs an interior bound.
@@ -370,9 +369,7 @@ def midpoint_state(box: DeviceBox) -> DeviceState:
     return MultiDeviceState(
         p_mw=p,
         q_mvar=q,
-        storage_energy_mwh={
-            key: (v.low + v.high) / 2 for key, v in box.storage_energy_mwh.items()
-        },
+        storage_energy_mwh={key: (v.low + v.high) / 2 for key, v in box.storage_energy_mwh.items()},
     )
 
 
@@ -381,6 +378,24 @@ def execute_tube_command(
 ) -> DeviceState:
     certify_device_transition(model, point_box(state), command)
     return propagate_device_command(model, state, command)
+
+
+@overload
+def propagate_device_command(
+    model: TubeDeviceModel, state: TubeState, command: TubeCommand
+) -> TubeState: ...
+
+
+@overload
+def propagate_device_command(
+    model: MultiDeviceModel, state: MultiDeviceState, command: TubeCommand
+) -> MultiDeviceState: ...
+
+
+@overload
+def propagate_device_command(
+    model: DeviceModel, state: DeviceState, command: TubeCommand
+) -> DeviceState: ...
 
 
 def propagate_device_command(
@@ -430,12 +445,8 @@ def state_on_path(
             F(initial.p_mw[i]), p[i], model
         )
         return TubeState(p_mw=ps, q_mvar=qs, energy_mwh=float(energy))
-    if not isinstance(model, MultiDeviceModel) or not isinstance(
-        initial, MultiDeviceState
-    ):
-        raise ValueError(
-            "storage energy representation differs from the declared model"
-        )
+    if not isinstance(model, MultiDeviceModel) or not isinstance(initial, MultiDeviceState):
+        raise ValueError("storage energy representation differs from the declared model")
     energies = initial.storage_energy_mwh
     axis = storage_integrals(model)
     if energies.keys() != axis.keys():

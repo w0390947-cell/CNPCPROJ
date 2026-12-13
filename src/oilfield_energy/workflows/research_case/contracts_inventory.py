@@ -156,7 +156,7 @@ class EmbeddedMemberSource(InventoryRecord):
     title: Label
 
 
-class CaseLoadEvent(ScenarioEvent):
+class CaseLoadEvent(ScenarioEvent, frozen=True):
     """A load event addressed to a member of the stored network."""
 
     event_type: Literal[EventType.LOAD_SURGE, EventType.LOAD_DROP]

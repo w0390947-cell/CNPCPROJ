@@ -41,6 +41,9 @@ class Boundary:
 class Registry:
     boundaries: tuple[Boundary, ...]
     legacy_imports: Mapping[str, frozenset[str]]
+    compatibility_facades: Mapping[str, str]
+    executable_facades: frozenset[str]
+    namespace_markers: Mapping[str, str]
     handlers: Mapping[str, frozenset[str]]
     pure_forbidden: tuple[str, ...]
     kernel_external: frozenset[str]
@@ -148,10 +151,54 @@ def read_registry(path: Path) -> Registry:
             raise ValueError("legacy consumers may only name registered public boundaries")
         for location in _strings(consumer["paths"], "legacy consumer paths"):
             legacy.setdefault(module_for_path(location), set()).update(imports)
+    facades: dict[str, str] = {}
+    executable_facades: set[str] = set()
+    for record in raw.get("compatibility_facades", []):
+        if not _strings(record["owners"], "facade owners") or not _strings(
+            record["reviewers"], "facade reviewers"
+        ):
+            raise ValueError("compatibility facade needs ownership and substitute review")
+        for location in _strings(record["paths"], "facade paths"):
+            source = module_for_path(location)
+            if (
+                not location.startswith("src/oilfield_energy/")
+                or not location.endswith(".py")
+                or "\\" in location
+                or ".." in Path(location).parts
+                or source in facades
+                or location in paths
+                or source not in legacy
+                or not legacy[source].issubset(public_paths)
+            ):
+                raise ValueError(
+                    f"compatibility facade needs a unique path and explicit public providers: {location}"
+                )
+            facades[source] = location
+            if record.get("module_entrypoint", False) is True:
+                executable_facades.add(source)
     handlers = {
         module_for_path(item["path"]): frozenset(_strings(item["allow_public"], "handler targets"))
         for item in raw.get("entrypoint_handlers", [])
     }
+    markers: dict[str, str] = {}
+    for record in raw.get("namespace_markers", []):
+        if not _strings(record["owners"], "namespace owners") or not _strings(
+            record["reviewers"], "namespace reviewers"
+        ):
+            raise ValueError("namespace marker needs ownership and substitute review")
+        for location in _strings(record["paths"], "namespace marker paths"):
+            source = module_for_path(location)
+            if (
+                not location.startswith("src/oilfield_energy/")
+                or not location.endswith("/__init__.py")
+                or "\\" in location
+                or ".." in Path(location).parts
+                or source in markers
+                or source in facades
+                or location.removesuffix("/__init__.py") in paths
+            ):
+                raise ValueError(f"namespace marker must name a unique initializer: {location}")
+            markers[source] = location
     for source, targets in handlers.items():
         if targets - public_paths:
             raise ValueError(f"handler uses unregistered public targets: {source}")
@@ -161,9 +208,14 @@ def read_registry(path: Path) -> Registry:
         for item in raw["components"]
         for name in _strings(item.get("startup_modules", []), "startup_modules")
     )
+    if any(not legacy[source].intersection(startups) for source in executable_facades):
+        raise ValueError("executable compatibility facades need a registered startup provider")
     return Registry(
         tuple(boundaries),
         {k: frozenset(v) for k, v in legacy.items()},
+        facades,
+        frozenset(executable_facades),
+        markers,
         handlers,
         _strings(policy["pure_forbidden_imports"], "pure_forbidden_imports"),
         frozenset(_strings(policy["kernel_external_roots"], "kernel_external_roots")),
@@ -294,6 +346,60 @@ def imports(
     return tuple(found)
 
 
+def _facade_exports_only(tree: ast.Module, source: str, registry: Registry) -> bool:
+    entrypoint = ast.parse('if __name__ == "__main__": main()').body[0]
+    location = registry.compatibility_facades[source]
+    package = source if location.endswith("/__init__.py") else source.rpartition(".")[0]
+    has_registered_main = source in registry.executable_facades and any(
+        isinstance(statement, ast.ImportFrom)
+        and statement.module is not None
+        and importlib.util.resolve_name(
+            "." * statement.level + statement.module, package
+        )
+        in registry.startups
+        and any(
+            alias.name == "main" and alias.asname in (None, "main") for alias in statement.names
+        )
+        for statement in tree.body
+    )
+    for index, statement in enumerate(tree.body):
+        if (
+            source in registry.executable_facades
+            and has_registered_main
+            and index == len(tree.body) - 1
+            and ast.dump(statement) == ast.dump(entrypoint)
+        ):
+            continue
+        if (
+            index == 0
+            and isinstance(statement, ast.Expr)
+            and isinstance(statement.value, ast.Constant)
+            and isinstance(statement.value.value, str)
+        ):
+            continue
+        if isinstance(statement, ast.ImportFrom) and all(
+            alias.name != "*" for alias in statement.names
+        ):
+            if statement.level or (statement.module or "").startswith(
+                ("oilfield_energy.", "__future__")
+            ):
+                continue
+        if (
+            isinstance(statement, ast.Assign)
+            and len(statement.targets) == 1
+            and isinstance(statement.targets[0], ast.Name)
+            and statement.targets[0].id == "__all__"
+            and isinstance(statement.value, (ast.List, ast.Tuple))
+            and all(
+                isinstance(item, ast.Constant) and isinstance(item.value, str)
+                for item in statement.value.elts
+            )
+        ):
+            continue
+        return False
+    return True
+
+
 def audit(root: Path, registry: Registry) -> tuple[Finding, ...]:
     findings: dict[str, Finding] = {}
 
@@ -326,10 +432,20 @@ def audit(root: Path, registry: Registry) -> tuple[Finding, ...]:
         for path in sorted((root / "src/oilfield_energy").rglob("*.py"))
     }
     known_modules = frozenset(sources)
+    for source, location in registry.compatibility_facades.items():
+        if source not in known_modules:
+            add(Finding("DOC-02", location, "<registry>", "missing compatibility facade"))
+    for source, location in registry.namespace_markers.items():
+        if source not in known_modules:
+            add(Finding("DOC-02", location, "<registry>", "missing namespace initializer"))
     graph: dict[str, set[str]] = {}
     for source, path in sources.items():
         relative = path.relative_to(root).as_posix()
-        if registry.owner_of(source) is None:
+        if (
+            registry.owner_of(source) is None
+            and source not in registry.compatibility_facades
+            and source not in registry.namespace_markers
+        ):
             add(Finding("DOC-02", relative, "<module>", "unregistered production source"))
         text = path.read_text(encoding="utf-8")
         dependencies = imports(
@@ -342,6 +458,23 @@ def audit(root: Path, registry: Registry) -> tuple[Finding, ...]:
             if violation(source, target, registry):
                 add(Finding("DEP-01", relative, symbol, target, line))
         tree = ast.parse(text)
+        if source in registry.namespace_markers and (
+            relative != registry.namespace_markers[source]
+            or len(tree.body) != 1
+            or ast.get_docstring(tree) is None
+        ):
+            add(Finding("DOC-02", relative, "<module>", "namespace must contain only a docstring"))
+        if source in registry.compatibility_facades and not _facade_exports_only(
+            tree, source, registry
+        ):
+            add(
+                Finding(
+                    "DOC-02",
+                    relative,
+                    "<module>",
+                    "compatibility facade must only re-export public names",
+                )
+            )
         aliases: dict[str, str] = {}
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):

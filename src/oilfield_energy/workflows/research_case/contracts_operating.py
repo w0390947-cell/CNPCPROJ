@@ -51,7 +51,7 @@ class OperatingPccLimits(BaseModel, frozen=True):
     min_power_factor: float
 
 
-class RegionalOperatingLimits(OperatingPccLimits):
+class RegionalOperatingLimits(OperatingPccLimits, frozen=True):
     min_import_mw: float
     min_voltage_pu: float
     max_voltage_pu: float

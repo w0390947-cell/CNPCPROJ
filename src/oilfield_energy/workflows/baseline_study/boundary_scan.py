@@ -6,21 +6,23 @@ from itertools import product
 from math import sqrt
 from typing import Literal
 
+from oilfield_energy.modules.power_flow.api import independent_ac_observation
 from oilfield_energy.modules.resources.api import point_box, validation_device_path
 from oilfield_energy.modules.resources.contracts import ValidationObjectSettings
-from oilfield_energy.modules.power_flow.api import independent_ac_observation
 from oilfield_energy.workflows.cluster_execution.api import (
     bind_cluster_domain,
     cluster_model_at,
 )
-from .contracts import StudyInput, Frame, Decision, ObjectSample
-from .contracts_boundary import (
-    NetworkBoundaryScan,
-    NetworkBoundaryResult,
-    BoundaryScanCase,
-    BoundaryMargins,
-)
+
 from .checks import trial_step
+from .contracts import Decision, Frame, ObjectSample, StudyInput
+from .contracts_boundary import (
+    BoundaryMargins,
+    BoundaryScanCase,
+    NetworkBoundaryResult,
+    NetworkBoundaryScan,
+)
+from .physical_scope import single_storage_model
 from .plant import advance_object
 
 
@@ -32,13 +34,12 @@ def margins(study: StudyInput, sample: ObjectSample) -> BoundaryMargins:
     energies: list[float] = []
     p, q = 0.0, 0.0
     unknown = any(n is None for n in sample.networks)
-    for r, state, network in zip(
-        study.domain.regions, sample.states, sample.networks, strict=True
-    ):
+    for r, state, network in zip(study.domain.regions, sample.states, sample.networks, strict=True):
+        energy = single_storage_model(r.devices).energy_mwh
         energies.extend(
             (
-                state.energy_mwh - r.devices.energy_mwh.low,
-                r.devices.energy_mwh.high - state.energy_mwh,
+                state.energy_mwh - energy.low,
+                energy.high - state.energy_mwh,
             )
         )
         if network is None:
@@ -58,8 +59,7 @@ def margins(study: StudyInput, sample: ObjectSample) -> BoundaryMargins:
         )
         pcc.extend((network.pcc_p_mw - n.pcc_min_mw, n.pcc_max_mw - network.pcc_p_mw))
         pf.append(
-            max(0.0, network.pcc_p_mw) * sqrt(1 - n.pf_min**2)
-            - abs(network.pcc_q_mvar) * n.pf_min
+            max(0.0, network.pcc_p_mw) * sqrt(1 - n.pf_min**2) - abs(network.pcc_q_mvar) * n.pf_min
         )
         p += network.pcc_p_mw
         q += network.pcc_q_mvar
@@ -72,8 +72,7 @@ def margins(study: StudyInput, sample: ObjectSample) -> BoundaryMargins:
         cluster_import_mw=None if unknown else min(p, study.domain.import_limit_mw - p),
         cluster_pf_mw=None
         if unknown
-        else max(0.0, p) * sqrt(1 - study.domain.pf_target**2)
-        - abs(q) * study.domain.pf_target,
+        else max(0.0, p) * sqrt(1 - study.domain.pf_target**2) - abs(q) * study.domain.pf_target,
         energy_mwh=min(energies),
         ac_unknown=unknown,
     )
@@ -101,9 +100,7 @@ def scan_network_boundary(
         not 0 <= frame.minute < len(study.observations)
         or frame.observed != study.observations[frame.minute]
     ):
-        raise ValueError(
-            "boundary scan must use the declared actual input at its clock"
-        )
+        raise ValueError("boundary scan must use the declared actual input at its clock")
     if (
         len(frame.states) != n
         or any(len(p) != n for p in scan.reactive_patterns)
@@ -130,9 +127,7 @@ def scan_network_boundary(
                     "network": r.network.model_copy(
                         update={
                             "branches": tuple(
-                                b.model_copy(
-                                    update={"rating_mva": b.rating_mva * branch_factor}
-                                )
+                                b.model_copy(update={"rating_mva": b.rating_mva * branch_factor})
                                 for b in r.network.branches
                             ),
                             "pf_min": power_factor,
@@ -168,9 +163,7 @@ def scan_network_boundary(
                     )
                 }
             )
-            for u, r, f in zip(
-                scan.commands[command_index], regions, reactive, strict=True
-            )
+            for u, r, f in zip(scan.commands[command_index], regions, reactive, strict=True)
         )
         statuses: list[Literal["passed", "unknown"]] = []
         reasons: list[str] = []
@@ -191,7 +184,10 @@ def scan_network_boundary(
                 reasons.append("")
         paths = tuple(
             validation_device_path(
-                cluster_model_at(r, frame.minute), s, u, ValidationObjectSettings()
+                single_storage_model(cluster_model_at(r, frame.minute)),
+                s,
+                u,
+                ValidationObjectSettings(),
             )
             for r, s, u in zip(regions, frame.states, commands, strict=True)
         )
@@ -241,8 +237,6 @@ def scan_network_boundary(
         frame_sha256=sha256(frame.model_dump_json().encode()).hexdigest(),
         scan=scan,
         cases=tuple(rows),
-        sampled_counterexamples=sum(
-            r.endpoint_accepted_interior_counterexample for r in rows
-        ),
+        sampled_counterexamples=sum(r.endpoint_accepted_interior_counterexample for r in rows),
         unknown_ac_cases=sum(any(s.ac_unknown for s in r.observations) for r in rows),
     )

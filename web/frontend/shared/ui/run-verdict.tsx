@@ -1,6 +1,6 @@
 import { Download } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { SimulationResult } from '../../lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import {
   validationAnchor,
   validationExplanation,

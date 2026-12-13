@@ -71,6 +71,28 @@ def test_original_disk_rejects_an_inaccurate_conic_point():
         model.free()
 
 
+def test_feasibility_start_preserves_the_scip_objective(monkeypatch):
+    solve = interval_conic_start._solve_cones
+
+    def observe(matrix, rhs, objective, cones, deadline):
+        np.testing.assert_array_equal(objective, [0.0])
+        return solve(matrix, rhs, objective, cones, deadline)
+
+    monkeypatch.setattr(interval_conic_start, "_solve_cones", observe)
+    model = Model()
+    try:
+        active = model.addVar(lb=0.25, ub=1)
+        model.setObjective(active, "minimize")
+        start = IntervalConicStart((1.0,), {}, feasibility_only=True)
+        assert start.submit(model, monotonic() + 2)
+        assert active.getObj() == 1.0
+        model.hideOutput()
+        model.optimize()
+        assert model.getVal(active) == pytest.approx(0.25)
+    finally:
+        model.free()
+
+
 def test_infeasible_suggested_modes_leave_the_full_energy_task_feasible(monkeypatch):
     # Charging in BOTH periods is mandatory. The earlier window suggested discharge.
     history = {("pcs", 15): False, ("pcs", 30): False, ("retired", 15): True}

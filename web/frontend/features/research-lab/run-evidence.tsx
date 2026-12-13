@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { JobStatus, SimulationResult } from '@/lib/simulation-api';
+import type { JobStatus, SimulationResult } from '@/shared/api/simulation-client';
 import { codedRegionText } from '@/shared/lib/coded-region-display';
 import {
   researchApi,

@@ -1,6 +1,6 @@
 """Optional run provenance; old archives must never acquire current metadata."""
 from hashlib import sha256
-from typing import Literal
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -27,3 +27,13 @@ class SingleInputRecord(BaseModel):
         if sha256(self.input_snapshot_json.encode("utf-8")).hexdigest() != self.input_sha256:
             raise ValueError("single input snapshot SHA-256 mismatch")
         return self
+
+
+
+class SingleInputCapture(Protocol):
+    """Before-run evidence that can be extended with the completed input snapshot."""
+
+    @property
+    def record(self) -> SingleInputRecord: ...
+
+    def with_execution(self, inputs: dict[str, object]) -> SingleInputRecord: ...

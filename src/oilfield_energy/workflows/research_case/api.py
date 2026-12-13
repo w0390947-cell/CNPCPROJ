@@ -2,15 +2,30 @@
 
 import csv
 import io
+import json
 from collections.abc import Iterator
 from hashlib import sha256
-import json
 from math import isfinite
+from typing import TypedDict, cast
+
 from pydantic import JsonValue
 
-from .contracts import ClusterSelection, CurveFile, HistoricalMemberSnapshot, MemberSnapshot, ResearchCase, TariffCurve
-from .operation import RegionalOperation as RegionalOperation, simulate_local_regions as simulate_local_regions
-from .energy_events import editor_energy_events as editor_energy_events, profile_energy_events as profile_energy_events
+from .contracts import (
+    ClusterSelection,
+    CurveFile,
+    HistoricalMemberSnapshot,
+    MemberSnapshot,
+    ResearchCase,
+    TariffCurve,
+)
+from .energy_events import editor_energy_events as editor_energy_events
+from .energy_events import profile_energy_events as profile_energy_events
+from .operation import RegionalOperation as RegionalOperation
+from .operation import simulate_local_regions as simulate_local_regions
+
+
+class _CurveRegion(TypedDict):
+    region: str
 
 
 def _network_numbers(value: JsonValue) -> JsonValue:
@@ -32,7 +47,8 @@ def freeze(
     else:
         # Compact version selections and portable files share one regional ordering.
         order = {member.region: index for index, member in enumerate(case.members)}
-        document["curves"].sort(key=lambda curve: order[curve["region"]])
+        curves = cast(list[_CurveRegion], document["curves"])
+        curves.sort(key=lambda curve: order[curve["region"]])
     if not legacy_network_numbers:
         # StudySpec's open network mapping preserves 10 vs 10.0; browsers do not.
         for region in document["regions"]:
@@ -60,7 +76,7 @@ def frozen_source(case: ResearchCase, revision: str) -> bytes:
 def compose_case_from_versions(
     selection: ClusterSelection, sources: list[ResearchCase]
 ) -> ResearchCase:
-    members = []
+    members: list[MemberSnapshot] = []
     for revision, source in zip(selection.revisions, sources, strict=True):
         if source.members or len(source.regions) != 1:
             raise ValueError("成员必须是已保存的单微网算例")
@@ -162,7 +178,7 @@ def _interval_samples(
 
 def tariff_values(source: TariffCurve, periods: int) -> tuple[float, ...]:
     """Validate a complete 15-minute purchase tariff in CNY/MWh."""
-    prices = []
+    prices: list[float] = []
     for value, line, _ in _interval_samples(
         source.filename, source.csv, source.step_minutes, periods
     ):
@@ -181,7 +197,7 @@ def forecast_values(
         raise ValueError(
             f"{source.filename}: 单位 {source.unit} 与 {source.quantity} 不匹配"
         )
-    samples = []
+    samples: list[float] = []
     for value, line, raw_value in _interval_samples(
         source.filename, source.csv, source.step_minutes, periods
     ):

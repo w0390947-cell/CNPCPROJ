@@ -1,10 +1,12 @@
 """Read recorded same-target outcomes; do not turn a local search failure into infeasibility."""
 
-from hashlib import sha256
 from collections import Counter
+from hashlib import sha256
+
 from oilfield_energy.workflows.baseline_study.api import physical_constraint_margins
 from oilfield_energy.workflows.baseline_study.contracts import StudyInput
-from .contracts_comparison import L1Comparison, L1Assessment, L1RunAssessment
+
+from .contracts_comparison import L1Assessment, L1Comparison, L1RunAssessment
 
 
 def assess_l1(study: StudyInput, comparison: L1Comparison) -> L1Assessment:

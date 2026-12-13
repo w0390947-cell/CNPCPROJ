@@ -1,7 +1,7 @@
 import type { ClusterLiveEvent } from '@/shared/api/generated/cluster-live';
 import liveSchema from '@/shared/api/generated/cluster-live.schema.json';
 import { validate, type Schema } from '@/shared/api/schema';
-import { getSimulationLive } from '@/lib/simulation-api';
+import { getSimulationLive } from '@/shared/api/simulation-client';
 
 export async function getClusterLive(
   id: string,

@@ -100,6 +100,20 @@ def test_storage_schedule_and_pcc_obligations_use_the_same_windows(periods, exte
     verify_unified_execution(proof)
 
 
+def test_storage_proposal_reads_only_complete_distinct_end_events_without_rounding():
+    profile = energy_profiles()[1][0][1]
+    original = profile.storage_energy_events[0]
+    terminal = original.model_copy(update={
+        "deadline_minute": 15, "target_mwh": 0.9999999999984013, "tolerance_mwh": 1e-6,
+    })
+    scheduled = replace(profile, storage_energy_events=(terminal,))
+    assert scheduled.terminal_event_targets() == {"pcs_a": terminal.target_mwh}
+    assert scheduled.energy_events() == (terminal,)
+    for events in (None, (), (original,), (original, terminal), (terminal, terminal),
+                   (terminal.model_copy(update={"device_id": "another"}),)):
+        assert replace(profile, storage_energy_events=events).terminal_event_targets() == {}
+
+
 def test_terminal_only_event_retains_its_joint_tracking_obligation():
     profile = energy_profiles()[1][0][1]
     terminal = profile.storage_energy_events[0].model_copy(update={

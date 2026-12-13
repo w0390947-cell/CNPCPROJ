@@ -1,10 +1,11 @@
 # pyright: strict
 """One comparison rule for statistics and source-bound trace projections."""
 
-from hashlib import sha256
 import json
+from hashlib import sha256
+
 from .contracts import StudyInput, StudyResult
-from .contracts_comparison import StudyComparison, ComparisonIdentity
+from .contracts_comparison import ComparisonIdentity, StudyComparison
 
 
 def comparison_identity(

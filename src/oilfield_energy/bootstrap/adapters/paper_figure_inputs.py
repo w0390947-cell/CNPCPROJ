@@ -2,11 +2,13 @@
 
 from pathlib import Path
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
+
 from oilfield_energy.workflows.baseline_study.contracts import (
+    StudyComparison,
     StudyInput,
     StudyResult,
-    StudyComparison,
 )
 from oilfield_energy.workflows.paper_reporting.contracts import ComparisonTrace
 

@@ -1,8 +1,8 @@
 # pyright: strict
 """One monotonic budget for library construction, verification and selection."""
 
-from time import perf_counter
 from collections.abc import Callable
+from time import perf_counter
 
 
 class Budget:

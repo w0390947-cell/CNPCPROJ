@@ -8,7 +8,7 @@ from pathlib import Path
 from pydantic import TypeAdapter
 
 from oilfield_energy.modules.studies.contracts import NetworkScenarioSummaryMetadata
-from oilfield_energy.network_scenarios import NetworkScenarioBatch
+from oilfield_energy.workflows.study_execution.contracts import NetworkScenarioBatch
 
 
 def main() -> None:

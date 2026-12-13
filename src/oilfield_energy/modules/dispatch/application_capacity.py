@@ -2,7 +2,9 @@
 
 # pyright: strict
 from fractions import Fraction as F
+
 from oilfield_energy.kernel.enclosures import upper
+
 from .contracts import PCCTrackingLimits
 
 

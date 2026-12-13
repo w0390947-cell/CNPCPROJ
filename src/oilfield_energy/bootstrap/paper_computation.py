@@ -1,31 +1,33 @@
 """Explicit preparation and reporting commands for E4/E8 computation evidence."""
 
 import argparse
+import json
 from collections.abc import Sequence
 from hashlib import sha256
-import json
 from pathlib import Path
+
+from oilfield_energy.workflows.baseline_study.api import LibraryController
+from oilfield_energy.workflows.baseline_study.contracts import (
+    CandidateProposal,
+    Frame,
+    PaperAssessment,
+    StudyInput,
+)
 from oilfield_energy.workflows.paper_realtime.api import (
     computation_matrix,
-    reference_computation_matrix,
     computation_metrics,
     paired_computation_metrics,
+    reference_computation_matrix,
     replay_asynchronous,
 )
 from oilfield_energy.workflows.paper_realtime.contracts import (
-    ComputationCase,
-    ReferenceComputationCase,
-    ComputationResources,
-    ComputationMetrics,
     AsyncRunResult,
+    ComputationCase,
+    ComputationMetrics,
+    ComputationResources,
+    ReferenceComputationCase,
 )
-from oilfield_energy.workflows.baseline_study.api import LibraryController
-from oilfield_energy.workflows.baseline_study.contracts import (
-    StudyInput,
-    Frame,
-    CandidateProposal,
-    PaperAssessment,
-)
+
 from .adapters.baseline_optimizer import select_library
 from .paper_experiments import main as prepare_main
 
@@ -177,11 +179,11 @@ def main(argv: Sequence[str]) -> None:
             read(args.left), read(args.right), seed=args.seed, draws=args.draws
         )
     else:
-        from oilfield_energy.workflows.paper_reporting.api import computation_plot
-        from oilfield_energy.modules.reporting.api import render_publication_plot
         from oilfield_energy.modules.reporting.adapters.matplotlib_plot import (
             MatplotlibRenderer,
         )
+        from oilfield_energy.modules.reporting.api import render_publication_plot
+        from oilfield_energy.workflows.paper_reporting.api import computation_plot
 
         rows = tuple(
             ComputationMetrics.model_validate_json(line)

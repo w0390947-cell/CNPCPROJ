@@ -1,4 +1,4 @@
-import type { SimulationResult } from '@/lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import { SingleMicrogridTopology } from '@/features/network-topology';
 import { recordedMemberTopology } from './recorded-members';
 

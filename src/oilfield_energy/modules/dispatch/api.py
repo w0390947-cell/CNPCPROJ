@@ -10,7 +10,6 @@ from .application_ac_recovery import (
     run_ac_feasibility_recovery as run_ac_feasibility_recovery,
 )
 from .application_candidates import select_network_candidates
-from .application_interval_reserve import forecast_pcc_reserve as forecast_pcc_reserve
 from .application_capacity import (
     cluster_import_tracking_margin as cluster_import_tracking_margin,
 )
@@ -25,6 +24,8 @@ from .application_dlr_directional import (
 from .application_dlr_directional import (
     run_directional_cycle as run_directional_cycle,
 )
+from .application_feeder_redispatch import matches_feeder_redispatch_reference
+from .application_interval_reserve import forecast_pcc_reserve as forecast_pcc_reserve
 from .application_literature import dlr_capacity as dlr_capacity
 from .application_literature import dlr_dispatch as dlr_dispatch
 from .application_literature import dlr_packet as dlr_packet
@@ -35,7 +36,9 @@ from .application_literature import (
     observed_scenario_weights as observed_scenario_weights,
 )
 from .application_literature import original_soft_bounds as original_soft_bounds
-from .application_literature import printed_safcf_slope_update as printed_safcf_slope_update
+from .application_literature import (
+    printed_safcf_slope_update as printed_safcf_slope_update,
+)
 from .application_literature import reachable_soft_bounds as reachable_soft_bounds
 from .application_literature import safcf_scalar_decision as safcf_scalar_decision
 from .application_literature import synthesized_future_cost as synthesized_future_cost
@@ -49,8 +52,13 @@ from .application_power_factor import (
     cluster_power_factor_tracking_margin,
     tighten_cluster_power_factor_reference,
 )
-from .application_pq import nominal_pq_nodes, pq_planning_rows, pq_witness_violation, replay_pq_storage
-from .application_quality import solve_for_quality
+from .application_pq import (
+    nominal_pq_nodes,
+    pq_planning_rows,
+    pq_witness_violation,
+    replay_pq_storage,
+)
+from .application_quality import purchased_energy_choice, solve_for_quality
 from .application_reactive import plan_reactive_envelope
 from .application_reserve import (
     plan_storage_reserve,
@@ -59,6 +67,8 @@ from .application_reserve import (
     reserve_reactive_hold_rows,
 )
 from .application_reserve_recovery import observe_reserve_recovery
+from .application_result_assessment import assess_dispatch_result
+from .application_reverse_flow import estimate_reverse_flow_probability
 from .application_safcf import online_future_cuts as online_future_cuts
 from .application_safcf import train_safcf_recourse as train_safcf_recourse
 from .application_safcf_recovery import (
@@ -75,19 +85,21 @@ from .application_schedules import (
     read_adopted_schedule,
     slice_adopted_schedule,
 )
-from .application_storage_reachability import (
-    assess_storage_reachability,
-    storage_reachability_rows,
-)
-from .application_storage_window import storage_window_target
-from .domain_security import (
+from .application_security import (
     calculate_load_change_rate,
     calculate_pv_penetration,
     calculate_risk_index,
     calculate_thresholds,
 )
+from .application_storage_reachability import (
+    assess_storage_reachability,
+    storage_reachability_rows,
+)
+from .application_storage_window import storage_window_target
+from .contracts_renewable import sample_knot_additions as sample_knot_additions
 
 __all__ = [
+    "assess_dispatch_result",
     "forecast_pcc_reserve",
     "nominal_pq_nodes",
     "printed_safcf_slope_update",
@@ -115,6 +127,7 @@ __all__ = [
     "calculate_pv_penetration",
     "calculate_risk_index",
     "calculate_thresholds",
+    "estimate_reverse_flow_probability",
     "pq_planning_rows",
     "pq_witness_violation",
     "replay_pq_storage",
@@ -135,6 +148,8 @@ __all__ = [
     "equivalent_coordination_calibration",
     "slice_coordination_calibration",
     "solve_for_quality",
+    "purchased_energy_choice",
+    "matches_feeder_redispatch_reference",
     "plan_reactive_envelope",
     "plan_storage_reserve",
     "account_renewable",

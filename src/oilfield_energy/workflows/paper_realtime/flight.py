@@ -1,7 +1,7 @@
 # pyright: strict
 """One owned decision in flight; independent of object and numerical model clocks."""
 
-from .contracts import DecisionJob, AsyncDecisionRecord
+from .contracts import AsyncDecisionRecord, DecisionJob
 from .ports import Clock, DecisionWorker
 
 

@@ -1,9 +1,10 @@
 """Shared E5 standby assembly, independent of catalog/recipe selection."""
 
 from oilfield_energy.modules.resources.api import point_box
-from oilfield_energy.workflows.cluster_execution.api import certify_full_reserve_box
-from oilfield_energy.workflows.baseline_study.api import service_offers
+from oilfield_energy.workflows.baseline_study.api import service_offers, single_storage_states
 from oilfield_energy.workflows.baseline_study.contracts import ServiceFamily, StudyInput
+from oilfield_energy.workflows.cluster_execution.api import certify_full_reserve_box
+
 from .baseline_inputs import prepare_packaged_study
 from .baseline_planner_contracts import PackagedStudyRecipe
 
@@ -22,7 +23,7 @@ def prepare_service_recipe(
     study = prepare_packaged_study(recipe)
     certify_full_reserve_box(
         study.domain,
-        tuple(point_box(r.initial) for r in study.domain.regions),
+        tuple(point_box(state) for state in single_storage_states(study.domain)),
         0,
         study.terminal,
     )

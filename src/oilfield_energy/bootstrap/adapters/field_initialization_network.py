@@ -1,4 +1,4 @@
-"""Registered bridge from the existing public network inventory to execution."""
+"""Assemble the execution topology from the declared network inventory."""
 
 import json
 from fractions import Fraction as F
@@ -6,12 +6,13 @@ from typing import Any
 
 from pydantic import JsonValue, TypeAdapter
 
+from oilfield_energy.modules.grid.api import assess_network_model
+from oilfield_energy.modules.grid.contracts import NetworkModelV2
 from oilfield_energy.modules.power_flow.contracts import (
     EnvelopeBranch,
     PowerInterval,
     RadialEnvelope,
 )
-from oilfield_energy.network_model import NetworkModelV2, assess_network_model
 from oilfield_energy.workflows.field_initialization.contracts import (
     ControlPolicy,
     InitializationFailure,

@@ -192,6 +192,7 @@ export function MonitoringPanels({
               minute_load: '分钟内负荷',
               endpoint_load_change: '分钟末负荷变化量',
               minute_availability: '分钟内可用功率',
+              opening_availability: '首分钟可用功率轨迹',
             }[excursion.constraint]}
             越出预测范围。
             {last.row.external_continuation === 'certified'

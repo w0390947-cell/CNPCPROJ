@@ -1,30 +1,34 @@
 """Causal same-target P versus directional DLR execution on the shared physical object."""
 
 from hashlib import sha256
+
 from oilfield_energy.modules.dispatch.api import (
-    directional_packet,
     directional_dispatch,
+    directional_packet,
 )
-from oilfield_energy.modules.dispatch.contracts import DLRStorage, DirectionalPacket
+from oilfield_energy.modules.dispatch.contracts import DirectionalPacket, DLRStorage
 from oilfield_energy.modules.resources.contracts import TubeCommand, TubeState
 from oilfield_energy.workflows.baseline_study.api import (
     LibraryController,
     advance_physical_object,
     emergency_commands,
+    single_storage_model,
+    single_storage_states,
     validate_observations,
 )
 from oilfield_energy.workflows.baseline_study.contracts import (
-    StudyInput,
-    Frame,
     CandidateProposal,
-    Selection,
     Commands,
+    Frame,
+    Selection,
+    StudyInput,
     TrialPath,
 )
-from .contracts_comparison import L1Request, L1Run, L1Step, L1Comparison, L1Method
-from .projection import project_reference, pcc_power
-from .targets import storage_axis, recovery_reference
+
+from .contracts_comparison import L1Comparison, L1Method, L1Request, L1Run, L1Step
+from .projection import pcc_power, project_reference
 from .target_path import InitialEnergyPath
+from .targets import recovery_reference, storage_axis
 
 
 def finite_minimum(
@@ -34,9 +38,7 @@ def finite_minimum(
     if seconds <= 0 or not indices:
         return Selection(index=None, status="no certified target-return candidate")
     i = min(indices, key=lambda j: costs[j])
-    return Selection(
-        index=i, status="finite minimum", lower_bound=costs[i], upper_bound=costs[i]
-    )
+    return Selection(index=i, status="finite minimum", lower_bound=costs[i], upper_bound=costs[i])
 
 
 def run_l1_method(study: StudyInput, request: L1Request, method: L1Method) -> L1Run:
@@ -56,9 +58,7 @@ def execute_l1(
         or study.forecast_releases
         or study.settings.profile != "full"
     ):
-        raise ValueError(
-            "L1 requires a dedicated full-check input without unrelated obligations"
-        )
+        raise ValueError("L1 requires a dedicated full-check input without unrelated obligations")
     if method not in ("DLR-AC-directional-v1", "P-L1-common-target-v1"):
         raise ValueError("unsupported L1 method")
     settings = request.search
@@ -66,26 +66,25 @@ def execute_l1(
         raise ValueError("both methods must share the declared total decision budget")
     call_minutes = len(settings.discharge_requests_mw)
     if len(study.observations) != call_minutes + settings.recovery_minutes:
-        raise ValueError(
-            "L1 input must cover the complete call and original recovery deadline"
-        )
+        raise ValueError("L1 input must cover the complete call and original recovery deadline")
     validate_observations(study)
-    axes = tuple(storage_axis(r.devices) for r in study.domain.regions)
-    states = tuple(r.initial for r in study.domain.regions)
+    models = tuple(single_storage_model(r.devices) for r in study.domain.regions)
+    axes = tuple(storage_axis(model) for model in models)
+    states = single_storage_states(study.domain)
     if any(s.p_mw[i] != 0 for s, i in zip(states, axes, strict=True)):
         raise ValueError("L1 storage must start stopped")
     devices = tuple(
         DLRStorage(
-            device_id=r.region + ":" + r.devices.resources[i].resource_id,
+            device_id=r.region + ":" + model.resources[i].resource_id,
             initial_mwh=s.energy_mwh,
-            minimum_mwh=r.devices.energy_mwh.low,
-            maximum_mwh=r.devices.energy_mwh.high,
-            discharge_mw=r.devices.resources[i].p.high,
-            charge_mw=-r.devices.resources[i].p.low,
-            eta_charge=r.devices.eta_charge,
-            eta_discharge=r.devices.eta_discharge,
+            minimum_mwh=model.energy_mwh.low,
+            maximum_mwh=model.energy_mwh.high,
+            discharge_mw=model.resources[i].p.high,
+            charge_mw=-model.resources[i].p.low,
+            eta_charge=model.eta_charge,
+            eta_discharge=model.eta_discharge,
         )
-        for r, s, i in zip(study.domain.regions, states, axes, strict=True)
+        for r, model, s, i in zip(study.domain.regions, models, states, axes, strict=True)
     )
     packet = directional_packet(devices, request.direction, settings.reserved_mwh)
     goals = tuple(s.energy_mwh for s in states)
@@ -119,11 +118,9 @@ def execute_l1(
         if method == "P-L1-common-target-v1"
         else None
     )
-    from .comparison_evidence import replay_initial, replay_projection, replay_decision
+    from .comparison_evidence import replay_decision, replay_initial, replay_projection
 
-    initial_frame = Frame(
-        minute=0, states=states, tasks=(), observed=study.observations[0]
-    )
+    initial_frame = Frame(minute=0, states=states, tasks=(), observed=study.observations[0])
     if recorded is not None:
         if len(recorded.steps) != len(study.observations):
             raise ValueError("L1 replay step axis differs")
@@ -138,9 +135,7 @@ def execute_l1(
     records: list[L1Step] = []
     for minute, observed in enumerate(study.observations):
         frame = Frame(minute=minute, states=states, tasks=(), observed=observed)
-        magnitude = (
-            settings.discharge_requests_mw[minute] if minute < call_minutes else None
-        )
+        magnitude = settings.discharge_requests_mw[minute] if minute < call_minutes else None
         requested = sign * magnitude if magnitude is not None else None
         remaining = tuple(
             max(
@@ -154,9 +149,7 @@ def execute_l1(
         if controller is None:
             remaining = tuple(
                 min(e, available)
-                for e, available in zip(
-                    packet.virtual_input_energy_mwh, remaining, strict=True
-                )
+                for e, available in zip(packet.virtual_input_energy_mwh, remaining, strict=True)
             )
         reason = ""
         if requested is None:
@@ -268,9 +261,7 @@ def execute_l1(
             if requested is not None and all(p is not None for p in delivered)
             else None
         )
-        energy_error = tuple(
-            s.energy_mwh - g for s, g in zip(physical.after, goals, strict=True)
-        )
+        energy_error = tuple(s.energy_mwh - g for s, g in zip(physical.after, goals, strict=True))
         returned = (
             requested is None
             and all(abs(e) <= settings.return_tolerance_mwh for e in energy_error)
@@ -348,9 +339,7 @@ def summarize_run(
     )
     physical = all(r.physical.physical_verdict == "passed" for r in rows)
     known = sum(
-        (r.physical.purchase_cny or 0)
-        + r.physical.throughput_cny
-        + r.physical.curtailment_cny
+        (r.physical.purchase_cny or 0) + r.physical.throughput_cny + r.physical.curtailment_cny
         for r in rows
     )
     missing = sum(r.physical.purchase_cny is None for r in rows)
@@ -358,30 +347,21 @@ def summarize_run(
     corrections = sum(
         any(
             abs(s.p_mw[i] - p) > request.search.tracking_tolerance_mw
-            for s, i, p in zip(
-                r.physical.after, axes, r.reference_storage_mw, strict=True
-            )
+            for s, i, p in zip(r.physical.after, axes, r.reference_storage_mw, strict=True)
         )
         for r in call
     )
     loss = None
     if all(r.delivered_energy_mwh is not None for r in rows):
         storage = sum(
-            sum(
-                (a.states[j].p_mw[i] + b.states[j].p_mw[i]) / 2
-                for j, i in enumerate(axes)
-            )
+            sum((a.states[j].p_mw[i] + b.states[j].p_mw[i]) / 2 for j, i in enumerate(axes))
             * study.settings.sampling_seconds
             / 3600
             for r in rows
             for a, b in zip(r.physical.samples, r.physical.samples[1:])
         )
         loss = (
-            sum(
-                r.delivered_energy_mwh
-                for r in rows
-                if r.delivered_energy_mwh is not None
-            )
+            sum(r.delivered_energy_mwh for r in rows if r.delivered_energy_mwh is not None)
             - storage
         )
     return L1Run.model_validate(
@@ -421,9 +401,7 @@ def summarize_run(
             ),
             storage_correction_fraction=corrections / len(call),
             pcc_minus_storage_energy_mwh=loss,
-            endpoint_physical_return_success=endpoint
-            and physical
-            and rows[-1].returned,
+            endpoint_physical_return_success=endpoint and physical and rows[-1].returned,
         )
     )
 
@@ -457,14 +435,11 @@ def replay_l1(study: StudyInput, comparison: L1Comparison) -> int:
     for result in comparison.runs:
         replayed = execute_l1(study, comparison.request, result.method, recorded=result)
         if replayed != result:
-            raise ValueError(
-                "L1 reference, physical execution, accounting or summary differs"
-            )
+            raise ValueError("L1 reference, physical execution, accounting or summary differs")
     if (
         tuple(r.method for r in comparison.runs)
         != ("DLR-AC-directional-v1", "P-L1-common-target-v1")
-        or summarize_comparison(study, comparison.request, *comparison.runs)
-        != comparison
+        or summarize_comparison(study, comparison.request, *comparison.runs) != comparison
     ):
         raise ValueError("L1 comparison identity or paired summary differs")
     return sum(len(r.steps) for r in comparison.runs)

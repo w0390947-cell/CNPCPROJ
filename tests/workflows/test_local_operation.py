@@ -5,6 +5,7 @@ from math import acos, tan
 
 import pytest
 
+from oilfield_energy.bootstrap.adapters import simulation_fleet
 from oilfield_energy import service
 from oilfield_energy.bootstrap.adapters.cluster_fleet_inputs import ClusterFleetProfile
 from oilfield_energy.bootstrap.adapters.inventory_fleet import (
@@ -96,8 +97,8 @@ def test_local_fleets_share_clock_without_invoking_optimizers(monkeypatch):
     def forbidden(*args, **kwargs):
         pytest.fail("a rule-driven case invoked an optimizer")
 
-    monkeypatch.setattr(service, "execute_fleet", forbidden)
-    monkeypatch.setattr(service, "execute_cluster_profiles", forbidden)
+    monkeypatch.setattr(simulation_fleet, "execute_fleet", forbidden)
+    monkeypatch.setattr(simulation_fleet, "execute_cluster_profiles", forbidden)
     pack = NetworkInventory.model_validate(catalog())
     start = InventoryBaseline(
         datetime.fromisoformat("2026-10-01T13:00:00+08:00"), periods=2

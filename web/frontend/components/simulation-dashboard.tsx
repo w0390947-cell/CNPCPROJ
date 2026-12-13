@@ -63,7 +63,7 @@ import {
   type ResearchResultSelection,
   type ScenarioType,
   type SimulationResult,
-} from '@/lib/simulation-api';
+} from '@/shared/api/simulation-client';
 import {
   referencePeriod,
 } from '@/lib/simulation-presentation';

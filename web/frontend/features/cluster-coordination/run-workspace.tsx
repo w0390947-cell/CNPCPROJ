@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { JobStatus, SimulationResult } from '@/lib/simulation-api';
+import type { JobStatus, SimulationResult } from '@/shared/api/simulation-client';
 import { referencePeriod } from '@/lib/simulation-presentation';
 import type { Patent2Inputs } from '@/shared/api/generated/patent2';
 import type { ClusterRegionDomain } from '@/shared/api/generated/cluster-live';

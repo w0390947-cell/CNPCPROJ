@@ -1,14 +1,15 @@
 """L1 plots preserve separate endpoint, sampled and per-device return evidence."""
 
 from hashlib import sha256
+
+from oilfield_energy.modules.reporting.contracts import (
+    PlotLine,
+    PlotPanel,
+    PlotSource,
+    PublicationPlot,
+)
 from oilfield_energy.workflows.baseline_study.contracts import StudyInput
 from oilfield_energy.workflows.literature_service.contracts import L1Comparison
-from oilfield_energy.modules.reporting.contracts import (
-    PublicationPlot,
-    PlotPanel,
-    PlotLine,
-    PlotSource,
-)
 
 
 def l1_trace_plot(study: StudyInput, comparison: L1Comparison) -> PublicationPlot:

@@ -2,11 +2,13 @@
 
 # pyright: strict
 from fractions import Fraction as F
+
 from oilfield_energy.modules.control.api import (
     execute_cluster_device_command,
 )
 from oilfield_energy.modules.dispatch.api import observe_reserve_recovery
-from oilfield_energy.modules.dispatch.contracts import ReserveRecoveryTask
+from oilfield_energy.modules.dispatch.contracts import ClusterIntervalObjective, ReserveRecoveryTask
+from oilfield_energy.modules.power_flow.contracts import PowerInterval
 from oilfield_energy.modules.resources.api import (
     point_box,
     tube_contains,
@@ -15,6 +17,12 @@ from oilfield_energy.modules.resources.contracts import (
     DeviceState,
     TubeCommand,
 )
+from oilfield_energy.modules.studies.api import (
+    active_device_commands,
+    check_command_energy,
+    simulate_execution_path,
+)
+from oilfield_energy.modules.studies.contracts import ExecutionTrace, ExternalCycle, ExternalSample
 
 from .contracts_reserve import (
     ReserveActivationCommand,
@@ -29,26 +37,42 @@ from .contracts_safety import (
     ClusterSafetyEvidence,
     ClusterSafetyStep,
 )
-from .safety_commands import commands_for_endpoints, scaled_economic_commands
+from .economic_recovery import (
+    ScaleRejectedEconomic,
+    recover_import_headroom,
+    recover_regional_cost_channels,
+)
+from .finite_backup import (
+    FiniteBackupBuilder,
+    certify_finite_initial,
+    certify_finite_step,
+    rejoin_finite_backup,
+)
+from .loss_recovery import (
+    LossVoltageSelector,
+    preserve_active_schedule,
+    recover_observed_loss_channels,
+    require_loss_improvement,
+)
+from .reserve_delivery import observe_reserve_delivery
 from .safety_activation import activation_commands, certify_event
-from .scheduled_commands import cluster_command_candidates, cluster_command_receipts
-from oilfield_energy.modules.studies.api import active_device_commands, check_command_energy
 from .safety_certificates import (
     certify_continuation,
     certify_step,
     construct_initial_continuation,
     settled,
 )
-from .safety_network import bind_cluster_domain, forecast_at, model_at
-from .safety_network import nodal_demands
-from .reserve_delivery import observe_reserve_delivery
-from oilfield_energy.modules.power_flow.contracts import PowerInterval
+from .safety_commands import commands_for_endpoints, scaled_economic_commands
+from .safety_network import (
+    NetworkCertificateCache,
+    bind_cluster_domain,
+    forecast_at,
+    model_at,
+    nodal_demands,
+)
 from .safety_reserve import certify_state_reserve
 from .safety_verification import verify_task_deadlines
-from .finite_backup import FiniteBackupBuilder, certify_finite_initial, certify_finite_step, rejoin_finite_backup
-from .safety_network import NetworkCertificateCache
-from oilfield_energy.modules.studies.api import simulate_execution_path
-from oilfield_energy.modules.studies.contracts import ExecutionTrace, ExternalCycle, ExternalSample
+from .scheduled_commands import cluster_command_candidates, cluster_command_receipts
 
 
 def _sample_forecast(sample: ExternalSample) -> ClusterForecast:
@@ -57,6 +81,24 @@ def _sample_forecast(sample: ExternalSample) -> ClusterForecast:
         load_q_mvar=tuple(PowerInterval(low=v, high=v) for v in sample.load_q_mvar),
         available_mw=sample.available_mw,
     )
+
+
+def _unproven_joint_interval(domain: ClusterSafetyDomain, traces: tuple[ExecutionTrace, ...]) -> int | None:
+    pf = F(domain.pf_target)
+    for metrics in zip(*(t.interval_network for t in traces), strict=True):
+        if any(m.pcc_p_mw is None or m.pcc_q_mvar is None for m in metrics):
+            raise ValueError("joint second interval network unproven")
+        p_low = sum((F(m.pcc_p_mw.low) for m in metrics if m.pcc_p_mw), F(0))
+        p_high = sum((F(m.pcc_p_mw.high) for m in metrics if m.pcc_p_mw), F(0))
+        q_low = sum((F(m.pcc_q_mvar.low) for m in metrics if m.pcc_q_mvar), F(0))
+        q_high = sum((F(m.pcc_q_mvar.high) for m in metrics if m.pcc_q_mvar), F(0))
+        if (
+            p_high > F(domain.import_limit_mw)
+            or p_low < 0
+            or max(abs(q_low), abs(q_high)) ** 2 * pf**2 > p_low**2 * (1 - pf**2)
+        ):
+            return int(metrics[0].elapsed_seconds)
+    return None
 
 
 class ClusterSafetyController:
@@ -125,8 +167,8 @@ class ClusterSafetyController:
 
     def _adopt_plan(self, plan: ClusterContinuation) -> None:
         self.plan = plan
-        # Finite replacements change only the current command. Replay rebuilds
-        # subsequent certificates from the original schedule and recorded steps.
+        # Finite replacements, including storage return paths, are rebuilt
+        # deterministically from the original schedule and recorded commands.
         if not self.finite:
             self.plans.append(plan)
 
@@ -226,6 +268,8 @@ class ClusterSafetyController:
         commands: tuple[TubeCommand, ...],
         observed: tuple[ClusterForecast, ...],
         external: tuple[ExternalCycle, ...] | None = None,
+        *,
+        individual: bool = False,
     ) -> tuple[ExecutionTrace, ...]:
         if external is not None and len(external) != len(self.domain.regions):
             raise ValueError("external region axis differs")
@@ -243,7 +287,10 @@ class ClusterSafetyController:
             if x.kind in ("wind", "pv")
         ):
             raise ValueError("external availability differs from control observation")
-        return tuple(
+        grouped = bool(
+            not individual and self.domain.policy.group_native_ac and external and external[0].policy.step_seconds == 1
+        )
+        traces = tuple(
             simulate_execution_path(
                 model_at(r, self.minute),
                 state,
@@ -254,11 +301,18 @@ class ClusterSafetyController:
                 start_seconds=self.minute * 60,
                 context_id=self.domain.context_id,
                 external=external[i] if external is not None else None,
+                receiving_branches=r.required_receiving_branches if external is not None else (),
+                parent_receiving_branches=r.required_parent_receiving_branches if external is not None else (),
+                group_native_ac=grouped,
             )
             for i, (r, state, command, obs) in enumerate(
                 zip(self.domain.regions, self.states, commands, observed, strict=True)
             )
         )
+        if grouped and not any(t.failure for t in traces) and _unproven_joint_interval(self.domain, traces) is not None:
+            # Independent regional time hulls may lose cross-region cancellation.
+            return self._simulate(commands, observed, external, individual=True)
+        return traces
 
     def _recertify_external(self, step: ClusterSafetyStep) -> None:
         if not any(t.external is not None for t in step.simulation):
@@ -324,29 +378,12 @@ class ClusterSafetyController:
             if excursion:
                 step = step.model_copy(update={"forecast_excursion": True})
                 self.steps[-1] = step
-            for metrics in zip(*(t.interval_network for t in step.simulation), strict=True):
-                if any(m.pcc_p_mw is None or m.pcc_q_mvar is None for m in metrics):
-                    raise ValueError("joint second interval network unproven")
-                p_low = sum((F(m.pcc_p_mw.low) for m in metrics if m.pcc_p_mw), F(0))
-                p_high = sum((F(m.pcc_p_mw.high) for m in metrics if m.pcc_p_mw), F(0))
-                q_low = sum(
-                    (F(m.pcc_q_mvar.low) for m in metrics if m.pcc_q_mvar), F(0)
-                )
-                q_high = sum(
-                    (F(m.pcc_q_mvar.high) for m in metrics if m.pcc_q_mvar), F(0)
-                )
-                pf = F(self.domain.pf_target)
-                if (
-                    p_high > F(self.domain.import_limit_mw)
-                    or p_low < 0
-                    or max(abs(q_low), abs(q_high)) ** 2 * pf**2
-                    > p_low**2 * (1 - pf**2)
-                ):
-                    end_second = int(metrics[0].elapsed_seconds)
-                    if step.simulation[0].device.step_seconds == 1:
-                        # Preserve the recorded reason for historical one-second replay.
-                        raise ValueError(f"joint capacity/power-factor unproven in second {end_second - 1}")
-                    raise ValueError(f"joint capacity/power-factor unproven in interval ending at {end_second}s")
+            end_second = _unproven_joint_interval(self.domain, step.simulation)
+            if end_second is not None:
+                if step.simulation[0].device.step_seconds == 1:
+                    # Preserve the recorded reason for historical one-second replay.
+                    raise ValueError(f"joint capacity/power-factor unproven in second {end_second - 1}")
+                raise ValueError(f"joint capacity/power-factor unproven in interval ending at {end_second}s")
             if step.source == "reserve":
                 if not all(d.certified for d in step.actual_reserve_delivery):
                     raise ValueError("actual endpoint reserve delivery unproven")
@@ -485,7 +522,9 @@ class ClusterSafetyController:
         reserve_requests: tuple[float, ...] | None = None,
         external: tuple[ExternalCycle, ...] | None = None,
         command_energy_bounds: dict[str, dict[str, tuple[float, float]]] | None = None,
-        scale_rejected_economic: bool = False,
+        scale_rejected_economic: ScaleRejectedEconomic = False,
+        select_loss_options: LossVoltageSelector | None = None,
+        allow_loss_recovery: bool = True,
     ) -> ClusterSafetyStep:
         if self.failure:
             raise ValueError(self.failure)
@@ -544,22 +583,98 @@ class ClusterSafetyController:
                 manual_reason = "通过集群联合执行校核" if index == 0 else "按可用能力及响应约束调整后通过集群联合执行校核"
                 break
         if proposal is not None and replacement is None:
+            dispatch = proposal
             try:
-                replacement = self.certify_candidate(proposal)
+                if (
+                    self.finite and not requests and not command_energy_bounds
+                    and isinstance(scale_rejected_economic, ClusterIntervalObjective)
+                    and scale_rejected_economic.mode == "loss"
+                ):
+                    dispatch = preserve_active_schedule(self.domain, self.plan.commands[offset], proposal)
+                admitted = self.certify_candidate(dispatch)
+                if (
+                    self.finite and not requests and not command_energy_bounds
+                    and isinstance(scale_rejected_economic, ClusterIntervalObjective)
+                ):
+                    require_loss_improvement(
+                        self.domain, self.states, observed, self.minute, self.plan, dispatch,
+                        voltage_budget_pu2=scale_rejected_economic.voltage_budget_pu2,
+                    )
+                replacement = admitted
+                if dispatch != proposal:
+                    reason += " 局部网损比较保留储能有功和风光出力下界，联合校核其余调节。"
             except ValueError as exc:
                 reason = str(exc)
                 if scale_rejected_economic and self.finite and not requests and not command_energy_bounds:
                     retained = self.plan.commands[offset]
-                    for candidate, description in scaled_economic_commands(self.domain, retained, proposal):
+                    description = ""
+                    if (
+                        self.domain.policy.recover_storage_schedule and not self.domain.device_command_events
+                        and not isinstance(scale_rejected_economic, ClusterIntervalObjective)
+                    ):
+                        replacement = recover_import_headroom(
+                            self.domain, self.minute, exc, retained, proposal, self.certify_candidate,
+                        )
+                        if replacement is not None:
+                            description = "按联合受电上限缩减储能新增受电需求。"
+                    if isinstance(scale_rejected_economic, ClusterIntervalObjective) and allow_loss_recovery:
                         try:
-                            replacement = self.certify_candidate(candidate)
-                        except ValueError:
-                            continue
+                            replacement = recover_observed_loss_channels(
+                                self.domain,
+                                self.states,
+                                observed,
+                                self.minute,
+                                self.plan,
+                                dispatch,
+                                self.certify_candidate,
+                                voltage_budget_pu2=scale_rejected_economic.voltage_budget_pu2,
+                                select_loss_options=select_loss_options,
+                            )
+                        except (ValueError, RuntimeError, FloatingPointError, OverflowError) as error:
+                            reason += f" 网损比较失败：{error}"
+                        else:
+                            if replacement is None:
+                                reason += " 未取得预计网损下降且满足规划电压预算的分区调整。"
+                            else:
+                                description = "按开端量测与发布预测比较网损后分区接纳，保留备用储能有功。"
+                    elif replacement is None and scale_rejected_economic == "regional_cost":
+                        replacement = recover_regional_cost_channels(
+                            self.domain, retained, proposal, self.certify_candidate,
+                        )
+                        if replacement is not None:
+                            description = "按区域分别接纳获证的风光增发及无功调整，保留备用储能有功。"
+                    if replacement is None and not isinstance(scale_rejected_economic, ClusterIntervalObjective):
+                        for candidate, description in scaled_economic_commands(self.domain, retained, proposal):
+                            try:
+                                replacement = self.certify_candidate(candidate)
+                            except ValueError:
+                                continue
+                            break
+                    if replacement is not None:
                         reason = f"原指令未通过接纳校核。{description}重新取得整段过渡和后续备用证明。原因为：{reason}"
-                        break
             if replacement is not None:
                 offset = 0
                 source = "economic"
+        # A rejected dispatch must leave the joint selector its independent
+        # SVG options. Without a selector keep the requested directions.
+        if (
+            (proposal is None or select_loss_options is not None)
+            and replacement is None and self.finite and not requests
+            and not command_energy_bounds and not excursion and allow_loss_recovery
+            and isinstance(scale_rejected_economic, ClusterIntervalObjective)
+            and scale_rejected_economic.mode == "loss"
+        ):
+            try:
+                replacement = recover_observed_loss_channels(
+                    self.domain, self.states, observed, self.minute, self.plan, None,
+                    self.certify_candidate, voltage_budget_pu2=scale_rejected_economic.voltage_budget_pu2,
+                    select_loss_options=select_loss_options,
+                )
+            except (ValueError, RuntimeError, FloatingPointError, OverflowError) as error:
+                reason += f" 本地无功方案未获证：{error}"
+            if replacement is not None:
+                offset, source = 0, "economic"
+                reason += " 按开端量测和发布预测接纳本地 SVG 调整，联合复核网损、电压和备用接续。"
         plan = replacement or self.plan
         command = (
             plan.commands[offset] if offset < len(plan.commands) else self.terminal

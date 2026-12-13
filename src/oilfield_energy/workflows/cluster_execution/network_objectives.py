@@ -1,12 +1,13 @@
 """Independent AC accounting of the cluster's voltage and active-loss objectives."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from math import fsum
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from oilfield_energy.modules.power_flow.api import radial_point_observation
-from oilfield_energy.modules.power_flow.contracts import RadialEnvelope
+from oilfield_energy.modules.power_flow.contracts import ACPointObservation, RadialEnvelope
 from oilfield_energy.modules.resources.contracts import DeviceModel
 
 
@@ -57,6 +58,7 @@ def observe_objectives(
     load_q_mvar: tuple[float, ...],
     resource_p_mw: tuple[float, ...],
     resource_q_mvar: tuple[float, ...],
+    *, record_flow: Callable[[ACPointObservation], None] | None = None,
 ) -> NetworkObjectivePoint:
     p, q = list(load_p_mw), list(load_q_mvar)
     index = {bus: i for i, bus in enumerate(network.buses)}
@@ -65,6 +67,8 @@ def observe_objectives(
         p[bus] -= active
         q[bus] -= reactive
     flow = radial_point_observation(network, tuple(p), tuple(q), branch_powers=True)
+    if record_flow is not None:
+        record_flow(flow)
     voltages = tuple(v for i, v in enumerate(flow.voltage_pu) if i != network.slack)
     deviations = tuple(abs(v - 1) for v in voltages)
     return NetworkObjectivePoint(

@@ -18,10 +18,18 @@ from ..contracts import (
     IntervalNoSolution,
 )
 from ..contracts_pq import PQPlanningInput
+from .interval_conic_start import (
+    CONIC_START,
+    IntervalConicStart,
+    Scalar,
+    StorageModes,
+    apparent_limit,
+    solved_storage_modes,
+)
+from .interval_coordination import OfferRequest, RegionalOffer, coordinate_offers
 from .interval_incumbent import IntervalIncumbent
-from .interval_conic_start import CONIC_START, IntervalConicStart, StorageModes, apparent_limit, solved_storage_modes
-from .interval_trace import IntervalTrace
 from .interval_network import bind_load_balance, bind_network
+from .interval_trace import IntervalTrace
 from .joint_pq import JointPQVariables, StorageEndpoints, bind_joint_pq
 
 SCIP_FEASIBILITY_TOLERANCE = 1e-8
@@ -33,24 +41,41 @@ def _validate_pf_headroom(values: tuple[float, ...], periods: int) -> None:
 
 
 def _validate_reserve(
-    rows: tuple[IntervalNetworkReserve, ...], periods: int, buses: int, branches: int,
+    rows: tuple[IntervalNetworkReserve, ...],
+    periods: int,
+    buses: int,
+    branches: int,
 ) -> None:
     if rows and len(rows) != periods:
         raise ValueError("forecast reserve and planning clock differ")
     for row in rows:
         for point in row.load_scenarios:
-            if not buses or len(point.p_mw) != buses or len(point.q_mvar) != buses or any(
-                not isfinite(value) for value in (*point.p_mw, *point.q_mvar)
+            if (
+                not buses
+                or len(point.p_mw) != buses
+                or len(point.q_mvar) != buses
+                or any(not isfinite(value) for value in (*point.p_mw, *point.q_mvar))
             ):
                 raise ValueError("forecast load scenario and bus axis differ")
-        for axis, size in ((row.voltage_low_pu, buses), (row.voltage_high_pu, buses),
-                           (row.branch_mva, branches)):
+        for axis, size in (
+            (row.voltage_low_pu, buses),
+            (row.voltage_high_pu, buses),
+            (row.branch_mva, branches),
+        ):
             if axis and len(axis) != size:
                 raise ValueError("forecast reserve and network axis differ")
-        if any(not isfinite(x) or x < 0 for x in (
-            row.import_low_mw, row.import_high_mw, row.pf_positive_mvar, row.pf_negative_mvar,
-            *row.voltage_low_pu, *row.voltage_high_pu, *row.branch_mva,
-        )):
+        if any(
+            not isfinite(x) or x < 0
+            for x in (
+                row.import_low_mw,
+                row.import_high_mw,
+                row.pf_positive_mvar,
+                row.pf_negative_mvar,
+                *row.voltage_low_pu,
+                *row.voltage_high_pu,
+                *row.branch_mva,
+            )
+        ):
             raise ValueError("forecast reserve must be nonnegative and finite")
 
 
@@ -69,9 +94,16 @@ class _IntervalVariables:
     joint_pq: JointPQVariables | None
     loss_mwh: Expr
     voltage_deviation_bus_hours: Expr
+    purchased_mwh: Expr | None
 
 
 def _validate(inputs: IntervalDispatchInput) -> None:
+    limit = inputs.purchase_energy_limit_mwh
+    if inputs.minimize_purchased_energy or limit is not None:
+        if inputs.pcc_min_mw < 0:
+            raise ValueError("purchased-energy dispatch requires nonnegative planned imports")
+        if limit is not None and (not isfinite(limit) or limit < 0):
+            raise ValueError("invalid purchased-energy limit")
     n = len(inputs.purchase_price)
     _validate_pf_headroom(inputs.pf_headroom_mvar, n)
     _validate_reserve(inputs.network_reserve, n, len(inputs.buses), len(inputs.branches))
@@ -79,11 +111,12 @@ def _validate(inputs: IntervalDispatchInput) -> None:
     buses = set(inputs.buses)
     if (
         not n
-        or not 0 <= inputs.terminal_energy_tolerance_mwh < float('inf')
+        or not 0 <= inputs.terminal_energy_tolerance_mwh < float("inf")
         or not 0 < inputs.step_minutes
         or inputs.pcc not in buses
         or len(inputs.buses) != len(buses)
-        or bool(inputs.shunt_q_mvar) and (
+        or bool(inputs.shunt_q_mvar)
+        and (
             len(inputs.shunt_q_mvar) != len(inputs.buses)
             or any(not isfinite(q) for q in inputs.shunt_q_mvar)
         )
@@ -95,21 +128,25 @@ def _validate(inputs: IntervalDispatchInput) -> None:
             for series in (inputs.p_load_mw, inputs.q_load_mvar)
         )
         or any(
-            len(d.available_mw) != n
-            or any(not isfinite(v) or v < 0 for v in d.available_mw)
+            len(d.available_mw) != n or any(not isfinite(v) or v < 0 for v in d.available_mw)
             for d in inputs.renewables
         )
     ):
-        raise ValueError(
-            "interval planning clocks, device identities or bus axes differ"
-        )
+        raise ValueError("interval planning clocks, device identities or bus axes differ")
     for device in inputs.storage:
         if (
             not 0 <= device.minimum_mwh <= device.initial_mwh <= device.capacity_mwh
-            or (device.terminal_mwh is not None
-                and not device.minimum_mwh <= device.terminal_mwh <= device.capacity_mwh)
-            or (device.reachable_mwh is not None and not device.minimum_mwh <= device.reachable_mwh[0]
-                <= device.reachable_mwh[1] <= device.capacity_mwh)
+            or (
+                device.terminal_mwh is not None
+                and not device.minimum_mwh <= device.terminal_mwh <= device.capacity_mwh
+            )
+            or (
+                device.reachable_mwh is not None
+                and not device.minimum_mwh
+                <= device.reachable_mwh[0]
+                <= device.reachable_mwh[1]
+                <= device.capacity_mwh
+            )
             or not (0 < device.eta_charge <= 1 and 0 < device.eta_discharge <= 1)
             or not isfinite(device.power_mw)
             or device.power_mw < 0
@@ -128,8 +165,7 @@ def _validate(inputs: IntervalDispatchInput) -> None:
         ):
             raise ValueError("invalid converter capabilities: " + device.id)
     if any(
-        d.reactive_over_active is not None
-        and not 0 <= d.reactive_over_active < float("inf")
+        d.reactive_over_active is not None and not 0 <= d.reactive_over_active < float("inf")
         for d in inputs.renewables
     ):
         raise ValueError("invalid renewable Q/P ratio")
@@ -141,15 +177,20 @@ def _validate(inputs: IntervalDispatchInput) -> None:
     ):
         raise ValueError("invalid SVG capabilities")
     target = inputs.pcc_target
-    if target is not None and (not isfinite(target.p_mw) or not isfinite(target.q_mvar)
-                               or not 0 <= target.p_band_mw < float('inf')
-                               or not 0 <= target.q_band_mvar < float('inf')
-                               or target.periods is not None and target.periods <= 0):
+    if target is not None and (
+        not isfinite(target.p_mw)
+        or not isfinite(target.q_mvar)
+        or not 0 <= target.p_band_mw < float("inf")
+        or not 0 <= target.q_band_mvar < float("inf")
+        or target.periods is not None
+        and target.periods <= 0
+    ):
         raise ValueError("PCC targets must be finite")
     if inputs.load_margin and (
         len(inputs.load_margin) != n
         or any(
-            not isfinite(bound.p_mw) or not isfinite(bound.q_mvar)
+            not isfinite(bound.p_mw)
+            or not isfinite(bound.q_mvar)
             or not 0 <= 2 * bound.p_mw <= inputs.pcc_max_mw - inputs.pcc_min_mw
             or bound.q_mvar < 0
             for bound in inputs.load_margin
@@ -159,10 +200,15 @@ def _validate(inputs: IntervalDispatchInput) -> None:
 
 
 def _converter_q(
-    model: Model, p, s_mva: float | None, limit: float, ratio: float | None = None,
+    model: Model,
+    p: Scalar,
+    s_mva: float | None,
+    limit: float,
+    ratio: float | None = None,
     start: IntervalConicStart | None = None,
-    *, injection_only: bool = False,
-):
+    *,
+    injection_only: bool = False,
+) -> Variable | float:
     if s_mva is None:
         return 0.0
     cap = min(s_mva, limit)
@@ -193,13 +239,11 @@ def _add_region(
     track_voltage_deviation: bool = False,
     track_active_losses: bool = False,
 ) -> _IntervalVariables:
-    objective: list[Expr] = []
+    objective: list[Scalar] = []
     loss_energy: list[Expr] = []
     voltage_deviations: list[Expr] = []
     periods = range(len(inputs.purchase_price))
-    renewable: dict[str, list[Variable]] = {
-        device.id: [] for device in inputs.renewables
-    }
+    renewable: dict[str, list[Variable]] = {device.id: [] for device in inputs.renewables}
     reactive: dict[str, list[Variable | float]] = {
         device.id: [] for device in (*inputs.renewables, *inputs.storage, *inputs.svgs)
     }
@@ -211,13 +255,23 @@ def _add_region(
     pcc_q: list[Variable] = []
     pcc_p_floor: list[Expr] = []
     pcc_q_floor: list[Expr] = []
+    meter_purchase = (
+        inputs.minimize_purchased_energy or inputs.purchase_energy_limit_mwh is not None
+    )
+    purchased: list[Scalar] = []
     tan_phi = tan(acos(inputs.min_power_factor))
     for period in periods:
         hours = inputs.clock.duration(period) / 60
         margin = inputs.load_margin[period] if inputs.load_margin else IntervalLoadMargin(0.0, 0.0)
-        reserve = inputs.network_reserve[period] if inputs.network_reserve else IntervalNetworkReserve()
+        reserve = (
+            inputs.network_reserve[period] if inputs.network_reserve else IntervalNetworkReserve()
+        )
         network_p, network_q, active_losses, reactive_losses, voltage = bind_network(
-            model, inputs, IntervalNetworkReserve(), start, measure_losses=track_active_losses,
+            model,
+            inputs,
+            reserve,
+            start,
+            measure_losses=track_active_losses,
         )
         if track_active_losses:
             loss_energy.append(hours * quicksum(active_losses))
@@ -228,8 +282,8 @@ def _add_region(
                     model.addCons(deviation >= squared_voltage - 1)
                     model.addCons(deviation >= 1 - squared_voltage)
                     voltage_deviations.append(hours * deviation)
-        p_injection = defaultdict(list)
-        q_injection = defaultdict(list)
+        p_injection: defaultdict[str, list[Scalar]] = defaultdict(list)
+        q_injection: defaultdict[str, list[Scalar]] = defaultdict(list)
         for device in inputs.renewables:
             output = model.addVar(ub=device.available_mw[period])
             renewable[device.id].append(output)
@@ -251,8 +305,16 @@ def _add_region(
             discharging = model.addVar(ub=device.power_mw)
             if start is not None:
                 if joint_pq is None:
-                    start.storage_mode(device.id, inputs.clock.boundary(period + 1), period, previous_charge=None,
-                                       mode=mode, charge_mode=True, positive=discharging, negative=charging)
+                    start.storage_mode(
+                        device.id,
+                        inputs.clock.boundary(period + 1),
+                        period,
+                        previous_charge=None,
+                        mode=mode,
+                        charge_mode=True,
+                        positive=discharging,
+                        negative=charging,
+                    )
                 else:
                     charge_modes[device.id].append(mode)
             model.addCons(charging <= device.power_mw * mode)
@@ -261,8 +323,9 @@ def _add_region(
             state = model.addVar(lb=device.minimum_mwh, ub=device.capacity_mwh)
             if joint_pq is None:
                 model.addCons(
-                    state == previous + hours
-                    * (device.eta_charge * charging - discharging / device.eta_discharge)
+                    state
+                    == previous
+                    + hours * (device.eta_charge * charging - discharging / device.eta_discharge)
                 )
             charge[device.id].append(charging)
             discharge[device.id].append(discharging)
@@ -275,9 +338,7 @@ def _add_region(
             reactive[device.id].append(reactive_output)
             q_injection[device.bus].append(reactive_output)
             if joint_pq is None:
-                objective.append(
-                    inputs.storage_throughput_price * hours * (charging + discharging)
-                )
+                objective.append(inputs.storage_throughput_price * hours * (charging + discharging))
 
         for device in inputs.svgs:
             reactive_output = model.addVar(
@@ -287,7 +348,9 @@ def _add_region(
             reactive[device.id].append(reactive_output)
             q_injection[device.bus].append(reactive_output)
 
-        grid_p = model.addVar(lb=inputs.pcc_min_mw + margin.p_mw, ub=inputs.pcc_max_mw - margin.p_mw)
+        grid_p = model.addVar(
+            lb=inputs.pcc_min_mw + margin.p_mw, ub=inputs.pcc_max_mw - margin.p_mw
+        )
         grid_q = model.addVar(lb=-model.infinity())
         if reserve.import_low_mw:
             model.addCons(grid_p >= inputs.pcc_min_mw + margin.p_mw + reserve.import_low_mw)
@@ -316,8 +379,16 @@ def _add_region(
         pcc_q_floor.append(q_floor)
         network_p[inputs.pcc].append(grid_p)
         network_q[inputs.pcc].append(grid_q)
-        bind_load_balance(model, inputs.buses, network_p, network_q, p_injection, q_injection,
-                          inputs.p_load_mw[period], inputs.q_load_mvar[period])
+        bind_load_balance(
+            model,
+            inputs.buses,
+            network_p,
+            network_q,
+            p_injection,
+            q_injection,
+            inputs.p_load_mw[period],
+            inputs.q_load_mvar[period],
+        )
         for scenario in reserve.load_scenarios:
             network_p, network_q, _, _, _ = bind_network(model, inputs, reserve, start)
             scenario_p = model.addVar(lb=inputs.pcc_min_mw, ub=inputs.pcc_max_mw)
@@ -327,9 +398,19 @@ def _add_region(
                 model.addCons(-scenario_q <= tan_phi * scenario_p)
             network_p[inputs.pcc].append(scenario_p)
             network_q[inputs.pcc].append(scenario_q)
-            bind_load_balance(model, inputs.buses, network_p, network_q, p_injection, q_injection,
-                              scenario.p_mw, scenario.q_mvar)
+            bind_load_balance(
+                model,
+                inputs.buses,
+                network_p,
+                network_q,
+                p_injection,
+                q_injection,
+                scenario.p_mw,
+                scenario.q_mvar,
+            )
         objective.append(hours * inputs.purchase_price[period] * grid_p)
+        if meter_purchase:
+            purchased.append(hours * grid_p)
     for device in inputs.storage:
         bounds = device.terminal_bounds(inputs.terminal_energy_tolerance_mwh)
         if bounds is not None:
@@ -344,9 +425,14 @@ def _add_region(
         device = columns.get(checkpoint.storage_id)
         period, offset = inputs.clock.locate(checkpoint.minute)
         if (
-            device is None or not 0 < checkpoint.minute <= inputs.clock.boundary(len(periods))
-            or not device.minimum_mwh <= checkpoint.low_mwh <= checkpoint.high_mwh <= device.capacity_mwh
-            or offset and (joint_pq is None or offset > joint_pq.transition(period))
+            device is None
+            or not 0 < checkpoint.minute <= inputs.clock.boundary(len(periods))
+            or not device.minimum_mwh
+            <= checkpoint.low_mwh
+            <= checkpoint.high_mwh
+            <= device.capacity_mwh
+            or offset
+            and (joint_pq is None or offset > joint_pq.transition(period))
         ):
             raise ValueError("storage checkpoint does not match the planning model")
         if not offset:
@@ -363,14 +449,16 @@ def _add_region(
         if (
             joint_pq.initial_energy_mwh != initial_energy
             or joint_pq.clock != inputs.clock
-            or model_stores != {
+            or model_stores
+            != {
                 d.id: (d.minimum_mwh, d.capacity_mwh, d.eta_charge, d.eta_discharge)
                 for d in inputs.storage
             }
         ):
             raise ValueError("interval dispatch starts from a different PCS state or clock")
         plan = bind_joint_pq(
-            model, joint_pq,
+            model,
+            joint_pq,
             {
                 **renewable,
                 **{
@@ -381,10 +469,14 @@ def _add_region(
             },
             reactive,
             {
-                key: StorageEndpoints([initial, *energy[key]], charge[key], discharge[key], charge_modes[key])
+                key: StorageEndpoints(
+                    [initial, *energy[key]], charge[key], discharge[key], charge_modes[key]
+                )
                 for key, initial in initial_energy.items()
             },
-            name="joint_pq", start=start, storage_checkpoints=tuple(
+            name="joint_pq",
+            start=start,
+            storage_checkpoints=tuple(
                 c for c in inputs.storage_checkpoints if inputs.clock.locate(c.minute)[1]
             ),
         )
@@ -392,7 +484,9 @@ def _add_region(
         # for the linear minute transitions when integrating purchased energy.
         for t, price in enumerate(inputs.purchase_price):
             h = joint_pq.transition(t)
-            reserve = inputs.network_reserve[t] if inputs.network_reserve else IntervalNetworkReserve()
+            reserve = (
+                inputs.network_reserve[t] if inputs.network_reserve else IntervalNetworkReserve()
+            )
             for k in range(h):
                 if k == 0 and t == 0:
                     continue  # The observed checkpoint is independently assessed before execution.
@@ -405,16 +499,21 @@ def _add_region(
                     model.addCons(-import_q + reserve.pf_negative_mvar <= tan_phi * import_p)
             for i in range(len(joint_pq.devices.resources)):
                 endpoint = plan.nodes[i, t, h, "p"]
-                previous = joint_pq.initial.p_mw[i] if t == 0 else plan.nodes[i, t - 1, joint_pq.transition(t - 1), "p"]
+                previous = (
+                    joint_pq.initial.p_mw[i]
+                    if t == 0
+                    else plan.nodes[i, t - 1, joint_pq.transition(t - 1), "p"]
+                )
                 for k in range(1, h + 1):
                     current = plan.nodes[i, t, k, "p"]
-                    objective.append(price / 60 * (endpoint - (previous + current) / 2))
+                    correction = endpoint - (previous + current) / 2
+                    objective.append(price / 60 * correction)
+                    if meter_purchase:
+                        purchased.append(correction / 60)
                     previous = current
         for flow in plan.throughput.values():
             objective.append(
-                inputs.storage_throughput_price * quicksum(
-                    (*flow.charge_mwh, *flow.discharge_mwh)
-                )
+                inputs.storage_throughput_price * quicksum((*flow.charge_mwh, *flow.discharge_mwh))
             )
     return _IntervalVariables(
         quicksum(objective),
@@ -430,6 +529,7 @@ def _add_region(
         plan,
         quicksum(loss_energy),
         quicksum(voltage_deviations),
+        quicksum(purchased) if meter_purchase else None,
     )
 
 
@@ -467,23 +567,25 @@ def _result(
         pcc_q_mvar=values(variables.pcc_q),
         wind_pv_mw={key: values(row) for key, row in variables.renewable.items()},
         storage_charge_mw={key: values(row) for key, row in variables.charge.items()},
-        storage_discharge_mw={
-            key: values(row) for key, row in variables.discharge.items()
-        },
+        storage_discharge_mw={key: values(row) for key, row in variables.discharge.items()},
         storage_energy_mwh={key: values(row) for key, row in variables.energy.items()},
         resource_q_mvar={key: values(row) for key, row in variables.reactive.items()},
         pq_witness=(
-            variables.joint_pq.witness(model, solution)
-            if variables.joint_pq is not None else None
+            variables.joint_pq.witness(model, solution) if variables.joint_pq is not None else None
         ),
     )
 
 
 def solve_intervals(
-    inputs: IntervalDispatchInput, *, joint_pq: PQPlanningInput | None = None,
-    trace: IntervalTrace = IntervalTrace(), incumbent: IntervalIncumbent | None = None,
+    inputs: IntervalDispatchInput,
+    *,
+    joint_pq: PQPlanningInput | None = None,
+    trace: IntervalTrace = IntervalTrace(),
+    incumbent: IntervalIncumbent | None = None,
     storage_modes: StorageModes | None = None,
+    feasibility_start: bool = False,
 ) -> IntervalDispatchSolution:
+    deadline = monotonic() + inputs.solver_seconds
     _validate(inputs)
     model = _model("interval-dispatch", inputs.solver_seconds)
     try:
@@ -491,42 +593,83 @@ def solve_intervals(
             if joint_pq is not None:
                 # Minute/device replicas form a large symmetry-detection graph.
                 model.setIntParam("misc/usesymmetry", 0)
-            start = (IntervalConicStart(inputs.purchase_price, storage_modes)
-                     if storage_modes is not None else None)
+            charge_periods = (
+                tuple(
+                    sum(device.available_mw[t] for device in inputs.renewables) > sum(load)
+                    for t, load in enumerate(inputs.p_load_mw)
+                )
+                if inputs.minimize_purchased_energy
+                else None
+            )
+            start = (
+                IntervalConicStart(
+                    inputs.purchase_price,
+                    storage_modes or {},
+                    charge_periods=charge_periods,
+                    feasibility_only=feasibility_start,
+                )
+                if storage_modes is not None or feasibility_start
+                else None
+            )
             variables = _add_region(model, inputs, joint_pq, start)
-            model.setObjective(variables.cost, "minimize")
+            if inputs.purchase_energy_limit_mwh is not None:
+                assert variables.purchased_mwh is not None
+                model.addCons(variables.purchased_mwh <= inputs.purchase_energy_limit_mwh)
+            if inputs.minimize_purchased_energy:
+                assert variables.purchased_mwh is not None
+                model.setObjective(variables.purchased_mwh, "minimize")
+            else:
+                model.setObjective(variables.cost, "minimize")
             if incumbent is not None:
                 incumbent.submit(model)
             if start is not None and not model.getNSols():
                 began = monotonic()
-                start.submit(model, began + inputs.solver_seconds * CONIC_START.budget_fraction)
-                model.setRealParam("limits/time", max(0.0, inputs.solver_seconds - (monotonic() - began)))
+                start_deadline = began + inputs.solver_seconds * CONIC_START.budget_fraction
+                if variables.purchased_mwh is not None:
+                    start_deadline = min(start_deadline, deadline)
+                start.submit(model, start_deadline)
+                model.setRealParam(
+                    "limits/time", max(0.0, inputs.solver_seconds - (monotonic() - began))
+                )
             powers = start.powers if start is not None else {}
             del start  # Only the storage columns are needed after submission.
+        if variables.purchased_mwh is not None:
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise IntervalNoSolution("timelimit")
+            model.setRealParam("limits/time", remaining)
         solution, status, gap = _solve(model, trace)
         if storage_modes is not None:
             modes = solved_storage_modes(model, solution, powers)
             storage_modes.clear()
             storage_modes.update(modes)
-        if incumbent is not None and status == "timelimit":
+        if (
+            incumbent is not None
+            and inputs.purchase_energy_limit_mwh is None
+            and (status == "timelimit" or inputs.minimize_purchased_energy)
+        ):
             incumbent.capture(model, solution)
         result = _result(model, solution, variables, status, gap)
         bound = float(model.getDualbound())
-        return replace(result, objective_lower_bound_cny=bound if abs(bound) < model.infinity() else None)
+        if variables.purchased_mwh is not None:
+            result = replace(
+                result,
+                objective_mwh=max(0.0, float(model.getSolVal(solution, variables.purchased_mwh))),
+            )
+        if inputs.minimize_purchased_energy:
+            return replace(
+                result, objective_lower_bound_mwh=bound if abs(bound) < model.infinity() else None
+            )
+        return replace(
+            result, objective_lower_bound_cny=bound if abs(bound) < model.infinity() else None
+        )
     finally:
         model.free()
 
 
-def solve_cluster_intervals(
-    inputs: ClusterIntervalDispatchInput, *, trace: IntervalTrace = IntervalTrace(),
-    joint_pq: dict[str, PQPlanningInput] | None = None,
-) -> ClusterIntervalDispatchSolution:
-    """Propose joint interval targets subject to the aggregate PCC constraints."""
+def _validate_cluster_intervals(inputs: ClusterIntervalDispatchInput) -> int:
     names = tuple(name for name, _ in inputs.regions)
-    axes = {
-        (region.clock, len(region.purchase_price))
-        for _, region in inputs.regions
-    }
+    axes = {(region.clock, len(region.purchase_price)) for _, region in inputs.regions}
     if (
         len(names) < 2
         or len(set(names)) != len(names)
@@ -538,41 +681,72 @@ def solve_cluster_intervals(
         or not isfinite(inputs.solver_seconds)
         or not 0 < inputs.solver_seconds
     ):
-        raise ValueError(
-            "invalid joint interval clock, region identities or PCC limits"
-        )
+        raise ValueError("invalid joint interval clock, region identities or PCC limits")
     for _, region in inputs.regions:
         _validate(region)
 
     _, periods = axes.pop()
     _validate_pf_headroom(inputs.pf_headroom_mvar, periods)
     _validate_reserve(inputs.network_reserve, periods, 0, 0)
+    return periods
+
+
+def solve_cluster_intervals(
+    inputs: ClusterIntervalDispatchInput,
+    *,
+    trace: IntervalTrace = IntervalTrace(),
+    joint_pq: dict[str, PQPlanningInput] | None = None,
+    feasibility_start: bool = False,
+) -> ClusterIntervalDispatchSolution:
+    """Propose joint interval targets subject to the aggregate PCC constraints."""
+    periods = _validate_cluster_intervals(inputs)
     model = _model("cluster-interval-dispatch", inputs.solver_seconds)
     try:
         with trace.span("misocp"):
             objective = inputs.objective
             track_voltage = objective.mode == "voltage" or objective.voltage_budget_pu2 is not None
-            regions = {
-                name: _add_region(
-                    model, region, (joint_pq or {}).get(name),
-                    track_voltage_deviation=track_voltage, track_active_losses=objective.mode == "loss",
+            start: IntervalConicStart | None = None
+            region_start: IntervalConicStart | None = None
+            regions: dict[str, _IntervalVariables] = {}
+            for name, region in inputs.regions:
+                region_start = (
+                    IntervalConicStart(region.purchase_price, {}, feasibility_only=True)
+                    if feasibility_start
+                    else None
                 )
-                for name, region in inputs.regions
-            }
+                regions[name] = _add_region(
+                    model,
+                    region,
+                    (joint_pq or {}).get(name),
+                    region_start,
+                    track_voltage_deviation=track_voltage,
+                    track_active_losses=objective.mode == "loss",
+                )
+                if start is None:
+                    start = region_start
+                elif region_start is not None:
+                    start.include(region_start)
+            del region_start
             _add_joint_pcc(model, inputs, regions, periods)
-            cost = quicksum(region.cost for region in regions.values())
+            cost: Expr = quicksum(region.cost for region in regions.values())
             loss = quicksum(region.loss_mwh for region in regions.values())
             voltage = quicksum(region.voltage_deviation_bus_hours for region in regions.values())
             if track_voltage:
-                bus_hours = sum(
-                    (len(region.buses) - 1) * region.clock.boundary(periods) / 60
-                    for _, region in inputs.regions
-                )
+                bus_hours = _cluster_bus_hours(inputs, periods)
                 if bus_hours:
                     voltage = voltage / bus_hours
             if objective.voltage_budget_pu2 is not None:
                 model.addCons(voltage <= objective.voltage_budget_pu2)
-            model.setObjective({"cost": cost, "voltage": voltage, "loss": loss}[objective.mode], "minimize")
+            model.setObjective(
+                {"cost": cost, "voltage": voltage, "loss": loss}[objective.mode], "minimize"
+            )
+            if start is not None:
+                began = monotonic()
+                start.submit(model, began + inputs.solver_seconds * CONIC_START.budget_fraction)
+                model.setRealParam(
+                    "limits/time", max(0.0, inputs.solver_seconds - (monotonic() - began))
+                )
+                del start
         solution, status, gap = _solve(model, trace)
         return ClusterIntervalDispatchSolution(
             status=status,
@@ -587,26 +761,178 @@ def solve_cluster_intervals(
         model.free()
 
 
-def _add_joint_pcc(
-    model: Model, inputs: ClusterIntervalDispatchInput,
-    regions: dict[str, _IntervalVariables], periods: int,
-) -> None:
+def _cluster_bus_hours(inputs: ClusterIntervalDispatchInput, periods: int) -> float:
+    return sum(
+        (len(region.buses) - 1) * region.clock.boundary(periods) / 60
+        for _, region in inputs.regions
+    )
+
+
+@dataclass(frozen=True)
+class _JointPccLimit:
+    period: int
+    p: float = 0.0
+    q: float = 0.0
+    p_floor: float = 0.0
+    q_floor: float = 0.0
+    upper: float = 0.0
+
+    def expression(self, variables: _IntervalVariables) -> Expr:
+        t = self.period
+        return (
+            self.p * variables.pcc_p[t]
+            + self.q * variables.pcc_q[t]
+            + self.p_floor * variables.pcc_p_floor[t]
+            + self.q_floor * variables.pcc_q_floor[t]
+        )
+
+
+def _joint_pcc_limits(
+    inputs: ClusterIntervalDispatchInput, periods: int
+) -> tuple[_JointPccLimit, ...]:
     tan_phi = tan(acos(inputs.min_power_factor))
+    limits: list[_JointPccLimit] = []
     for period in range(periods):
-        reserve = inputs.network_reserve[period] if inputs.network_reserve else IntervalNetworkReserve()
+        reserve = (
+            inputs.network_reserve[period] if inputs.network_reserve else IntervalNetworkReserve()
+        )
         margins = [region.load_margin[period] for _, region in inputs.regions if region.load_margin]
         p_margin = sum(bound.p_mw for bound in margins)
         q_margin = sum(bound.q_mvar for bound in margins)
-        total_p = quicksum(region.pcc_p[period] for region in regions.values())
-        total_q = quicksum(region.pcc_q[period] for region in regions.values())
-        p_floor = quicksum(region.pcc_p_floor[period] for region in regions.values())
-        q_floor = quicksum(region.pcc_q_floor[period] for region in regions.values())
-        model.addCons(total_p + p_margin + reserve.import_high_mw <= inputs.pcc_max_mw)
+        limits.append(
+            _JointPccLimit(period, p=1, upper=inputs.pcc_max_mw - p_margin - reserve.import_high_mw)
+        )
         if reserve.import_low_mw:
-            model.addCons(total_p >= reserve.import_low_mw)
+            limits.append(_JointPccLimit(period, p=-1, upper=-reserve.import_low_mw))
         headroom = inputs.pf_headroom_mvar[period] if inputs.pf_headroom_mvar else 0.0
-        q_limit = tan_phi * p_floor - headroom
-        model.addCons(total_q + q_margin + reserve.pf_positive_mvar <= q_limit)
-        model.addCons(-total_q + q_margin + reserve.pf_negative_mvar <= q_limit)
+        limits.extend(
+            (
+                _JointPccLimit(
+                    period,
+                    q=1,
+                    p_floor=-tan_phi,
+                    upper=-headroom - q_margin - reserve.pf_positive_mvar,
+                ),
+                _JointPccLimit(
+                    period,
+                    q=-1,
+                    p_floor=-tan_phi,
+                    upper=-headroom - q_margin - reserve.pf_negative_mvar,
+                ),
+            )
+        )
         if margins:
-            model.addCons(-q_floor + reserve.pf_negative_mvar <= q_limit)
+            limits.append(
+                _JointPccLimit(
+                    period,
+                    p_floor=-tan_phi,
+                    q_floor=-1,
+                    upper=-headroom - reserve.pf_negative_mvar,
+                )
+            )
+    return tuple(limits)
+
+
+def _add_joint_pcc(
+    model: Model,
+    inputs: ClusterIntervalDispatchInput,
+    regions: dict[str, _IntervalVariables],
+    periods: int,
+) -> None:
+    for limit in _joint_pcc_limits(inputs, periods):
+        model.addCons(
+            quicksum(limit.expression(region) for region in regions.values()) <= limit.upper
+        )
+
+
+def solve_distributed_cluster_intervals(
+    inputs: ClusterIntervalDispatchInput,
+    *,
+    trace: IntervalTrace = IntervalTrace(),
+    joint_pq: dict[str, PQPlanningInput] | None = None,
+    feasibility_start: bool = False,
+) -> ClusterIntervalDispatchSolution:
+    """Coordinate independent regional SCIP models using only coupling offers."""
+    periods = _validate_cluster_intervals(inputs)
+    deadline = monotonic() + inputs.solver_seconds
+    limits = _joint_pcc_limits(inputs, periods)
+    upper = tuple(limit.upper for limit in limits)
+    objective = inputs.objective
+    voltage_budget = objective.voltage_budget_pu2
+    if voltage_budget is not None:
+        upper += (voltage_budget,)
+    bus_hours = _cluster_bus_hours(inputs, periods)
+
+    def solve_region(index: int, request: OfferRequest, seconds: float) -> RegionalOffer:
+        name, region = inputs.regions[index]
+        local_deadline = monotonic() + seconds
+        local_trace = replace(trace, region=name)
+        model = _model("regional-interval-offer", seconds)
+        try:
+            with local_trace.span("misocp"):
+                start = (
+                    IntervalConicStart(region.purchase_price, {}, feasibility_only=True)
+                    if feasibility_start
+                    else None
+                )
+                variables = _add_region(
+                    model,
+                    region,
+                    (joint_pq or {}).get(name),
+                    start,
+                    track_voltage_deviation=objective.mode == "voltage"
+                    or voltage_budget is not None,
+                    track_active_losses=objective.mode == "loss",
+                )
+                voltage = (
+                    variables.voltage_deviation_bus_hours / bus_hours if bus_hours else quicksum(())
+                )
+                goal = {"cost": variables.cost, "loss": variables.loss_mwh, "voltage": voltage}[
+                    objective.mode
+                ]
+                coupling = tuple(limit.expression(variables) for limit in limits)
+                if voltage_budget is not None:
+                    coupling += (voltage,)
+                if request.budget is not None:
+                    for value, upper_bound in zip(coupling, request.budget, strict=True):
+                        model.addCons(value <= upper_bound)
+                price = quicksum(
+                    x * value for x, value in zip(request.prices, coupling, strict=True) if x
+                )
+                model.setObjective(price if request.phase_one else goal + price, "minimize")
+                if start is not None:
+                    start.submit(
+                        model,
+                        min(local_deadline, monotonic() + seconds * CONIC_START.budget_fraction),
+                    )
+                remaining = local_deadline - monotonic()
+                if remaining <= 0:
+                    raise IntervalNoSolution("timelimit")
+                model.setRealParam("limits/time", remaining)
+            solution, status, gap = _solve(model, local_trace)
+            return RegionalOffer(
+                _result(model, solution, variables, status, gap),
+                tuple(float(model.getSolVal(solution, value)) for value in coupling),
+                float(model.getSolVal(solution, goal)),
+            )
+        finally:
+            model.free()
+
+    selected = coordinate_offers(
+        upper,
+        len(inputs.regions),
+        solve_region,
+        deadline,
+        tolerance=SCIP_FEASIBILITY_TOLERANCE,
+    )
+    status = "distributed_feasible"
+    gap = float("inf")
+    return ClusterIntervalDispatchSolution(
+        status,
+        sum(offer.dispatch.objective_cny for offer in selected),
+        gap,
+        {
+            name: replace(offer.dispatch, status=status, relative_gap=gap)
+            for (name, _), offer in zip(inputs.regions, selected, strict=True)
+        },
+    )

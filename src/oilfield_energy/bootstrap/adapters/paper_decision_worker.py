@@ -1,17 +1,17 @@
 """Owned, one-shot process adapter for asynchronous paper decisions."""
 
-from pathlib import Path
-from collections.abc import Callable
-from typing import TypeVar, Literal
-
 import subprocess
 import sys
+from collections.abc import Callable
+from pathlib import Path
 from time import perf_counter, sleep
+from typing import Literal, TypeVar
+
 from oilfield_energy.runtime.worker_deadline import WorkerDeadline
 from oilfield_energy.runtime.worker_process import stop_owned_worker
-
 from oilfield_energy.workflows.baseline_study.contracts import Decision
 from oilfield_energy.workflows.paper_realtime.contracts import DecisionJob, LaunchMode
+
 from .baseline_planner_contracts import PackagedStudyRecipe
 
 T = TypeVar("T")

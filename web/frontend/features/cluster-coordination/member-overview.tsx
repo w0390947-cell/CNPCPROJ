@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Zap } from 'lucide-react';
-import type { SimulationResult } from '@/lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import type {
   ADMMHistoryPoint,
   ClusterTimeSeriesPoint,

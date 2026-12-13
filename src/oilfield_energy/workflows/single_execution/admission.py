@@ -3,19 +3,38 @@
 from math import acos, tan
 from typing import Literal
 
+from oilfield_energy.modules.dispatch.api import purchased_energy_choice
 from oilfield_energy.modules.resources.api import (
     point_box,
 )
 from oilfield_energy.modules.resources.contracts import (
-    TubeCommand,
     DeviceState,
     MultiDeviceModel,
+    TubeCommand,
 )
 
 from .contracts_unified import TargetAdmission, UnifiedDomain, UnifiedPlanCertificate
-from .economics import admitted_policy_cost
+from .economics import admitted_policy_economics
+from .network import forecast_at
 from .standby_tracking import standby_target
 from .tracking import certify_tracking_target, total_load, tracking_goals
+
+
+def _lower_purchase_targets(
+    domain: UnifiedDomain, start: int, end: int, requested: tuple[float, float],
+) -> tuple[tuple[float, float], ...]:
+    # Use renewable headroom to place targets below a feasibility reference.
+    # Device constraints, network losses and the energy task still govern admission.
+    firm_net_demand = max(
+        total_load(domain, k, False).high
+        - sum(item.minimum_available_mw for item in forecast_at(domain, k).generation)
+        for k in range(start, end)
+    )
+    bottom = max(domain.network.pcc_min_mw, firm_net_demand)
+    gap = requested[0] - bottom
+    if gap <= 0:
+        return ()
+    return tuple((bottom + fraction * gap, requested[1]) for fraction in (0.25, 0.3, 0.5))
 
 
 def admit_tracking_target(
@@ -37,6 +56,13 @@ def admit_tracking_target(
         origin == "economic"
         and domain.network.pcc_min_mw <= requested[0] <= domain.network.pcc_max_mw
     ):
+        if (
+            domain.economic_objective == "purchased_energy"
+            and domain.research.pace_finite_energy_return
+            and domain.finite_backup is not None
+            and domain.energy_tasks
+        ):
+            targets.extend(_lower_purchase_targets(domain, start, end, requested))
         goal, _, q_reg = tracking_goals(domain, start, end, nominal)
         other_q = sum(q for i, q in enumerate(goal.q_mvar) if i != q_reg)
         q_reference = (
@@ -126,6 +152,9 @@ def admit_tracking_target(
                         targets.append(candidate)
     attempted: list[tuple[float, float]] = []
     costs: list[float | None] = []
+    purchases: list[float | None] = []
+    energy_first = domain.economic_objective == "purchased_energy"
+    rank_standby = energy_first and domain.research.project_standby_exchange and origin == "economic"
     outcomes: list[Literal["certified", "construction_unproven"]] = []
     reasons: list[str] = []
     candidates: list[tuple[int, UnifiedPlanCertificate]] = []
@@ -151,10 +180,11 @@ def admit_tracking_target(
                 nominal,
                 require_task=require_task,
             )
-            cost = admitted_policy_cost(domain, plan)
+            cost, purchased = admitted_policy_economics(domain, plan)
         except ValueError as exc:
             reason = str(exc)
             costs.append(None)
+            purchases.append(None)
             outcomes.append("construction_unproven")
             reasons.append(reason)
             if target == requested and isinstance(domain.devices, MultiDeviceModel):
@@ -164,49 +194,44 @@ def admit_tracking_target(
                 tracking = standby.tracking
                 assert tracking is not None
                 pair = (tracking.target_p_mw, tracking.target_q_mvar)
-                if pair == target or target == targets[-1] or domain.additional_energy_tasks:
-                    cost = admitted_policy_cost(domain, standby)
+                if rank_standby or pair == target or target == targets[-1] or domain.additional_energy_tasks:
+                    cost, purchased = admitted_policy_economics(domain, standby)
                     if pair in attempted:
                         index = attempted.index(pair)
                         costs[index], outcomes[index], reasons[index] = cost, "certified", ""
+                        purchases[index] = purchased
                     else:
                         index = len(attempted)
                         attempted.append(pair)
                         costs.append(cost)
+                        purchases.append(purchased)
                         outcomes.append("certified")
                         reasons.append("")
                     candidates.append((index, standby))
-                    break
+                    if not rank_standby or len(candidates) >= domain.research.certified_economic_candidates:
+                        break
+                    standby = None
         else:
             costs.append(cost)
+            purchases.append(purchased)
             outcomes.append("certified")
             reasons.append("")
             candidates.append((len(attempted) - 1, plan))
             if (
-                target == requested
+                (target == requested and not energy_first)
                 or domain.economic_rates is None
                 or len(candidates) >= domain.research.certified_economic_candidates
             ):
                 break
+    selected, plan = None, None
     if candidates:
-        selected, plan = min(
-            candidates,
-            key=lambda item: costs[item[0]] or 0.0,
-        )
-        return TargetAdmission(
-            start_step=start,
-            end_step=end,
-            origin=origin,
-            requested_p_mw=requested[0],
-            requested_q_mvar=requested[1],
-            nominal=nominal,
-            attempted_targets=tuple(attempted),
-            plan=plan,
-            selected_candidate=selected,
-            candidate_economic_costs_cny=tuple(costs),
-            candidate_outcomes=tuple(outcomes),
-            candidate_reasons=tuple(reasons),
-        )
+        scored = [(purchase, costs[i] or 0.0, i)
+                  for i, _ in candidates if (purchase := purchases[i]) is not None]
+        if energy_first and scored:
+            selected = purchased_energy_choice(scored)
+            plan = dict(candidates)[selected]
+        else:
+            selected, plan = min(candidates, key=lambda item: costs[item[0]] or 0.0)
     return TargetAdmission(
         start_step=start,
         end_step=end,
@@ -215,8 +240,12 @@ def admit_tracking_target(
         requested_q_mvar=requested[1],
         nominal=nominal,
         attempted_targets=tuple(attempted),
-        reason=reason,
+        plan=plan,
+        selected_candidate=selected,
+        reason=reason if plan is None else "",
         candidate_economic_costs_cny=tuple(costs),
+        candidate_purchased_mwh=tuple(purchases) if energy_first else (),
         candidate_outcomes=tuple(outcomes),
         candidate_reasons=tuple(reasons),
+        selection_rule="purchased_energy_then_cost" if energy_first else "original_target_then_intervention_then_cost",
     )

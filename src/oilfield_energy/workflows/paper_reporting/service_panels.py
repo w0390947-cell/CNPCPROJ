@@ -1,8 +1,8 @@
 # pyright: strict
 """Display recorded E5 relative bounds and denominators without re-evaluation."""
 
+from oilfield_energy.modules.reporting.contracts import PlotLine, PlotPanel
 from oilfield_energy.workflows.baseline_study.contracts import ServiceAssessment
-from oilfield_energy.modules.reporting.contracts import PlotPanel, PlotLine
 
 
 def service_panels(report: ServiceAssessment, label: str) -> tuple[PlotPanel, ...]:

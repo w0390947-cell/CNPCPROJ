@@ -10,6 +10,10 @@
 
 兼容：继续输出完整 `result.json`、可用时的 `cluster_execution.json`；新增归档标志模式版本为 1。旧结果无标志不被自动赋予当前运行或认证身份。存量结果读取仍按其原契约，不就地改写。新增破坏性格式须显式迁移并保留原件。故障诊断文件为本地受控研究材料，不作为可公开返回的 HTTP 错误。
 
-归档元数据的权威类型为本包 `contracts` 中的 `StudyPublication`、`StudyFailure`、`StudyBatchManifest`。运行 `python -m tools.generate_study_archive_schemas --check` 检查 `contracts/schemas/study-execution/v1/` 生成快照。请求记录只保证原请求可追溯；额外注入的 `input_case` 不是本批新增的可恢复台账格式，调用方仍须保留其来源和参数，不能仅凭 request.json 宣称完整重建。
+归档元数据的权威类型为本包 `contracts` 中的 `StudyPublication`、`StudyFailure`、`StudyBatchManifest`。运行 `python -m tools.generate_study_archive_schemas --check` 检查 `contracts/schemas/study-execution/v1/` 生成快照。标准请求记录保留原调用参数。显式注入的 `ProjectCase` 和 `ResearchProjectCase` 另在 `prepared_case.json` 中保存可恢复的台账和数组，并核对输入与安装源码摘要。
 
 验证：`tests/workflows/test_study_execution.py` 覆盖错误传播、批量继续、部分发布和覆盖拒绝；`tests/integration/service/test_cluster_authority.py` 验证真实服务边界的请求、拒绝证据及序列化。决策见 [ADR-0070](../../../../docs/architecture/decisions/0070-study-execution-boundary.md)。
+
+`minute_network` 使用同一注入映射校核实际分钟快照。旧观测、设备能力缺失和电压或容量越限按原规则记入证据。恢复联锁要求连续且时间独立的有效观测及显式重启，限额责任转移时保留更严限额。旧顶层入口保持兼容。
+
+静态 N−1 研究同样由本包编排。`build_network_scenarios` 生成运行方式及明确登记的停运情景，`evaluate_network_scenarios` 通过 grid 与 power_flow 的公开接口评估基态、故障后和显式转供。结果保留场景和逐工况证据。启动位置选用 `bootstrap.adapters.network_scenario_archive` 写入现行 v2 JSON/CSV 契约。入口验证见 `tests/test_network_scenarios.py` 和 `tests/integration/power_flow/test_network_repairs.py`。

@@ -1,4 +1,4 @@
-import type { SimulationResult } from '../../lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 
 /** Older records have only the boolean verdict. Explicit assessment states take precedence. */
 export function validationStatus(item: {

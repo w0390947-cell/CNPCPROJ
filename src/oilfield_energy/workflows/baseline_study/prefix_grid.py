@@ -1,12 +1,13 @@
 # pyright: strict
 """Predeclared nested storage command grids; no scenario-dependent screening."""
 
+import json
 from hashlib import sha256
 from itertools import product
-import json
 
 from oilfield_energy.modules.resources.contracts import TubeCommand
 from oilfield_energy.workflows.cluster_execution.contracts import ClusterSafetyDomain
+
 from .contracts import Commands, PrefixGridManifest, StoragePrefixGrid
 
 

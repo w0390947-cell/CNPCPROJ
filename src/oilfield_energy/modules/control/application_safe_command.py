@@ -4,9 +4,9 @@ from fractions import Fraction as F
 from math import nextafter, sqrt
 
 from oilfield_energy.modules.resources.contracts import (
-    TubeCommand,
     DeviceModel,
     DeviceState,
+    TubeCommand,
 )
 
 
@@ -61,8 +61,10 @@ def approach_device_command(
             max(r.p.low, state.p_mw[i] - radius),
             min(r.p.high, state.p_mw[i] + radius),
         )
-        if next_model is not None:
-            ceiling = next_model.resources[i].p.high
+        if next_model is not None or r.endpoint_p_max_mw is not None:
+            ceiling = next_model.resources[i].p.high if next_model is not None else r.p.high
+            if r.endpoint_p_max_mw is not None:
+                ceiling = min(ceiling, r.endpoint_p_max_mw)
             reachable = (
                 ceiling - (1 - r.alpha_p) * state.p_mw[i] - model.settling_resolution
             ) / r.alpha_p

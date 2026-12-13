@@ -12,7 +12,7 @@ import type {
 } from '@/shared/api/generated/coordination';
 import { REGION_DEFINITIONS } from '@/shared/lib/region-presentation';
 import type { ClusterExecution } from '@/shared/api/generated/cluster-execution';
-import type { SimulationResult } from '@/lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import { ClusterMemberOverview } from './member-overview';
 import { recordedClusterMembers } from './recorded-members';
 import { CoordinationRegionCard } from './region-card';

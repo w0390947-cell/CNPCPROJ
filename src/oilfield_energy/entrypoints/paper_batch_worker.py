@@ -1,6 +1,7 @@
 """Owned, one-case paper batch interpreter; no shell command dispatch."""
 
 import sys
+
 from oilfield_energy.runtime.worker_lifetime import watch_owner_pipe
 
 

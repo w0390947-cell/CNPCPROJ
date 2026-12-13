@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import type { SimulationResult } from '../../lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import {
   compareExecutionResults,
   fullPeriodImport,

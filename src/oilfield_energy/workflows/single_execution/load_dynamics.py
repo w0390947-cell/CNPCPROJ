@@ -120,7 +120,20 @@ def path_forecast(domain: UnifiedDomain, k: int) -> SingleForecastEnvelope:
     first, last = nodes(domain, k)
     if domain.research.within_step_disturbance == "zero_order_hold" or first == last:
         return first
-    return _path_hull(first, last)
+    path = _path_hull(first, last)
+    if domain.research.separate_held_renewable_availability:
+        # The successor state is checked against the new availability at the switch.
+        return path.model_copy(update={"generation": first.generation})
+    return path
+
+
+def finite_path_forecast(domain: UnifiedDomain, k: int) -> SingleForecastEnvelope:
+    """Use the declared interpolation rules for the finite device path."""
+    path = path_forecast(domain, k)
+    if not domain.research.check_finite_load_switch:
+        return path
+    first, _ = nodes(domain, k)
+    return path.model_copy(update={"loads": first.loads})
 
 
 @lru_cache(maxsize=512)

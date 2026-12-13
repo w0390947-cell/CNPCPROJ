@@ -1,0 +1,412 @@
+{
+  "scope": "device_response_screen_not_certified",
+  "parameters": {
+    "mode": "protected",
+    "seed": 20261110,
+    "stride": 1,
+    "reserve": 0.025,
+    "iterations": 6,
+    "workers": 3,
+    "start": 0,
+    "stop": 1440
+  },
+  "summary": {
+    "original_mwh": 759.6872247918141,
+    "candidate_mwh": 742.5546964918847,
+    "original_cost": 520635.1161190702,
+    "candidate_cost": 509109.2937057385,
+    "reduction_pct": 2.2552081620991316,
+    "joint": {
+      "peak": 47.11409315829996,
+      "reverse": 0,
+      "over": 0,
+      "pf_min": 0.9893059421011968,
+      "pf_fail": 0,
+      "energy_pf": 0.999962466033763
+    },
+    "wall_seconds": 76.41562149999663
+  },
+  "regions": [
+    {
+      "name": "xinghe",
+      "seconds": 63.148445099941455,
+      "original_mwh": 84.46546080424046,
+      "candidate_mwh": 77.53755026477303,
+      "original_cost": 54442.70417100533,
+      "candidate_cost": 49446.004642540676,
+      "throughput_mwh": 9.011441578947586,
+      "renewables_mwh": 216.42896711326324,
+      "losses_mwh": 0.31897955234797865,
+      "checks": {
+        "peak": 7.879994466596739,
+        "reverse": 0,
+        "over": 0,
+        "pf_min": 0.9146217191671319,
+        "pf_fail": 1213,
+        "energy_pf": 0.9999961960250034,
+        "above_availability": 0,
+        "stations": {
+          "xinghe-branch-1": {
+            "in_mwh": 38.736216929180316,
+            "out_mwh": 0.0,
+            "q_abs_mvarh": 0.05267975187013026,
+            "minimum_mw": 0.01674724272259729,
+            "export_samples": 0,
+            "pf": 0.9999990752540567
+          },
+          "xinghe-branch-2": {
+            "in_mwh": 38.736216929180316,
+            "out_mwh": 0.0,
+            "q_abs_mvarh": 0.05267975187013026,
+            "minimum_mw": 0.01674724272259729,
+            "export_samples": 0,
+            "pf": 0.9999990752540567
+          },
+          "xinghe-branch-3": {
+            "in_mwh": 0.0,
+            "out_mwh": 0.9398227695074811,
+            "q_abs_mvarh": 0.1908561721162072,
+            "minimum_mw": -0.04587941403186464,
+            "export_samples": 86400,
+            "pf": 0.0
+          }
+        },
+        "mean_deviation_sq": 0.004217420086176821,
+        "voltage_low": 0.9945282331410211,
+        "voltage_high": 1.0012910717735806,
+        "voltage_fail": 0,
+        "loading_max": 0.31121143344488505,
+        "thermal_fail": 0,
+        "feeder_reverse": 0,
+        "device_s_fail": 0,
+        "ramp_p_minutes": 0,
+        "ramp_q_minutes": 0,
+        "roots": {
+          "xingkang-pair": {
+            "peak": 7.870680256403712,
+            "reverse": 0,
+            "over": 0,
+            "pf_min": 0.9146244625124024,
+            "pf_fail": 0,
+            "energy_pf": 0.9999990752540566
+          }
+        }
+      }
+    },
+    {
+      "name": "huaziping",
+      "seconds": 8.062047899933532,
+      "original_mwh": 26.481950914138352,
+      "candidate_mwh": 26.699238003531573,
+      "original_cost": 20288.89708931168,
+      "candidate_cost": 20413.18702387924,
+      "throughput_mwh": 0,
+      "renewables_mwh": 34.54703054908656,
+      "losses_mwh": 0.047164645454657955,
+      "checks": {
+        "peak": 2.1824120969525445,
+        "reverse": 0,
+        "over": 0,
+        "pf_min": 0.3488659151454884,
+        "pf_fail": 99,
+        "energy_pf": 0.9999989135781608,
+        "above_availability": 0,
+        "stations": {
+          "huaziping-branch-1": {
+            "in_mwh": 26.687978386206627,
+            "out_mwh": 0.0,
+            "q_abs_mvarh": 0.021673746745169194,
+            "minimum_mw": 0.02735617456912993,
+            "export_samples": 0,
+            "pf": 0.9999996702335844
+          }
+        },
+        "mean_deviation_sq": 0.0433376715759819,
+        "voltage_low": 0.9990568594745859,
+        "voltage_high": 1.0314636810874613,
+        "voltage_fail": 0,
+        "loading_max": 0.1844784379313243,
+        "thermal_fail": 0,
+        "feeder_reverse": 0,
+        "device_s_fail": 0,
+        "ramp_p_minutes": 0,
+        "ramp_q_minutes": 0,
+        "roots": {
+          "huaziping-branch-1": {
+            "peak": 2.180983218465285,
+            "reverse": 0,
+            "over": 0,
+            "pf_min": 0.3482455440079773,
+            "pf_fail": 89,
+            "energy_pf": 0.9999996702335842
+          }
+        }
+      }
+    },
+    {
+      "name": "pingqiao",
+      "seconds": 10.275540299946442,
+      "original_mwh": 25.14711828439033,
+      "candidate_mwh": 24.888786590198333,
+      "original_cost": 18399.640307405498,
+      "candidate_cost": 18184.24119553937,
+      "throughput_mwh": 0,
+      "renewables_mwh": 34.74039859970047,
+      "losses_mwh": 0.03550003648834617,
+      "checks": {
+        "peak": 2.084453244478693,
+        "reverse": 0,
+        "over": 0,
+        "pf_min": 0.9963305661880867,
+        "pf_fail": 0,
+        "energy_pf": 0.9999996708533692,
+        "above_availability": 0,
+        "stations": {
+          "pingqiao-branch-1": {
+            "in_mwh": 24.87791729151672,
+            "out_mwh": 0.0,
+            "q_abs_mvarh": 0.002869478052347372,
+            "minimum_mw": 0.02743838101423188,
+            "export_samples": 0,
+            "pf": 0.9999999933480685
+          },
+          "pingqiao-branch-2": {
+            "state": "open"
+          },
+          "pingqiao-branch-3": {
+            "in_mwh": 0.0,
+            "out_mwh": 0.0,
+            "q_abs_mvarh": 0.0,
+            "minimum_mw": 0.0,
+            "export_samples": 0,
+            "pf": null
+          }
+        },
+        "mean_deviation_sq": 0.00396766639588308,
+        "voltage_low": 0.996565336987052,
+        "voltage_high": 1.0,
+        "voltage_fail": 0,
+        "loading_max": 0.1730121588446303,
+        "thermal_fail": 0,
+        "feeder_reverse": 0,
+        "device_s_fail": 0,
+        "ramp_p_minutes": 0,
+        "ramp_q_minutes": 0,
+        "roots": {
+          "pingqiao-branch-1": {
+            "peak": 2.083149759433275,
+            "reverse": 0,
+            "over": 0,
+            "pf_min": 0.996406975506387,
+            "pf_fail": 0,
+            "energy_pf": 0.9999999933480683
+          }
+        }
+      }
+    },
+    {
+      "name": "yushu",
+      "seconds": 9.769123599980958,
+      "original_mwh": 126.06704125266454,
+      "candidate_mwh": 126.48807349140607,
+      "original_cost": 86544.63460870183,
+      "candidate_cost": 86821.93957624088,
+      "throughput_mwh": 0,
+      "renewables_mwh": 38.867311665905014,
+      "losses_mwh": 0.26516852334676916,
+      "checks": {
+        "peak": 6.434768935518447,
+        "reverse": 0,
+        "over": 0,
+        "pf_min": 0.9984029423437669,
+        "pf_fail": 0,
+        "energy_pf": 0.9999963463496552,
+        "above_availability": 0,
+        "stations": {
+          "yushu-branch-1": {
+            "in_mwh": 126.28565913388502,
+            "out_mwh": 0.0,
+            "q_abs_mvarh": 0.007487910778456904,
+            "minimum_mw": 4.040279614905404,
+            "export_samples": 0,
+            "pf": 0.9999999982421441
+          },
+          "yushu-branch-2": {
+            "state": "open"
+          }
+        },
+        "mean_deviation_sq": 0.0903092563720911,
+        "voltage_low": 0.9980640824500405,
+        "voltage_high": 1.0497365990397047,
+        "voltage_fail": 0,
+        "loading_max": 0.3902453716893862,
+        "thermal_fail": 0,
+        "feeder_reverse": 0,
+        "device_s_fail": 0,
+        "ramp_p_minutes": 0,
+        "ramp_q_minutes": 0,
+        "roots": {
+          "yushu-branch-1": {
+            "peak": 6.422346923981179,
+            "reverse": 0,
+            "over": 0,
+            "pf_min": 0.9982203379346104,
+            "pf_fail": 0,
+            "energy_pf": 0.9999999982421441
+          }
+        }
+      }
+    },
+    {
+      "name": "shaji",
+      "seconds": 53.051763899973594,
+      "original_mwh": 114.63755863190568,
+      "candidate_mwh": 104.43491538305516,
+      "original_cost": 74557.68015060869,
+      "candidate_cost": 67528.66390264254,
+      "throughput_mwh": 19.55326198293876,
+      "renewables_mwh": 213.14745679107492,
+      "losses_mwh": 0.32002947566973994,
+      "checks": {
+        "peak": 9.847740309686774,
+        "reverse": 0,
+        "over": 0,
+        "pf_min": 0.9872555446154879,
+        "pf_fail": 0,
+        "energy_pf": 0.9999965060165189,
+        "above_availability": 0,
+        "stations": {
+          "shaji-branch-1": {
+            "in_mwh": 40.52554884522406,
+            "out_mwh": 0.0,
+            "q_abs_mvarh": 0.023480764277064275,
+            "minimum_mw": 0.03192439929123822,
+            "export_samples": 0,
+            "pf": 0.9999998321441268
+          },
+          "shaji-branch-2": {
+            "in_mwh": 29.424662931742912,
+            "out_mwh": 0.0,
+            "q_abs_mvarh": 0.004294079852776273,
+            "minimum_mw": 0.0254876556326451,
+            "export_samples": 0,
+            "pf": 0.9999999893515295
+          },
+          "shaji-branch-3": {
+            "in_mwh": 34.400608852540174,
+            "out_mwh": 0.0,
+            "q_abs_mvarh": 0.11615725295655788,
+            "minimum_mw": 0.07632563214041982,
+            "export_samples": 0,
+            "pf": 0.9999942993195463
+          }
+        },
+        "mean_deviation_sq": 0.024974867325621673,
+        "voltage_low": 0.9955419053460588,
+        "voltage_high": 1.0499047110637818,
+        "voltage_fail": 0,
+        "loading_max": 0.4821154256389372,
+        "thermal_fail": 0,
+        "feeder_reverse": 0,
+        "device_s_fail": 0,
+        "ramp_p_minutes": 0,
+        "ramp_q_minutes": 0,
+        "roots": {
+          "shaji-branch-1": {
+            "peak": 4.64368896745338,
+            "reverse": 0,
+            "over": 0,
+            "pf_min": 0.951014729218488,
+            "pf_fail": 0,
+            "energy_pf": 0.9999998321441266
+          },
+          "shaji-branch-2": {
+            "peak": 2.9357118520775334,
+            "reverse": 0,
+            "over": 0,
+            "pf_min": 0.9988155838903261,
+            "pf_fail": 0,
+            "energy_pf": 0.9999999893515295
+          },
+          "shaji-branch-3": {
+            "peak": 3.4411792862487123,
+            "reverse": 0,
+            "over": 0,
+            "pf_min": 0.9856551529370794,
+            "pf_fail": 0,
+            "energy_pf": 0.9999942993195463
+          }
+        }
+      }
+    },
+    {
+      "name": "xinzhai",
+      "seconds": 53.63167769997381,
+      "original_mwh": 382.88809490447477,
+      "candidate_mwh": 382.50613275892056,
+      "original_cost": 266401.5597920372,
+      "candidate_cost": 266715.2573648958,
+      "throughput_mwh": 3.335979296073809,
+      "renewables_mwh": 214.63823979749867,
+      "losses_mwh": 2.7232255182189142,
+      "checks": {
+        "peak": 22.07024480142102,
+        "reverse": 0,
+        "over": 0,
+        "pf_min": 0.9465410768129409,
+        "pf_fail": 0,
+        "energy_pf": 0.999893179547779,
+        "above_availability": 0,
+        "stations": {
+          "L01": {
+            "in_mwh": 94.88836426191833,
+            "out_mwh": 0.0,
+            "q_abs_mvarh": 0.1084198917479828,
+            "minimum_mw": 0.03109465587622498,
+            "export_samples": 0,
+            "pf": 0.9999993472278798
+          },
+          "L02": {
+            "state": "open"
+          },
+          "L03": {
+            "in_mwh": 286.32037222096767,
+            "out_mwh": 0.0,
+            "q_abs_mvarh": 0.3172404164598827,
+            "minimum_mw": 0.0661110312420715,
+            "export_samples": 0,
+            "pf": 0.9999993861784561
+          }
+        },
+        "mean_deviation_sq": 0.020757702900434823,
+        "voltage_low": 0.9754125490801887,
+        "voltage_high": 1.0001348198319517,
+        "voltage_fail": 0,
+        "loading_max": 0.9905231745486401,
+        "thermal_fail": 0,
+        "feeder_reverse": 0,
+        "device_s_fail": 0,
+        "ramp_p_minutes": 0,
+        "ramp_q_minutes": 0,
+        "roots": {
+          "L01": {
+            "peak": 5.8790487024239475,
+            "reverse": 0,
+            "over": 0,
+            "pf_min": 0.94024015093248,
+            "pf_fail": 0,
+            "energy_pf": 0.9999993472278798
+          },
+          "L03": {
+            "peak": 16.24960277245417,
+            "reverse": 0,
+            "over": 0,
+            "pf_min": 0.9538027457746826,
+            "pf_fail": 0,
+            "energy_pf": 0.9999993861784562
+          }
+        }
+      }
+    }
+  ]
+}

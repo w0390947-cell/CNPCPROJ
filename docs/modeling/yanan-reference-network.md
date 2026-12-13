@@ -41,7 +41,7 @@
 
 ## 输入、输出及适用范围
 
-权威输入为[统一台账](../../src/oilfield_energy/bootstrap/assets/unified_dataset.json)中的设备、母线、支路、电容器与来源。源文件摘要、页码、拓扑图和剩余模拟配置见[数据说明](../统一模拟数据说明.md#延安资料参考模型2026-09-21)。本模型是显式构造的研究等值，没有运行时自动环网转树。
+权威输入为[统一台账](../../src/oilfield_energy/bootstrap/assets/unified_dataset.json)中的设备、母线、支路、电容器与来源。源文件摘要、页码、拓扑图和剩余模拟配置见[本地数据说明](../../docs3/统一模拟数据说明.md#延安资料参考模型2026-09-21)。本模型是显式构造的研究等值，没有运行时自动环网转树。
 
 输出为当前平衡正序径向求解器使用的网络台账及兼容视图，由[统一装配](../../src/oilfield_energy/bootstrap/adapters/project_dataset.py)经[优化输入适配](../../src/oilfield_energy/bootstrap/adapters/simulation_case.py)构造。P/Q用MW/Mvar，S用MVA，电压基准用线电压kV，阻抗为20 MVA基准标幺值；母线和设备按ID映射。内部设备注入为正、负荷消耗为正、PCC受电为正。
 
@@ -59,8 +59,8 @@
 
 资料电容器容量按kvar/1000转换为Mvar，合并到10 kV等值母线；具体分组为研究表达，默认全部退出不代表现场状态。显式投入后，既有网络模型按`Q=Q_nominal×|V_pu|²`计算容性注入；不与独立模拟SVG的无功重复记为同一设备。
 
-线路与变压器热限、电压上下界、PCC上下界、设备能力共同限制优化可行域；不因未收敛或不可行而自动增大限值。改变运行方式后不满足连通径向条件时，由[网络模型](../../src/oilfield_energy/network_model.py)拒绝，不补造连线。当前电流换算只形成额定电压MVA代理限值，精确电流约束需另行建模。主变损耗分流限值为固定正序等值条件下的近似，不覆盖温升、环流或不等档运行。
+线路与变压器热限、电压上下界、PCC上下界、设备能力共同限制优化可行域；不因未收敛或不可行而自动增大限值。改变运行方式后不满足连通径向条件时，由[电网拓扑评价](../../src/oilfield_energy/modules/grid/README.md)拒绝，不补造连线。当前电流换算只形成额定电压MVA代理限值，精确电流约束需另行建模。主变损耗分流限值为固定正序等值条件下的近似，不覆盖温升、环流或不等档运行。
 
 ## 验证与边界
 
-[资料与换算测试](../../tests/integration/studies/test_yanan_reference_data.py)核对源容量、T接关系、长度/电流单位、主变手算参考值、额定与基准电压差别、电容投退、捕获包一致性；[跨入口测试](../../tests/integration/studies/test_unified_dataset.py)运行真实单微网/集群求解。全日96点优化和1440分钟集群执行记录见[数据说明的验证记录](../统一模拟数据说明.md)，原始证据位于`artifacts/yanan-source-alignment/`。通过软件回归不表示现场模型已校准，集群跟踪检查未通过时仍保留其真实结果。
+[资料与换算测试](../../tests/integration/studies/test_yanan_reference_data.py)核对源容量、T接关系、长度/电流单位、主变手算参考值、额定与基准电压差别、电容投退、捕获包一致性；[跨入口测试](../../tests/integration/studies/test_unified_dataset.py)运行真实单微网/集群求解。全日96点优化和1440分钟集群执行记录见[本地数据说明的验证记录](../../docs3/统一模拟数据说明.md#延安资料对齐验证记录2026-09-21)，原始证据位于`artifacts/yanan-source-alignment/`。通过软件回归不表示现场模型已校准，集群跟踪检查未通过时仍保留其真实结果。

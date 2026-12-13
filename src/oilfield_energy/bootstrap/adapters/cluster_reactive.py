@@ -4,7 +4,6 @@ from collections.abc import Sequence
 from dataclasses import replace
 from math import cos, pi, sin
 
-from oilfield_energy.data import ProjectCase
 from oilfield_energy.modules.control.contracts import (
     DeviceCheckpoint,
     DynamicTrackingPolicy,
@@ -15,6 +14,7 @@ from oilfield_energy.modules.dispatch.contracts import (
     ReactivePlanningResource,
 )
 from oilfield_energy.modules.resources.contracts import ResourceKind
+from oilfield_energy.workflows.simulation.contracts_numerical import ProjectCase
 
 
 def with_reactive_planning(

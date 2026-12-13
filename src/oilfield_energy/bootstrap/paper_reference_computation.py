@@ -1,12 +1,14 @@
 """Owned quality benchmark for R1 and same-model ADMM at an explicit scale."""
 
 import argparse
+import json
 from collections.abc import Sequence
 from hashlib import sha256
-import json
 from pathlib import Path
 from time import perf_counter, sleep
+
 from oilfield_energy.workflows.baseline_study.contracts import ConvexReferenceResult
+
 from .adapters.baseline_planner_contracts import PackagedStudyRecipe
 from .adapters.paper_decision_worker import OwnedDecisionWorker
 from .adapters.reference_computation import ReferenceWork

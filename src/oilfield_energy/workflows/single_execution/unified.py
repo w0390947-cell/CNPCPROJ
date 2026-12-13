@@ -1,5 +1,7 @@
 """Commit each physical cycle against the retained continuation and replay its evidence."""
 
+from collections.abc import Callable
+from time import perf_counter
 from typing import Literal
 
 from oilfield_energy.modules.control.api import (
@@ -11,23 +13,32 @@ from oilfield_energy.modules.resources.api import (
     validate_device_box,
 )
 from oilfield_energy.modules.resources.contracts import (
-    TubeCommand,
     DeviceState,
+    MultiDeviceModel,
+    MultiDeviceState,
+    RenewableHoldSchedule,
+    TubeCommand,
 )
 from oilfield_energy.modules.studies.api import (
-    active_device_commands, command_receipts,
+    active_device_commands,
+    command_receipts,
     simulate_execution_path,
 )
 from oilfield_energy.modules.studies.contracts import ExternalCycle
 
 from .admission import admit_tracking_target
-from .command_admission import admit_command
 from .certificates import (
     ObservationOutsideForecast,
     certify_unified_plan,
     certify_unified_terminal,
     device_model_at,
     validate_unified_observation,
+)
+from .command_admission import admit_command
+from .contracts_renewable_forecast import (
+    RenewablePacketProposal,
+    RenewableRevisionDecision,
+    RenewableRevisionInput,
 )
 from .contracts_unified import (
     SingleForecastEnvelope,
@@ -39,15 +50,24 @@ from .contracts_unified import (
 from .external_forecast import FAILURE_REASONS, forecast_excursions
 from .planning import validate_pq_proposal
 from .preparation import prepare_certified_cycle
+from .renewable_packet_execution import (
+    PreparedRenewablePacket,
+    check_renewable_packet_forecast,
+    execute_renewable_packet_minute,
+    prepare_renewable_packet,
+)
+from .renewable_packet_feedback import revise_renewable_packet_minute
+from .standby_tracking import standby_target
 from .tasks import TaskCertificateUnavailable, assess_hard_task
 from .tracking import certify_tracking_target, clear_tracking_cache
-from .standby_tracking import standby_target
 
 
 class UnifiedSingleController:
     """The sole authority for committing one device cycle and retaining its tail."""
 
-    def __init__(self, domain: UnifiedDomain, initial: DeviceState) -> None:
+    def __init__(
+        self, domain: UnifiedDomain, initial: DeviceState, *, renewable_clock: Callable[[], float] = perf_counter,
+    ) -> None:
         if domain.version not in ("unified-single-v8", "unified-single-v9"):
             raise ValueError("historical execution requires the archived model")
         self.failure = ""
@@ -67,11 +87,48 @@ class UnifiedSingleController:
         self.plans = [initial_plan]
         self.task_required = initial_plan.task_continuation is not None
         self.steps: list[UnifiedStep] = []
+        self._archived_steps = 0
+        self._archived_plans = 0
         self.released_commands: set[str] = set()
         self.target: tuple[float, float] | None = None
-        self.deadline = domain.response_steps
+        self.deadline: int = domain.response_steps
         self.expected = point_box(initial)
         self.feedback_disposition: Literal["economic", "retained_feedback"] = "economic"
+        self._renewable_packet: PreparedRenewablePacket | None = None
+        self._last_held_external: ExternalCycle | None = None
+        self._renewable_clock = renewable_clock
+
+    @property
+    def renewable_packet_active(self) -> bool:
+        return self._renewable_packet is not None
+
+    def renewable_packet_basis(self) -> tuple[MultiDeviceState, tuple[TubeCommand, TubeCommand]] | None:
+        """Return the actual state and two retained commands at a valid packet opening."""
+        minute = self._archived_steps + len(self.steps)
+        retained = self.plans[-1]
+        offset = minute - retained.start_step
+        if (
+            self.domain.finite_backup is None
+            or self.domain.device_command_events
+            or self.renewable_packet_active
+            or retained.tracking is not None
+            or not isinstance(self.state, MultiDeviceState)
+            or not 0 <= offset < len(retained.commands) - 1
+        ):
+            return None
+        return self.state, (retained.commands[offset], retained.commands[offset + 1])
+
+    def release_persisted_history(self) -> None:
+        """Discard replay rows already persisted by an offline evidence writer.
+
+        The caller must save the complete rows and newly admitted plans first.
+        Absolute step and plan indices keep their meaning in the saved evidence.
+        A rolling execution that returns the in-memory journal keeps all history.
+        """
+        self._archived_steps += len(self.steps)
+        self.steps.clear()
+        self._archived_plans += len(self.plans) - 1
+        del self.plans[:-1]
 
     def advance(
         self,
@@ -87,16 +144,27 @@ class UnifiedSingleController:
         external: ExternalCycle | None = None,
         sample_step_seconds: float | None = None,
         command_energy_bounds: dict[str, tuple[float, float]] | None = None,
+        renewable_packet: RenewablePacketProposal | None = None,
+        renewable_revision: Callable[[RenewableRevisionInput], RenewableHoldSchedule | None] | None = None,
+        recorded_renewable_revisions: tuple[RenewableRevisionDecision, ...] | None = None,
     ) -> UnifiedStep:
         if self.failure:
             raise ValueError(self.failure)
-        k, domain = len(self.steps), self.domain
+        k, domain = self._archived_steps + len(self.steps), self.domain
         if domain.finite_backup is not None and k >= len(domain.finite_backup.commands):
             raise ValueError("已到所选仿真结束时刻，有限时段备用证书已到期")
         if context_id != domain.context_id:
             raise ValueError(
                 "network, authorization, dynamics or forecast context changed"
             )
+        if k == 0 and domain.opening_renewable_availability and (
+            external is None or external.source != "captured_profile_with_native_variation" or external.event_ids
+        ):
+            raise ValueError("opening availability requires the native held profile without execution events")
+        if domain.research.separate_held_renewable_availability and external is not None and (
+            external.source != "captured_profile_with_native_variation" or external.event_ids
+        ):
+            raise ValueError("separate renewable availability requires the native held profile without execution events")
         validate_unified_observation(domain, k, observed)
         bus_index = {b: i for i, b in enumerate(domain.network.buses)} if external is not None else {}
         if external is not None:
@@ -124,6 +192,26 @@ class UnifiedSingleController:
                 )
         if not tube_contains(self.expected, self.state):
             raise ValueError("actual state left the retained certified continuation")
+        if renewable_packet is not None or self._renewable_packet is not None:
+            if (
+                proposal is not None or target_plan is not None or command_energy_bounds
+                or external is None or not isinstance(self.state, MultiDeviceState)
+                or (renewable_packet is not None and self._renewable_packet is not None)
+            ):
+                raise ValueError("renewable packet conflicts with the current minute's command source")
+            if renewable_packet is not None:
+                try:
+                    self._renewable_packet = prepare_renewable_packet(
+                        domain, self.plans[-1], self.state, k, renewable_packet, self._renewable_clock,
+                    )
+                except ValueError as error:
+                    proposal_failure = f"renewable packet not admitted: {error}"
+            if self._renewable_packet is not None:
+                return self._advance_renewable_packet(
+                    k, observed, target, external, self.state, renewable_revision, recorded_renewable_revisions,
+                )
+        if recorded_renewable_revisions:
+            raise ValueError("renewable revision evidence has no admitted packet")
         plan, reason = self.plans[-1], proposal_failure
         offset = k - plan.start_step
         disposition = "backup" if offset < len(plan.commands) else "terminal"
@@ -311,6 +399,7 @@ class UnifiedSingleController:
             context_id=domain.context_id,
             external=external,
             step_seconds=sample_step_seconds,
+            receiving_branches=domain.execution_receiving_branches if external else (),
         )
         if external is not None:
             after = simulation.device.samples[-1].state
@@ -335,7 +424,7 @@ class UnifiedSingleController:
             observed=observed,
             disposition=disposition,
             proposal_reason=reason,
-            plan_index=len(self.plans) if replacement else len(self.plans) - 1,
+            plan_index=self._archived_plans + len(self.plans) - int(replacement is None),
             plan_offset=offset,
             requested_p_mw=target[0],
             requested_q_mvar=target[1],
@@ -379,7 +468,7 @@ class UnifiedSingleController:
                     if simulation.failure:
                         raise ValueError(simulation.failure)
                     for item in violations:
-                        if item.constraint in ("boundary_load", "boundary_availability"):
+                        if item.constraint in ("boundary_load", "boundary_availability", "opening_availability"):
                             raise ObservationOutsideForecast(FAILURE_REASONS[item.constraint])
                 else:
                     violation = next(checks, None)
@@ -389,10 +478,16 @@ class UnifiedSingleController:
                         raise ValueError(simulation.failure)
                 if domain.protected_energy_schedule is not None:
                     domain.protected_energy_schedule.check_energy(k + 1, point_box(after))
-                if excursion is None and after == prepared.predicted_endpoint:
-                    # The admitted successor still contains the unchanged
-                    # physical endpoint; exogenous network checks above are
-                    # separate. Rebuilding its entire tail adds no guarantee.
+                nominal_successor = excursion is None and after == prepared.predicted_endpoint
+                retained_successor = (
+                    domain.research.retain_certified_external_successor
+                    and domain.finite_backup is not None
+                    and tube_contains(prepared.expected_next, after)
+                )
+                if nominal_successor or retained_successor:
+                    # Past excursions remain on the row. Actual path, boundary
+                    # measurements and protected energy have already passed;
+                    # containment retains the existing proof of the future tail.
                     row = row.model_copy(update={"external_continuation": "certified"})
                     self.steps[-1] = row
                     return row
@@ -432,6 +527,85 @@ class UnifiedSingleController:
                     }
                 )
             self.steps[-1] = row
+        return row
+
+    def _advance_renewable_packet(
+        self,
+        minute: int,
+        observed: SingleForecastEnvelope,
+        target: tuple[float, float],
+        external: ExternalCycle,
+        before: MultiDeviceState,
+        revise: Callable[[RenewableRevisionInput], RenewableHoldSchedule | None] | None,
+        replay: tuple[RenewableRevisionDecision, ...] | None,
+    ) -> UnifiedStep:
+        packet = self._renewable_packet
+        assert packet is not None
+        domain, plan = self.domain, self.plans[-1]
+        assert isinstance(domain.devices, MultiDeviceModel)
+        opening = minute == packet.start_minute
+        previous = self._last_held_external
+        if not opening and (
+            previous is None
+            or previous.source_sha256 != external.source_sha256
+            or previous.policy != external.policy
+            or previous.samples[-1] != external.samples[0]
+        ):
+            self.failure = "renewable packet has inconsistent measured inputs at the shared minute"
+            raise ValueError(self.failure)
+        try:
+            packet, decisions = revise_renewable_packet_minute(
+                packet, minute, domain.devices, external, self._renewable_clock, revise, replay,
+            )
+            simulation = execute_renewable_packet_minute(domain, packet, minute, before, external)
+        except ValueError as error:
+            self.failure = "renewable packet execution unproven: " + str(error)
+            raise ValueError(self.failure) from error
+        after = simulation.device.samples[-1].state
+        p, q = simulation.tracking_endpoint.pcc_p_mw, simulation.tracking_endpoint.pcc_q_mvar
+        assessed = simulation.tracking_endpoint.status == "certified"
+        deadline = minute + domain.response_steps if self.target is None or self.target != target else self.deadline
+        try:
+            if simulation.failure:
+                raise ValueError(simulation.failure)
+            check_renewable_packet_forecast(packet, minute, external)
+            if domain.protected_energy_schedule is not None:
+                domain.protected_energy_schedule.check_energy(minute + 1, point_box(after))
+        except ValueError as error:
+            self.failure = "renewable packet continuation unproven: " + str(error)
+        row = UnifiedStep(
+            step=minute,
+            before=before,
+            after=after,
+            observed=observed,
+            command=plan.commands[minute - plan.start_step],
+            disposition="economic",
+            plan_index=self._archived_plans + len(self.plans) - 1,
+            plan_offset=minute - plan.start_step,
+            requested_p_mw=target[0],
+            requested_q_mvar=target[1],
+            deadline_step=deadline,
+            pcc_p_mw=p,
+            pcc_q_mvar=q,
+            tracking_certified=(
+                assessed and p is not None and q is not None
+                and max(abs(p.low - target[0]), abs(p.high - target[0])) <= domain.p_band_mw
+                and max(abs(q.low - target[1]), abs(q.high - target[1])) <= domain.q_band_mvar
+            ),
+            tracking_committed=False if domain.records_tracking_commitments else None,
+            simulation=simulation,
+            renewable_packet_admission=packet.admission if opening else None,
+            renewable_revisions=decisions,
+            external_continuation="unproven" if self.failure else "certified",
+            external_failure=self.failure,
+        )
+        self.steps.append(row)
+        self.state = after
+        self.expected = point_box(after)
+        self.deadline = deadline
+        self.target = None if domain.records_tracking_commitments else target
+        self._last_held_external = external if opening else None
+        self._renewable_packet = packet if opening else None
         return row
 
 
@@ -552,6 +726,8 @@ def verify_unified_execution(evidence: UnifiedExecution) -> None:
             if row.simulation and not row.simulation.external
             else None,
             command_energy_bounds=row.command_energy_bounds,
+            renewable_packet=row.renewable_packet_admission.proposal if row.renewable_packet_admission else None,
+            recorded_renewable_revisions=row.renewable_revisions,
         )
         # Old results did not persist preparation details. Recompute their original
         # fields exactly; when details are present they must also match in full.

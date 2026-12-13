@@ -16,7 +16,7 @@ class PublicRecordMiddleware:
             await self.app(scope, receive, send)
             return
         start = None
-        chunks = []
+        chunks: list[bytes] = []
 
         async def publish(message: Message) -> None:
             nonlocal start

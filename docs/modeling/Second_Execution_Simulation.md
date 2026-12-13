@@ -31,6 +31,8 @@
 .venv\Scripts\python.exe -m tools.verify_execution_refinement --kind cluster --input cluster-evidence.json --output artifacts/cluster-refinement.json
 ```
 
+复算报告按采样网格给出末端能量残差。多设备轨迹取各套储能残差的最大值。没有储能的区域该项为零，仍校验功率、无功和记录的末态。
+
 工具记录输入 SHA-256、比较网格、样本数、有单位的容差、状态差、累计能量差及原记录末态一致性。默认能量比较容差为 `1e-12 MWh`；空执行记录不判通过。工具只验证原线性轨迹计算一致性，不重新证明原始安全证书或规划最优性，不修改历史输入。控制器回放负责重算完整证据。
 
 独立验证见 `tests/unit/resources/test_path_sampling.py`，两条执行链验证见 `tests/workflows/test_second_execution.py`。解析解下细化差为零是预期性质，不构成设备参数已确认、现场精度提高或频率暂态仿真的证据。

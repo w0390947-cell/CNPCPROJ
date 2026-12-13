@@ -10,6 +10,8 @@ from oilfield_energy.workflows.cluster_execution.api import (
     verify_cluster_continuation,
 )
 from oilfield_energy.workflows.cluster_execution.contracts import ClusterSafetyEvidence
+from oilfield_energy.workflows.cluster_execution import safety_certificates
+from oilfield_energy.workflows.cluster_execution.safety_verification import ContinuationVerifier
 from tests.support.cluster_safety import observed, safety_domain
 
 
@@ -110,6 +112,25 @@ def test_stored_task_history_is_verified_and_missing_legacy_history_is_explicit(
     legacy = ClusterSafetyEvidence.model_validate(raw)
     assert legacy.task_history is None
     assert replay_cluster_safety(legacy) == 1
+
+
+def test_reused_terminal_proof_checks_each_witness_digest(monkeypatch):
+    controller = ClusterSafetyController(safety_domain(0.5))
+    verify_terminal = safety_certificates.certify_terminal
+    calls = 0
+
+    def counted(domain, commands):
+        nonlocal calls
+        calls += 1
+        return verify_terminal(domain, commands)
+
+    monkeypatch.setattr(safety_certificates, "certify_terminal", counted)
+    verifier = ContinuationVerifier(controller.domain)
+    assert verifier.verify(controller.plan) == len(controller.plan.steps)
+    altered = controller.plan.model_copy(update={"terminal_proof_digest": "wrong"})
+    with pytest.raises(ValueError, match="terminal proof digest differs"):
+        verifier.verify(altered)
+    assert calls == 1
 
 
 def test_cached_candidate_cannot_ignore_a_changed_outstanding_commitment():

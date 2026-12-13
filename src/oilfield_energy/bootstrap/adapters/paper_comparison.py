@@ -1,13 +1,15 @@
 """Bind comparison metadata to the actual prepared planner and input."""
 
-from hashlib import sha256
 import json
+from hashlib import sha256
+
 from oilfield_energy.workflows.baseline_study.contracts import (
     StudyComparison,
     StudyInput,
 )
+
 from .baseline_inputs import recipe_case
-from .baseline_planner import candidate_for_study, candidate_configuration_parts
+from .baseline_planner import candidate_configuration_parts, candidate_for_study
 from .baseline_planner_contracts import PackagedStudyRecipe
 
 

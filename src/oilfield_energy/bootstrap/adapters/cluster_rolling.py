@@ -1,59 +1,60 @@
 """Numerical bridge for causal, synchronized cluster rolling execution."""
 
-from contextlib import nullcontext
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import replace
-from math import gcd, isclose, ceil
+from math import ceil, gcd, isclose
 
 import numpy as np
 from numpy.typing import NDArray
+from pydantic import JsonValue
 
-from oilfield_energy.admm import CoordinationWorkspace, run_admm_coordination
-from oilfield_energy.data import ProjectCase
 from oilfield_energy.kernel.observability import ExecutionObserver
-from oilfield_energy.hierarchy_types import (
-    ADMMConfig,
-    ADMMResult,
-    ClusterReference,
-    CommunicationConfig,
-)
-from oilfield_energy.model import OptimizationResult
 from oilfield_energy.modules.control.contracts import (
     DeviceCheckpoint,
     DynamicTrackingPolicy,
     PlantInputs,
 )
 from oilfield_energy.modules.dispatch.api import (
-    slice_coordination_calibration,
     cluster_import_tracking_margin,
+    slice_coordination_calibration,
 )
 from oilfield_energy.modules.dispatch.contracts import (
     CoordinationNetworkCalibration,
+    OptimizationResult,
     RegionalNetworkCandidate,
+    ReserveRecoveryTask,
     StorageReachabilityInput,
     StorageReachabilityPolicy,
-    ReserveRecoveryTask,
 )
-from oilfield_energy.planning_security import build_planning_security_trajectories
+from oilfield_energy.modules.dispatch.contracts_coordination import ADMMConfig
+from oilfield_energy.modules.studies.contracts import CommunicationConfig
 from oilfield_energy.workflows.cluster_execution.api import (
     executable_regional_plan,
     run_feedback_loop,
 )
 from oilfield_energy.workflows.cluster_execution.contracts import (
+    ClusterSafetyDomain,
+    ClusterSafetyEvidence,
     ExecutionPolicy,
     RegionalExecution,
     RollingProgress,
     RollingUpdate,
 )
+from oilfield_energy.workflows.cluster_execution.contracts_coordination import (
+    ADMMResult,
+    ClusterReference,
+)
+from oilfield_energy.workflows.simulation.contracts_numerical import ProjectCase
+from oilfield_energy.workflows.simulation.planning_security import (
+    build_planning_security_trajectories,
+)
 
+from .admm_coordination import CoordinationWorkspace, run_admm_coordination
 from .cluster_reactive import with_reactive_planning
 from .cluster_recovery import RegionalDiagnostics, solve_with_reference_recovery
 from .cluster_reserve import with_storage_reserves
 from .cluster_safety import ClusterSafetyPort, build_cluster_safety_domain
-from oilfield_energy.workflows.cluster_execution.contracts import (
-    ClusterSafetyDomain,
-    ClusterSafetyEvidence,
-)
 
 
 def copy_series(values: np.ndarray) -> NDArray[np.float64]:
@@ -79,10 +80,7 @@ def forecast_grid(case: ProjectCase, step: int) -> ProjectCase:
             replace(
                 mg,
                 **{
-                    key: {
-                        bus: values[indices].copy()
-                        for bus, values in getattr(mg, key).items()
-                    }
+                    key: {bus: values[indices].copy() for bus, values in getattr(mg, key).items()}
                     for key in (
                         "load_p_mw",
                         "load_q_mvar",
@@ -119,8 +117,7 @@ def window_case(
                 ),
                 **{
                     key: {
-                        bus: values[start:stop].copy()
-                        for bus, values in getattr(mg, key).items()
+                        bus: values[start:stop].copy() for bus, values in getattr(mg, key).items()
                     }
                     for key in (
                         "load_p_mw",
@@ -150,10 +147,7 @@ def reserve_forecast_tail(case: ProjectCase, horizon_end: int) -> ProjectCase:
             replace(
                 mg,
                 **{
-                    key: {
-                        bus: values[indices].copy()
-                        for bus, values in getattr(mg, key).items()
-                    }
+                    key: {bus: values[indices].copy() for bus, values in getattr(mg, key).items()}
                     for key in (
                         "load_p_mw",
                         "load_q_mvar",
@@ -182,21 +176,16 @@ def with_storage_reachability(
     start = float(case.time_hours[0] * 60)
     names = {mg.name for mg in case.microgrids}
     if (checkpoints and set(checkpoints) != names) or (start != 0 and not checkpoints):
-        raise ValueError(
-            "storage reachability requires all current regional checkpoints"
-        )
+        raise ValueError("storage reachability requires all current regional checkpoints")
     inputs = {}
     for mg in case.microgrids:
         st = mg.storage
         observed = checkpoints.get(mg.name)
         if observed is not None and (
             not isclose(observed.minute, start, rel_tol=0, abs_tol=1e-8)
-            or abs(observed.storage_energy_mwh - st.e_initial_mwh)
-            > policy.energy_tolerance_mwh
+            or abs(observed.storage_energy_mwh - st.e_initial_mwh) > policy.energy_tolerance_mwh
         ):
-            raise ValueError(
-                "storage checkpoint clock/energy differs from the planning boundary"
-            )
+            raise ValueError("storage checkpoint clock/energy differs from the planning boundary")
         inputs[mg.name] = StorageReachabilityInput(
             policy=policy,
             resource_id=mg.resource_id("storage", st.bus),
@@ -207,9 +196,7 @@ def with_storage_reachability(
             time_constant_minutes=dynamics.time_constant_minutes,
             ramp_mw_per_minute=dynamics.p_ramp_mw_per_minute,
             maximum_power_mw=st.p_max_mw,
-            initial_power_mw=observed.storage_power_mw
-            if observed is not None
-            else None,
+            initial_power_mw=observed.storage_power_mw if observed is not None else None,
             initial_energy_mwh=st.e_initial_mwh,
             minimum_energy_mwh=st.e_min_mwh,
             maximum_energy_mwh=st.e_max_mwh,
@@ -234,9 +221,7 @@ class RollingClusterEngine:
         policy: ExecutionPolicy,
         admm_config: ADMMConfig,
         communication_config: CommunicationConfig,
-        loss_calibration: Mapping[
-            str, CoordinationNetworkCalibration | Mapping[str, np.ndarray]
-        ]
+        loss_calibration: Mapping[str, CoordinationNetworkCalibration | Mapping[str, np.ndarray]]
         | None,
         solve_regions: Callable[
             [ProjectCase, ClusterReference],
@@ -244,7 +229,7 @@ class RollingClusterEngine:
         ],
         progress: Callable[[str], None],
         rolling_progress: Callable[[RollingProgress], None] | None = None,
-        live: Callable[[dict], None] | None = None,
+        live: Callable[[dict[str, JsonValue]], None] | None = None,
         diagnose_regions: RegionalDiagnostics | None = None,
         trace: ExecutionObserver | None = None,
     ):
@@ -314,9 +299,7 @@ class RollingClusterEngine:
         if self.safety is not None:
             return self.safety.evidence()
         if self.safety_domain is not None:
-            return ClusterSafetyEvidence(
-                domain=self.safety_domain, failure=self.safety_failure
-            )
+            return ClusterSafetyEvidence(domain=self.safety_domain, failure=self.safety_failure)
         return None
 
     def _sync_safety(self) -> None:
@@ -359,7 +342,7 @@ class RollingClusterEngine:
                 status="unknown",
                 reason="经济重规划未成功：" + str(exc),
             )
-        if self.safety is not None and not update.adopted:
+        if not update.adopted:
             # Economic failure never discards a previously certified continuation.
             self.safety.plans = {}
             return update.model_copy(
@@ -387,11 +370,7 @@ class RollingClusterEngine:
         if self.storage_enabled and reserve is not None and delivery is not None:
             self._observe_recovery(start)
             deadline = max(
-                (
-                    t.deadline_minute
-                    for t in self.reserve_tasks.values()
-                    if t.status != "recovered"
-                ),
+                (t.deadline_minute for t in self.reserve_tasks.values() if t.status != "recovered"),
                 default=start,
             )
             horizon_end = max(
@@ -404,19 +383,11 @@ class RollingClusterEngine:
         terminals: dict[str, float] = {}
         for mg in self.case.microgrids:
             ahead = self.day_ahead.get(mg.name)
-            if (
-                ahead is None
-                or not executable_regional_plan(ahead)
-                or not ahead.storage_energy_mwh
-            ):
+            if ahead is None or not executable_regional_plan(ahead) or not ahead.storage_energy_mwh:
                 reason = ahead.reason if ahead is not None else "缺少日前区域计划"
                 if ahead is not None and not reason:
-                    reason = "; ".join(
-                        c.label for c in ahead.checks if c.status != "passed"
-                    )
-                raise ValueError(
-                    f"{mg.name} 无合格日前电量轨迹，无法确定滚动末端目标：{reason}"
-                )
+                    reason = "; ".join(c.label for c in ahead.checks if c.status != "passed")
+                raise ValueError(f"{mg.name} 无合格日前电量轨迹，无法确定滚动末端目标：{reason}")
             energy_times = (
                 np.arange(len(ahead.storage_energy_mwh))
                 * self.original_case.assumptions.dt_hours
@@ -431,9 +402,7 @@ class RollingClusterEngine:
                 <= terminals[mg.name]
                 <= mg.storage.e_max_mwh + tolerance
             ):
-                raise ValueError(
-                    f"{mg.name} day-ahead terminal energy exceeds physical bounds"
-                )
+                raise ValueError(f"{mg.name} day-ahead terminal energy exceeds physical bounds")
             terminals[mg.name] = min(
                 mg.storage.e_max_mwh, max(mg.storage.e_min_mwh, terminals[mg.name])
             )
@@ -446,30 +415,26 @@ class RollingClusterEngine:
             len(self.original_case.time_hours) - 1,
         )
         previous_p = {
-            n: float(self.original_admm.p_references_mw[n][original_index])
-            for n in self.names
+            n: float(self.original_admm.p_references_mw[n][original_index]) for n in self.names
         }
         previous_q = {
-            n: float(self.original_admm.q_references_mvar[n][original_index])
-            for n in self.names
+            n: float(self.original_admm.q_references_mvar[n][original_index]) for n in self.names
         }
         if self.updates:
             raise RuntimeError("a rolling engine cannot be reused")
         # Previous target means the target issued by the immediately preceding
         # window for this time, not a hindsight replacement of past commands.
         previous_source = "day_ahead_admm"
-        if self.last_reference is not None and (
-            start - self.last_start
-        ) // self.last_step < len(self.last_reference.p_references_mw[self.names[0]]):
+        if self.last_reference is not None and (start - self.last_start) // self.last_step < len(
+            self.last_reference.p_references_mw[self.names[0]]
+        ):
             previous_source = "preceding_rolling_admm"
             offset = (start - self.last_start) // self.last_step
             previous_p = {
-                n: float(self.last_reference.p_references_mw[n][offset])
-                for n in self.names
+                n: float(self.last_reference.p_references_mw[n][offset]) for n in self.names
             }
             previous_q = {
-                n: float(self.last_reference.q_references_mvar[n][offset])
-                for n in self.names
+                n: float(self.last_reference.q_references_mvar[n][offset]) for n in self.names
             }
         evidence = RollingUpdate(
             start_minute=start,
@@ -478,9 +443,7 @@ class RollingClusterEngine:
             status="unknown",
             reserve_tasks=tuple(self.reserve_tasks.values()),
             initial_energy_mwh=dict(self.energies),
-            initial_storage_power_mw={
-                n: s.storage_power_mw for n, s in self.checkpoints.items()
-            },
+            initial_storage_power_mw={n: s.storage_power_mw for n, s in self.checkpoints.items()},
             initial_reactive_mvar={
                 n: dict(s.reactive_power_mvar) for n, s in self.checkpoints.items()
             },
@@ -533,22 +496,17 @@ class RollingClusterEngine:
                 evidence = evidence.model_copy(
                     update={
                         "terminal_target_mwh": {
-                            m.name: m.storage.terminal_energy_mwh
-                            for m in window.microgrids
+                            m.name: m.storage.terminal_energy_mwh for m in window.microgrids
                         },
-                        "reserve_up_mw": {
-                            n: r.up_mw for n, r in window.storage_reserves.items()
-                        },
+                        "reserve_up_mw": {n: r.up_mw for n, r in window.storage_reserves.items()},
                         "reserve_down_mw": {
                             n: r.down_mw for n, r in window.storage_reserves.items()
                         },
                         "reserve_energy_floor_mwh": {
-                            n: r.energy_floor_mwh
-                            for n, r in window.storage_reserves.items()
+                            n: r.energy_floor_mwh for n, r in window.storage_reserves.items()
                         },
                         "reserve_energy_ceiling_mwh": {
-                            n: r.energy_ceiling_mwh
-                            for n, r in window.storage_reserves.items()
+                            n: r.energy_ceiling_mwh for n, r in window.storage_reserves.items()
                         },
                     }
                 )
@@ -556,9 +514,7 @@ class RollingClusterEngine:
                 window = self.safety.planning_case(window)
             if self.policy.reactive_planning is not None:
                 if self.policy.dynamic_tracking is None:
-                    raise ValueError(
-                        "reactive planning requires explicit response dynamics"
-                    )
+                    raise ValueError("reactive planning requires explicit response dynamics")
                 window = with_reactive_planning(
                     window,
                     policy=self.policy.reactive_planning,
@@ -569,9 +525,7 @@ class RollingClusterEngine:
                 )
             if self.policy.storage_reachability is not None:
                 if self.policy.dynamic_tracking is None:
-                    raise ValueError(
-                        "storage reachability requires explicit response dynamics"
-                    )
+                    raise ValueError("storage reachability requires explicit response dynamics")
                 window = with_storage_reachability(
                     window,
                     policy=self.policy.storage_reachability,
@@ -583,9 +537,7 @@ class RollingClusterEngine:
             security = build_planning_security_trajectories(window, list(self.names))
             indices = np.minimum(
                 len(self.original_case.time_hours) - 1,
-                np.floor(
-                    window.time_hours / self.original_case.assumptions.dt_hours
-                ).astype(int),
+                np.floor(window.time_hours / self.original_case.assumptions.dt_hours).astype(int),
             )
             losses = (
                 None
@@ -594,10 +546,7 @@ class RollingClusterEngine:
                     name: (
                         slice_coordination_calibration(row, tuple(map(int, indices)))
                         if isinstance(row, CoordinationNetworkCalibration)
-                        else {
-                            key: copy_series(values[indices])
-                            for key, values in row.items()
-                        }
+                        else {key: copy_series(values[indices]) for key, values in row.items()}
                     )
                     for name, row in self.loss_calibration.items()
                 }
@@ -610,7 +559,11 @@ class RollingClusterEngine:
             ) -> ADMMResult:
                 if self.trace is not None:
                     self.trace.handoff("rolling", "admm", "model_inputs", minute=start)
-                with self.trace.span("admm", minute=start) if self.trace is not None else nullcontext():
+                with (
+                    self.trace.span("admm", minute=start)
+                    if self.trace is not None
+                    else nullcontext()
+                ):
                     return run_admm_coordination(
                         replace(
                             window,
@@ -621,9 +574,7 @@ class RollingClusterEngine:
                             ),
                         ),
                         self.names,
-                        admm_config=replace(
-                            self.admm_config, aggregate_pf_margin_mvar=margin
-                        ),
+                        admm_config=replace(self.admm_config, aggregate_pf_margin_mvar=margin),
                         communication_config=self.communication_config,
                         p_grid_security_floors_mw={
                             n: security[n].effective_floor_mw for n in self.names
@@ -647,9 +598,7 @@ class RollingClusterEngine:
                 diagnose_regions=self.diagnose_regions,
                 storage_enabled=self.storage_enabled,
             )
-            evidence = evidence.model_copy(
-                update={"reference_recovery": recovered.report}
-            )
+            evidence = evidence.model_copy(update={"reference_recovery": recovered.report})
             if recovered.payload is None:
                 return evidence.model_copy(update={"reason": recovered.report.reason})
             reference, plans = recovered.payload.reference, recovered.payload.plans
@@ -658,12 +607,10 @@ class RollingClusterEngine:
                     "admm_iterations": len(reference.history),
                     "coordination_quality": reference.quality_budgets,
                     "p_target_mw": {
-                        n: tuple(map(float, reference.p_references_mw[n]))
-                        for n in self.names
+                        n: tuple(map(float, reference.p_references_mw[n])) for n in self.names
                     },
                     "q_target_mvar": {
-                        n: tuple(map(float, reference.q_references_mvar[n]))
-                        for n in self.names
+                        n: tuple(map(float, reference.q_references_mvar[n])) for n in self.names
                     },
                 }
             )
@@ -674,9 +621,7 @@ class RollingClusterEngine:
                         n: r.optimization_quality for n, (r, _) in plans.items()
                     },
                     "ac_recovery": {
-                        n: r.ac_recovery
-                        for n, (r, _) in plans.items()
-                        if r.ac_recovery is not None
+                        n: r.ac_recovery for n, (r, _) in plans.items() if r.ac_recovery is not None
                     },
                 }
             )
@@ -712,37 +657,37 @@ class RollingClusterEngine:
                 }
             )
         except (ValueError, RuntimeError, FloatingPointError) as exc:
-            return evidence.model_copy(
-                update={"reason": f"滚动更新失败，停止采用：{exc}"}
-            )
+            return evidence.model_copy(update={"reason": f"滚动更新失败，停止采用：{exc}"})
 
     def advance(self, start: int, end: int) -> dict[str, float]:
         if self.safety is None:
-            raise RuntimeError(
-                "cluster safety initialization failed: " + self.safety_failure
-            )
+            raise RuntimeError("cluster safety initialization failed: " + self.safety_failure)
         try:
             for minute in range(start, end):
                 if minute != self.safety.controller.minute:
-                    raise ValueError(
-                        "joint safety clock differs from rolling execution"
-                    )
+                    raise ValueError("joint safety clock differs from rolling execution")
                 try:
-                    self.safety.advance(
-                        "采用保留的认证后续策略" if not self.safety.plans else ""
-                    )
+                    self.safety.advance("采用保留的认证后续策略" if not self.safety.plans else "")
                 finally:
                     controller = self.safety.controller
                     if controller.minute == minute + 1:
                         self._sync_safety()
                         if self.live is not None:
-                            self.live({
-                                "kind": "cluster_cycle", "minute": controller.minute,
-                                "step": controller.steps[-1].model_dump(mode="json"),
-                                "pcc": {n: list(self.safety.outputs[n][minute]) for n in self.names
-                                        if len(self.safety.outputs[n]) > minute},
-                                "tasks": [t.model_dump(mode="json") for t in controller.tasks.values()],
-                            })
+                            self.live(
+                                {
+                                    "kind": "cluster_cycle",
+                                    "minute": controller.minute,
+                                    "step": controller.steps[-1].model_dump(mode="json"),
+                                    "pcc": {
+                                        n: list(self.safety.outputs[n][minute])
+                                        for n in self.names
+                                        if len(self.safety.outputs[n]) > minute
+                                    },
+                                    "tasks": [
+                                        t.model_dump(mode="json") for t in controller.tasks.values()
+                                    ],
+                                }
+                            )
         except (ValueError, RuntimeError, FloatingPointError) as exc:
             self.safety.controller.failure = str(exc)
             raise
@@ -760,20 +705,30 @@ class RollingClusterEngine:
 
     def run(self) -> None:
         if self.live is not None and self.safety_domain is not None:
-            self.live({
-                "kind": "cluster_initial", "total": self.total,
-                "domain": self.safety_domain.model_dump(mode="json"),
-                "policy": self.policy.model_dump(mode="json"),
-                "observations": [c.model_dump(mode="json") for c in self.reserve_observations],
-                "tasks": [t.model_dump(mode="json") for t in self.reserve_tasks.values()],
-            })
-        def publish_window(update: RollingUpdate) -> None:
-            if self.live is not None:
-                self.live({
-                    "kind": "cluster_window", "window": update.model_dump(mode="json"),
+            self.live(
+                {
+                    "kind": "cluster_initial",
+                    "total": self.total,
+                    "domain": self.safety_domain.model_dump(mode="json"),
+                    "policy": self.policy.model_dump(mode="json"),
                     "observations": [c.model_dump(mode="json") for c in self.reserve_observations],
                     "tasks": [t.model_dump(mode="json") for t in self.reserve_tasks.values()],
-                })
+                }
+            )
+
+        def publish_window(update: RollingUpdate) -> None:
+            if self.live is not None:
+                self.live(
+                    {
+                        "kind": "cluster_window",
+                        "window": update.model_dump(mode="json"),
+                        "observations": [
+                            c.model_dump(mode="json") for c in self.reserve_observations
+                        ],
+                        "tasks": [t.model_dump(mode="json") for t in self.reserve_tasks.values()],
+                    }
+                )
+
         self.updates = run_feedback_loop(
             total_minutes=self.total,
             policy=self.policy,

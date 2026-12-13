@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import type { SimulationResult } from '@/lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import { SingleLineDiagram } from '@/shared/ui/single-line-diagram';
 import styles from './topology.module.css';
 

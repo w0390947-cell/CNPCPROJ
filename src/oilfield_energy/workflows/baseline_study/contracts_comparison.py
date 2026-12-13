@@ -1,10 +1,12 @@
 # pyright: strict
 """Explicit comparison provenance, separate from immutable execution records."""
 
-from typing import Literal
-from hashlib import sha256
 import json
+from hashlib import sha256
+from typing import Literal
+
 from pydantic import Field, JsonValue, model_validator
+
 from .contracts_experiment import ExperimentValue, Profile
 
 

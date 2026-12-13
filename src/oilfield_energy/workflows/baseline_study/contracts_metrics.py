@@ -2,22 +2,24 @@
 """Whole-run paper metrics with explicit missing-cost and comparison status."""
 
 from typing import Literal
+
 from pydantic import (
     Field,
-    model_validator,
-    model_serializer,
-    SerializerFunctionWrapHandler,
     GetJsonSchemaHandler,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
 )
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
-from .contracts_experiment import ExperimentValue
-from .contracts_assessment import PaperAssessment, PairedCostSubset
+
+from .contracts_assessment import PairedCostSubset, PaperAssessment
 from .contracts_comparison import ComparisonIdentity, PairedComparisonSource
+from .contracts_experiment import ExperimentValue
 from .contracts_service_metrics import (
-    ServiceAssessment,
-    PairedServiceThreshold,
     SERVICE_THRESHOLDS,
+    PairedServiceThreshold,
+    ServiceAssessment,
 )
 
 

@@ -2,7 +2,7 @@
 
 import { storageEnergy } from '@/shared/lib/device-energy';
 import { useMemo, useState, type ReactNode } from 'react';
-import type { SimulationResult } from '@/lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import type { LiveInitial } from '@/shared/api/simulation-live';
 import styles from '@/shared/ui/result-panel.module.css';
 import { NetworkTopology } from './network-topology';

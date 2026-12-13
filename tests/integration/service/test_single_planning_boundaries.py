@@ -3,9 +3,11 @@ from math import sqrt
 
 import pytest
 
+from oilfield_energy.bootstrap.adapters import single_interval
 from oilfield_energy.bootstrap.adapters.single_fleet_execution import preview_fleet
 from oilfield_energy.bootstrap.adapters.single_fleet_input import profile_load_events
 from oilfield_energy.modules.power_flow.api import DailyPowerFactorLine
+from oilfield_energy.modules.dispatch.contracts import IntervalNoSolution, UncertifiedIntervalPlan
 from oilfield_energy.modules.studies.contracts import (
     RandomExecutionEvent,
     ScenarioEvent,
@@ -20,7 +22,7 @@ from tests.integration.service.test_fleet_submission import (
 )
 
 
-def run(case, *, storage=False, wind_error=0, load_error=0, single_solve_seconds=None):
+def run(case, *, storage=False, wind_error=0, load_error=0, single_solve_seconds=None, single_objective=None):
     return run_simulation(
         ResearchSimulationRequest(
             region="A",
@@ -28,7 +30,7 @@ def run(case, *, storage=False, wind_error=0, load_error=0, single_solve_seconds
             storage_enabled=storage,
             sample_step_seconds=10,
             disturbance={"load_fraction": load_error, "renewable_fraction": wind_error},
-            solver={"single_solve_seconds": single_solve_seconds},
+            solver={"single_solve_seconds": single_solve_seconds, "single_objective": single_objective},
         ),
         input_case=case,
     )
@@ -111,10 +113,23 @@ def test_measured_generation_above_firm_forecast_has_a_structured_result():
     result = run(case, wind_error=0.1)
     execution = result.single_execution
     assert execution.initial_network.startup.certified
-    assert execution.initial_state.active_power_mw["wind_0"] == 0.46528166
-    assert execution.completed_minutes == 0 and "wind_0" in execution.unified.reason
+    initial_mw = execution.initial_state.active_power_mw["wind_0"]
+    assert initial_mw == 0.46528166
+    domain = execution.unified.domain
+    opening = domain.opening_renewable_availability["wind_0"]
+    wind = next(resource for resource in domain.devices.resources if resource.resource_id == "wind_0")
+    minimum_end_mw = max(
+        initial_mw - wind.ramp_p_mw,
+        initial_mw + wind.alpha_p * (wind.p.low - initial_mw),
+    )
+    assert opening.start_mw >= initial_mw
+    assert opening.end_mw < minimum_end_mw
+    assert execution.completed_minutes == 0
+    assert "infeasible" in execution.unified.reason
+    result = type(result).model_validate_json(result.model_dump_json())
     assert check(result, "SINGLE_CYCLE_TRACKING").assessment_status == "not_computed"
     assert check(result, "SINGLE_SAFETY_CONTINUATION").assessment_status == "unknown"
+    assert not result.executive_summary.overall_passed
 
 
 def test_curtailed_standby_is_certified_for_all_minutes():
@@ -164,14 +179,43 @@ def test_purchase_cost_integrates_the_ramp_and_exposes_solver_bounds():
     )
 
 
-def test_custom_budget_reaches_each_rolling_solve():
+@pytest.mark.parametrize("single_objective", [None, "purchased_energy"])
+def test_custom_budget_reaches_each_rolling_solve(single_objective):
     budgets = (20.5, 60, 120)
-    result = run(passive(), single_solve_seconds=budgets)
+    result = run(passive(), single_solve_seconds=budgets, single_objective=single_objective)
     quality = result.computation_quality
     assert quality.policy.solve_seconds == budgets
     assert quality.reference_optimizations["optimized"][0].attempts[0].budget_seconds == budgets[0]
     assert set(quality.rolling_optimizations) == {0, 15, 30, 45}
     assert all(row.attempts[0].budget_seconds == budgets[0] for row in quality.rolling_optimizations.values())
+    if single_objective == "purchased_energy":
+        assert result.execution_bill.metered_minutes == 60
+        assert all(row.attempts[0].objective_mwh == pytest.approx(.5, abs=1e-4)
+                   for row in quality.rolling_optimizations.values())
+
+
+def test_optional_cost_refinement_does_not_discard_certified_purchase_plan(monkeypatch):
+    original = single_interval.solve_intervals
+    secondary_budgets = []
+
+    def solve(inputs, **kwargs):
+        if inputs.purchase_energy_limit_mwh is not None:
+            secondary_budgets.append(inputs.solver_seconds)
+            raise IntervalNoSolution("timelimit")
+        return original(inputs, **kwargs)
+
+    monkeypatch.setattr(single_interval, "solve_intervals", solve)
+    result = run(passive(), single_objective="purchased_energy", single_solve_seconds=(15, 25, 45))
+    assert result.execution_bill.metered_minutes == 60
+    quality = result.computation_quality
+    reference, = quality.reference_optimizations["optimized"]
+    records = (reference, *quality.rolling_optimizations.values())
+    assert len(secondary_budgets) == len(records) == 5
+    for remaining, record in zip(secondary_budgets, records, strict=True):
+        selected = record.attempts[record.selected_attempt - 1]
+        assert selected.feasible
+        assert selected.secondary_status == "rejected"
+        assert 0 < remaining <= selected.budget_seconds
 
 
 @pytest.mark.parametrize("wind_error", [0, 0.01])
@@ -332,6 +376,29 @@ def test_failed_planning_and_unexecuted_ac_have_separate_status():
     )
     assert check(result, "REFERENCE_PLAN").assessment_status == "unknown"
     assert check(result, "AC_NETWORK").assessment_status == "not_computed"
+
+
+def test_economic_fallback_executes_through_service_after_reference_failure(monkeypatch):
+    def unavailable(*args, **kwargs):
+        raise UncertifiedIntervalPlan("reference timed out", ac_assessed=False, budget_exhausted=True)
+
+    monkeypatch.setattr(single_interval.IntervalNumericalPorts, "propose_with_network", unavailable)
+    result = run(mixed_storage_profile(), storage=True, single_objective="purchased_energy")
+    execution = result.single_execution
+    proof = execution.unified
+    assert proof.domain.finite_backup.source == "linear_ac_dispatch"
+    assert execution.completed_minutes == 60
+    assert all(row.tracking_committed is False for row in proof.steps)
+    assert proof.tracking_status in {"not_assessed", "not_applicable"}
+    assert check(result, "SINGLE_SAFETY_CONTINUATION").passed
+    assert check(result, "SINGLE_HARD_TASK").passed
+    assert check(result, "REFERENCE_PLAN").assessment_status == "unknown"
+    assert {window.reason for window in proof.planning_windows} == {"reference timed out"}
+    assert result.execution_bill.metered_minutes == 60
+    assert result.execution_bill.full_period_purchased_mwh > 0
+    restored = type(result).model_validate_json(result.model_dump_json())
+    assert restored.single_execution.unified.domain.finite_backup == proof.domain.finite_backup
+    assert restored.execution_bill == result.execution_bill
 
 
 def test_midnight_clock_minutes_select_only_the_following_day():

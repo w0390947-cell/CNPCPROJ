@@ -4,25 +4,17 @@ No ClusterSafetyController is created. The independent experiment methods own
 task admission. The planner sees captured forecasts and the current frame only.
 """
 
-from collections.abc import Mapping, Iterator, Callable
+import json
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
-from time import perf_counter
 from dataclasses import asdict, replace
 from hashlib import sha256
-import json
 from math import gcd
+from time import perf_counter
 
 import numpy as np
+from threadpoolctl import threadpool_limits  # pyright: ignore[reportMissingTypeStubs]
 
-from oilfield_energy.admm import run_admm_coordination, CoordinationWorkspace
-from oilfield_energy.data import ProjectCase
-from oilfield_energy.hierarchy_types import (
-    ADMMConfig,
-    ADMMResult,
-    ClusterReference,
-    CommunicationConfig,
-)
-from oilfield_energy.planning_security import build_planning_security_trajectories
 from oilfield_energy.modules.control.contracts import DeviceCheckpoint
 from oilfield_energy.modules.dispatch.api import cluster_import_tracking_margin
 from oilfield_energy.modules.dispatch.contracts import (
@@ -30,7 +22,9 @@ from oilfield_energy.modules.dispatch.contracts import (
     RegionalNetworkCandidate,
     ReserveRecoveryTask,
 )
+from oilfield_energy.modules.dispatch.contracts_coordination import ADMMConfig
 from oilfield_energy.modules.resources.contracts import TubeCommand
+from oilfield_energy.modules.studies.contracts import CommunicationConfig
 from oilfield_energy.workflows.baseline_study.contracts import (
     CandidateProposal,
     Frame,
@@ -44,15 +38,24 @@ from oilfield_energy.workflows.cluster_execution.contracts import (
     ClusterSafetyDomain,
     RegionalCalibrationFeedback,
 )
+from oilfield_energy.workflows.cluster_execution.contracts_coordination import (
+    ADMMResult,
+    ClusterReference,
+)
+from oilfield_energy.workflows.simulation.contracts_numerical import ProjectCase
+from oilfield_energy.workflows.simulation.planning_security import (
+    build_planning_security_trajectories,
+)
 
+from .admm_coordination import CoordinationWorkspace, run_admm_coordination
 from .baseline_planner_contracts import HierarchicalPlannerSettings
 from .cluster_execution import (
     RegionalPlanRequest,
-    realize_regional_plan,
     diagnose_regional_reference,
+    realize_regional_plan,
 )
-from .cluster_recovery import RegionalPlans, solve_with_reference_recovery
 from .cluster_reactive import with_reactive_planning
+from .cluster_recovery import RegionalPlans, solve_with_reference_recovery
 from .cluster_reserve import with_storage_reserves
 from .cluster_rolling import (
     forecast_grid,
@@ -61,7 +64,6 @@ from .cluster_rolling import (
     with_storage_reachability,
 )
 from .cluster_safety import build_cluster_safety_domain, firm_planning_case
-from threadpoolctl import threadpool_limits
 
 
 def planner_domain(
@@ -107,12 +109,12 @@ def candidate_configuration_parts(
                 (
                     {"coordination_ablation"}
                     if settings.coordination_ablation == "full"
-                    else set()
+                    else set[str]()
                 )
                 | (
                     {"minute_reference_tracking"}
                     if not settings.minute_reference_tracking
-                    else set()
+                    else set[str]()
                 )
             )
         ),
@@ -233,11 +235,11 @@ class HierarchicalCandidate:
                     replace(
                         mg,
                         load_p_mw={
-                            b: v.copy() * (1 + release.load_fraction)
+                            b: np.multiply(v.copy(), 1 + release.load_fraction)
                             for b, v in mg.load_p_mw.items()
                         },
                         load_q_mvar={
-                            b: v.copy() * (1 + release.load_fraction)
+                            b: np.multiply(v.copy(), 1 + release.load_fraction)
                             for b, v in mg.load_q_mvar.items()
                         },
                     )

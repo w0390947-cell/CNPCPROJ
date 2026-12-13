@@ -1,12 +1,42 @@
 """Bounded SLSQP proposal for continuous startup P/Q controls."""
 
-from scipy.optimize import minimize
+from collections.abc import Callable, Sequence
+from typing import Protocol, cast
+
+import numpy as np
+from numpy.typing import NDArray
+from scipy import optimize  # pyright: ignore[reportMissingTypeStubs]
+
+Vector = NDArray[np.float64]
 
 
-def search_startup_point(seed, bounds, margins):
+class _SearchResult(Protocol):
+    x: Vector
+    message: str
+
+
+class _Minimize(Protocol):
+    def __call__(
+        self,
+        objective: Callable[[Vector], float],
+        seed: list[float],
+        *,
+        method: str,
+        bounds: list[tuple[float | None, float]],
+        constraints: list[dict[str, str | Callable[[Vector], Vector]]],
+        options: dict[str, int | float],
+    ) -> _SearchResult: ...
+
+
+def search_startup_point(
+    seed: Vector,
+    bounds: Sequence[tuple[float, float]],
+    margins: Callable[[Vector], Vector],
+) -> tuple[Vector, str, dict[str, float]]:
     # Maximize the minimum normalized planning margin. A negative slack allows
     # an infeasible starting guess; a zero slack permits boundary solutions.
     settings = {"max_iterations": 100, "ftol": 1e-10, "normalized_slack_cap": 1e-4}
+    minimize = cast(_Minimize, optimize.minimize)  # pyright: ignore[reportUnknownMemberType]
     result = minimize(
         lambda x: -x[-1],
         [*seed, 0.0],

@@ -1,6 +1,6 @@
 'use client';
 import { useState, type ReactNode } from 'react';
-import type { SimulationResult } from '@/lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import type { SingleInitialPreview } from '@/shared/api/generated/research-case';
 import type { LiveCycle, LiveInitial } from '../../shared/api/simulation-live';
 import { ConditionsNetwork } from './conditions-network';

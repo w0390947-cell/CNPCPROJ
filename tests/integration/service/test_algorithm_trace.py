@@ -1,9 +1,9 @@
 import pytest
 
 from oilfield_energy.live_journal import LiveJournal, read_live
-from oilfield_energy.misocp_model import _optimize_model
 from oilfield_energy.modules.dispatch.adapters.interval_scip import _solve
 from oilfield_energy.modules.dispatch.adapters.interval_trace import IntervalTrace
+from oilfield_energy.modules.dispatch.adapters.misocp_execution import optimize_misocp_model
 from oilfield_energy.modules.dispatch.contracts import IntervalNoSolution
 from oilfield_energy.runtime.algorithm_trace import AlgorithmTrace, AlgorithmTraceBatch
 
@@ -25,10 +25,10 @@ def test_solver_records_active_boundary_and_closes_on_error(tmp_path, fails):
         with trace.span("rolling", minute=15, region="SC"), pytest.raises(
             RuntimeError, match="SCIP numerical solve failed"
         ):
-            _optimize_model(Solver(), trace, "misocp")
+            optimize_misocp_model(Solver(), trace, "misocp")
     else:
         with trace.span("rolling", minute=15, region="SC"):
-            _optimize_model(Solver(), trace, "misocp")
+            optimize_misocp_model(Solver(), trace, "misocp")
     events = AlgorithmTraceBatch.model_validate(
         read_live(tmp_path, channel="algorithm")
     ).events

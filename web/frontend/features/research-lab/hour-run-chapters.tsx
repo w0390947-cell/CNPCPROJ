@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import type { JobStatus } from '@/lib/simulation-api';
+import type { JobStatus } from '@/shared/api/simulation-client';
 import type { HourStudyResult } from '@/shared/api/generated/research-case';
 import { SingleLineDiagram } from '@/shared/ui/single-line-diagram';
 import { researchApi, type HourRunSnapshot } from './client';

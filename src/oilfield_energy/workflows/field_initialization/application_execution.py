@@ -4,6 +4,8 @@ from collections.abc import Callable
 from datetime import datetime
 from time import monotonic
 
+from oilfield_energy.modules.resources.contracts import TubeBox
+
 from .contracts import InitializationFailure
 from .contracts_execution import (
     ConfirmedBoundary,
@@ -164,6 +166,9 @@ class ReportExecution:
                         "Confirmation expired during model validation",
                     )
                     assert ctx.snapshot is not None
+                    expected = e.prepared.expected_next
+                    if not isinstance(expected, TubeBox):
+                        raise InitializationFailure("MODEL_UNSUPPORTED", "Cycle confirmation requires a single storage enclosure")
                     boundary = ConfirmedBoundary(
                         state_box=state_box,
                         state_evidence_ref=f"physical-reachability-and-measurement:{e.command_batch_id}"
@@ -172,7 +177,7 @@ class ReportExecution:
                         timed_continuation=e.timed_proof,
                         snapshot=ctx.snapshot,
                         state=actual,
-                        expected=e.prepared.expected_next,
+                        expected=expected,
                         last_cycle_id=p.cycle_id,
                     )
                     ledger = ctx.ledger.model_copy(

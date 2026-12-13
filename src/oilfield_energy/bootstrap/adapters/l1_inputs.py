@@ -12,6 +12,7 @@ from oilfield_energy.workflows.literature_service.contracts import (
     L1NetworkCase,
     L1Request,
 )
+
 from .baseline_inputs import recipe_case
 from .baseline_planner import planner_domain
 from .experiment_inputs import scenario_recipe

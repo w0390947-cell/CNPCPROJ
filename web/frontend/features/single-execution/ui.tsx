@@ -153,8 +153,9 @@ function SingleExecutionFeedback({ execution: e }: { execution: SingleExecution 
                       : u.tracking_status === 'not_applicable' ? '不适用' : '尚无到期证据'}
                 </td>
                 <td className={panel.tableText}>
-                  已执行周期末，有功 ±{u.domain.p_band_mw} MW、无功 ±
-                  {u.domain.q_band_mvar} Mvar
+                  {u.domain.finite_purchase_dispatch
+                    ? '本次执行有限购电计划。'
+                    : `已执行周期末，有功 ±${u.domain.p_band_mw} MW、无功 ±${u.domain.q_band_mvar} Mvar`}
                 </td>
               </tr>
             </tbody>
@@ -164,12 +165,14 @@ function SingleExecutionFeedback({ execution: e }: { execution: SingleExecution 
             {backup} 次，原目标反馈续接 {retained} 次，安全终态保持 {terminal}{' '}
             次。
           </p>
-          <p>
-            原目标优先；同目标获证候选先比较指令干预量，再比较预测成本。
-            已接纳目标中记录分配试验 {allocationTrials.length}{' '}
-            次，多资源反馈执行 {sharedFeedback} 次。
-            有限构造未获证不等于物理不可达。
-          </p>
+          {!u.domain.finite_purchase_dispatch && (
+            <p>
+              原目标优先；同目标获证候选先比较指令干预量，再比较预测成本。
+              已接纳目标中记录分配试验 {allocationTrials.length}{' '}
+              次，多资源反馈执行 {sharedFeedback} 次。
+              有限构造未获证不等于物理不可达。
+            </p>
+          )}
           <section className={panel.subsection}>
             <h3>保证前提与反馈证据</h3>
             <div className={panel.assumptions}>

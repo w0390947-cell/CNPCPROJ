@@ -65,7 +65,7 @@ def refine_available_path(
             )
             previous = p
         errors = {key: abs(float(value) - ends[key]) for key, value in energy.items()}
-        update = {"step_seconds": step, "samples": tuple(samples)}
+        update: dict[str, object] = {"step_seconds": step, "samples": tuple(samples)}
         if isinstance(original, MultiDevicePathTrace):
             update["storage"] = {
                 key: entry.model_copy(update={"endpoint_energy_error_mwh": errors[key]})

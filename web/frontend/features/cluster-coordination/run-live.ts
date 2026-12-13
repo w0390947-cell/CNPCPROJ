@@ -1,6 +1,6 @@
 import { sameStorageState } from '@/shared/lib/device-energy';
 import { useEffect, useRef, useState } from 'react';
-import type { JobStatus } from '@/lib/simulation-api';
+import type { JobStatus } from '@/shared/api/simulation-client';
 import type {
   ClusterLiveEvent,
   ClusterRunInputs, ClusterReference,

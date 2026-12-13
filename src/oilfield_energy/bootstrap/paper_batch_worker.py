@@ -11,7 +11,8 @@ from oilfield_energy.runtime.process_usage import own_process_usage
 from oilfield_energy.workflows.baseline_study.api import evaluate_run
 from oilfield_energy.workflows.baseline_study.contracts import StudyInput, StudyResult
 from oilfield_energy.workflows.paper_realtime.contracts import AsyncRunResult
-from .adapters.paper_batch_contracts import FrozenBatch, BatchWorkerRequest
+
+from .adapters.paper_batch_contracts import BatchWorkerRequest, FrozenBatch
 from .adapters.paper_bundle import bundle_path, verify_bundle, write_json
 from .baseline_study import main as quality_main
 from .paper_realtime import main as asynchronous_main

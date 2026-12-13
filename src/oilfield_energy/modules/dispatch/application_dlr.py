@@ -2,8 +2,9 @@
 """Full reserved-packet DLR reproduction, with causal dispatch and explicit failure."""
 
 from math import ceil
+
 from .contracts_dlr import DLRCycleRequest, DLRCycleResult, DLRCycleStep
-from .domain_dlr import dlr_packet, dlr_dispatch, dlr_recharge
+from .domain_dlr import dlr_dispatch, dlr_packet, dlr_recharge
 
 
 def run_dlr_cycle(request: DLRCycleRequest) -> DLRCycleResult:

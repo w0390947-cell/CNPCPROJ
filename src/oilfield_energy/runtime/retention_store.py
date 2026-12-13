@@ -5,9 +5,11 @@ import logging
 import re
 import shutil
 import stat
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from os import stat_result
 from pathlib import Path
 
 from .journal import RotatingJournal
@@ -20,19 +22,21 @@ def is_job_id(value: str) -> bool:
     return re.fullmatch(r"[0-9a-f]{32}", value) is not None
 
 
+def _is_reparse_point(info: stat_result) -> bool:
+    return sys.platform == "win32" and bool(
+        info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
 def is_plain_directory(path: Path) -> bool:
     info = path.lstat()
-    return stat.S_ISDIR(info.st_mode) and not (
-        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-    )
+    return stat.S_ISDIR(info.st_mode) and not _is_reparse_point(info)
 
 
 def tree_bytes(path: Path) -> int:
     """Never follow symlinks/junctions, including ones nested inside a job."""
     info = path.lstat()
-    if stat.S_ISLNK(info.st_mode) or (
-        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-    ):
+    if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info):
         raise ValueError("linked/reparse entries are not managed job storage")
     if stat.S_ISREG(info.st_mode):
         return info.st_size
@@ -71,9 +75,7 @@ class RetentionStore:
         journal_path = self.root / "retention.jsonl"
         for path in (journal_path, *self.root.glob("retention.jsonl.*")):
             if path.is_symlink() or (
-                path.exists()
-                and getattr(path.lstat(), "st_file_attributes", 0)
-                & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                path.exists() and _is_reparse_point(path.lstat())
             ):
                 raise ValueError("retention journal cannot be a link")
         self.journal: RotatingJournal | None = None

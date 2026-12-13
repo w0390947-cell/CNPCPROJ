@@ -16,9 +16,9 @@ from oilfield_energy.modules.power_flow.api import (
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
 from oilfield_energy.modules.resources.contracts import (
     DeviceBox,
-    TubeCommand,
     DeviceModel,
     MultiDeviceBox,
+    TubeCommand,
 )
 
 from .contracts_unified import SingleForecastEnvelope, UnifiedDomain

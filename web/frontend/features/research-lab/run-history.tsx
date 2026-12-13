@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { getRunHistory, type JobStatus } from '@/lib/simulation-api';
+import { getRunHistory, type JobStatus } from '@/shared/api/simulation-client';
 import type { RunHistoryEntry } from '@/shared/api/generated/job-status';
 import { simulationPages } from '@/shared/lib/simulation-pages';
 import type { ResearchScenario } from './navigation';

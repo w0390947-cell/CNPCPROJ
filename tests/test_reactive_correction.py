@@ -113,7 +113,7 @@ class CorrectiveBoundsTests(unittest.TestCase):
 
     def test_nonfinite_optimizer_result_holds_without_emitting_invalid_targets(self):
         with patch(
-            "oilfield_energy.reactive_correction.minimize",
+            "oilfield_energy.bootstrap.adapters.reactive_correction.optimize.minimize",
             return_value=SimpleNamespace(x=np.array([np.nan])),
         ):
             r = correct_reactive_dispatch(self.network, self.limits, **self.args)

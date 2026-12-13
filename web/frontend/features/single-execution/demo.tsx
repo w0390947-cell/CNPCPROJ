@@ -129,7 +129,8 @@ export function SingleExecutionDetails({
               </div>
             </dl>
             <p>
-              {u.domain.replan_on_command_release || u.domain.storage_plan_scope
+              {u.domain.finite_purchase_dispatch ? '本次执行有限购电计划。' :
+                u.domain.replan_on_command_release || u.domain.storage_plan_scope
                 ? '统计已建立跟踪承诺、且完成分钟已到响应期限的周期。'
                 : '统计按后台记录的原响应期限，纳入完成分钟已到期限的周期。保证终点后的记录单独标明。'}
             </p>

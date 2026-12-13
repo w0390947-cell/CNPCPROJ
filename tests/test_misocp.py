@@ -39,6 +39,7 @@ class ExactBranchFlowTests(unittest.TestCase):
             cls.case,
             cls.names,
             time_limit_seconds=60,
+            feasibility_start=True,
         )
 
     def test_misocp_cone_and_ac_losses_are_consistent(self) -> None:

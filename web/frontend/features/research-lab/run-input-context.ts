@@ -2,7 +2,7 @@ import {
   storageEnergy,
   totalStorageBounds,
 } from '../../shared/lib/device-energy.ts';
-import type { SimulationResult } from '@/lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import type { ClusterExecution } from '@/shared/api/generated/cluster-execution';
 import type {
   ClusterRegionDomain,

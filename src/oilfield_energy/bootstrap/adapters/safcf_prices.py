@@ -6,6 +6,7 @@ squares model is an explicit experiment choice, not a recovered author setting.
 
 from math import isfinite, sqrt
 from random import Random
+
 from oilfield_energy.modules.dispatch.contracts import SAFCFPriceForecastSettings
 
 

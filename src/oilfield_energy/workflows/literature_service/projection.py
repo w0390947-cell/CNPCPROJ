@@ -1,13 +1,15 @@
 # pyright: strict
 """Declared finite AC/response adaptation; no continuous optimality claim."""
 
-from collections.abc import Iterator
 from collections import deque
+from collections.abc import Iterator
 from itertools import combinations
 from time import perf_counter
+
 from oilfield_energy.modules.power_flow.api import radial_point_observation
 from oilfield_energy.modules.resources.api import point_box, propagate_device_command
 from oilfield_energy.modules.resources.contracts import TubeCommand, TubeState
+from oilfield_energy.workflows.baseline_study.api import single_storage_model
 from oilfield_energy.workflows.baseline_study.contracts import (
     Commands,
     Frame,
@@ -19,17 +21,14 @@ from oilfield_energy.workflows.cluster_execution.api import (
     cluster_nodal_demands,
     project_cluster_endpoints,
 )
+
 from .contracts import DLRACRequest, ProjectionAttempt
 from .targets import energy_after_braking, storage_axis
 
 
-def pcc_power(
-    study: StudyInput, frame: Frame, states: tuple[TubeState, ...]
-) -> float | None:
+def pcc_power(study: StudyInput, frame: Frame, states: tuple[TubeState, ...]) -> float | None:
     total = 0.0
-    for region, observed, state in zip(
-        study.domain.regions, frame.observed, states, strict=True
-    ):
+    for region, observed, state in zip(study.domain.regions, frame.observed, states, strict=True):
         p, q = cluster_nodal_demands(region, point_box(state), observed)
         try:
             result = radial_point_observation(
@@ -58,9 +57,7 @@ def candidate_targets(
             for left, right in combinations(range(len(axes)), 2):
                 for fraction in request.transfers:
                     row = list(center)
-                    transfer = fraction * (
-                        center[right] if fraction >= 0 else center[left]
-                    )
+                    transfer = fraction * (center[right] if fraction >= 0 else center[left])
                     row[left] += transfer
                     row[right] -= transfer
                     if (max(row) <= 1e-12) if reverse else (min(row) >= -1e-12):
@@ -96,13 +93,12 @@ def project_reference(
     economic: bool = False,
 ) -> tuple[tuple[ProjectionAttempt, ...], int | None, bool, float]:
     start = perf_counter()
-    models = tuple(cluster_model_at(r, frame.minute) for r in study.domain.regions)
+    models = tuple(
+        single_storage_model(cluster_model_at(r, frame.minute)) for r in study.domain.regions
+    )
     axes = tuple(storage_axis(m) for m in models)
     svgs = tuple(
-        (i, j)
-        for i, m in enumerate(models)
-        for j, x in enumerate(m.resources)
-        if x.kind == "svg"
+        (i, j) for i, m in enumerate(models) for j, x in enumerate(m.resources) if x.kind == "svg"
     )
     baseline_states = tuple(
         TubeState(p_mw=u.p_mw, q_mvar=u.q_mvar, energy_mwh=s.energy_mwh)
@@ -138,9 +134,7 @@ def project_reference(
         ):
             exhausted = True
             break
-        command = project_cluster_endpoints(
-            study.domain, frame.states, frame.minute, target
-        )
+        command = project_cluster_endpoints(study.domain, frame.states, frame.minute, target)
         if command in seen:
             continue
         seen.add(command)
@@ -162,16 +156,12 @@ def project_reference(
             if any(
                 abs(value - base.p_mw[j]) > request.fixed_channel_tolerance_mw_mvar
                 for m, state, base in zip(models, after, baseline, strict=True)
-                for j, (resource, value) in enumerate(
-                    zip(m.resources, state.p_mw, strict=True)
-                )
+                for j, (resource, value) in enumerate(zip(m.resources, state.p_mw, strict=True))
                 if resource.kind != "storage"
             ) or any(
                 abs(value - base.q_mvar[j]) > request.fixed_channel_tolerance_mw_mvar
                 for m, state, base in zip(models, after, baseline, strict=True)
-                for j, (resource, value) in enumerate(
-                    zip(m.resources, state.q_mvar, strict=True)
-                )
+                for j, (resource, value) in enumerate(zip(m.resources, state.q_mvar, strict=True))
                 if resource.kind != "svg"
             ):
                 raise ValueError(
@@ -195,8 +185,7 @@ def project_reference(
                         abs(delivered - requested_mw) - request.tracking_tolerance_mw,
                     ),
                     sum(
-                        (s.p_mw[i] - p) ** 2
-                        for s, i, p in zip(after, axes, reference, strict=True)
+                        (s.p_mw[i] - p) ** 2 for s, i, p in zip(after, axes, reference, strict=True)
                     ),
                 )
             else:
@@ -224,13 +213,9 @@ def project_reference(
                     ):
                         raise ValueError("return target overshoot including braking")
                 score = (
+                    sum(abs(s.energy_mwh - goal) for s, goal in zip(after, targets, strict=True)),
                     sum(
-                        abs(s.energy_mwh - goal)
-                        for s, goal in zip(after, targets, strict=True)
-                    ),
-                    sum(
-                        (s.p_mw[i] - p) ** 2
-                        for s, i, p in zip(after, axes, reference, strict=True)
+                        (s.p_mw[i] - p) ** 2 for s, i, p in zip(after, axes, reference, strict=True)
                     ),
                 )
         except ValueError as exc:
@@ -279,9 +264,7 @@ def project_reference(
             corrected = tuple(
                 u.model_copy(
                     update={
-                        "p_mw": tuple(
-                            p * ratio if j == axis else p for j, p in enumerate(u.p_mw)
-                        )
+                        "p_mw": tuple(p * ratio if j == axis else p for j, p in enumerate(u.p_mw))
                     }
                 )
                 for u, axis in zip(target, axes, strict=True)

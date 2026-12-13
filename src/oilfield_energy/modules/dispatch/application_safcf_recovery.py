@@ -7,34 +7,34 @@ degeneracy diagnostic, not literal original training/recovery. See
 docs/modeling/L2_E0_Mechanism_Verification.md.
 """
 
-from hashlib import sha256
 import json
+from collections.abc import Callable
+from hashlib import sha256
 from math import isfinite
 from typing import Protocol
-from collections.abc import Callable
 
+from .application_safcf import RecourseOracle, online_future_cuts, train_safcf_recourse
 from .contracts_safcf import (
-    StorageRecourse,
-    PiecewiseFutureCost,
-    FutureCostCut,
-    SAFCFDecisionInput,
     EnergySoftBounds,
+    FutureCostCut,
+    PiecewiseFutureCost,
+    SAFCFDecisionInput,
+    StorageRecourse,
 )
 from .contracts_safcf_study import (
-    SAFCFRecoveryModel,
-    SAFCFRecoveryTraining,
-    SAFCFRecoverySettings,
     SAFCFPriceScenario,
-    SAFCFRecoveryStep,
+    SAFCFRecoveryModel,
     SAFCFRecoveryResult,
-    SAFCFWeightValidation,
+    SAFCFRecoverySettings,
+    SAFCFRecoveryStep,
+    SAFCFRecoveryTraining,
     SAFCFWeightScore,
+    SAFCFWeightValidation,
 )
-from .application_safcf import RecourseOracle, train_safcf_recourse, online_future_cuts
 from .domain_safcf import (
-    reachable_soft_bounds,
-    original_soft_bounds,
     observed_scenario_weights,
+    original_soft_bounds,
+    reachable_soft_bounds,
 )
 from .domain_safcf_decision import safcf_scalar_decision
 

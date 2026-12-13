@@ -13,7 +13,6 @@ from oilfield_energy.modules.resources.api import (
     tube_hull,
     validate_device_box,
 )
-from .application_safe_command import approach_device_command
 from oilfield_energy.modules.resources.contracts import (
     DeviceBox,
     DeviceModel,
@@ -27,22 +26,41 @@ from oilfield_energy.modules.resources.contracts import (
     TubeState,
 )
 
+from .application_safe_command import approach_device_command
 from .contracts_energy_policy import EnergyReturnPolicy
 from .contracts_policy import MultiDevicePolicyTransition, PolicyTransition
 
 
-def _storage(model: DeviceModel, resource_id: str | None = None) -> tuple[int, str, StorageEnergyParameters]:
-    devices = [(i, r.resource_id) for i, r in enumerate(model.resources) if r.kind == "storage" and resource_id in (None, r.resource_id)]
+def _storage(
+    model: DeviceModel, resource_id: str | None = None
+) -> tuple[int, str, StorageEnergyParameters]:
+    devices = [
+        (i, r.resource_id)
+        for i, r in enumerate(model.resources)
+        if r.kind == "storage" and resource_id in (None, r.resource_id)
+    ]
     if len(devices) != 1:
         raise ValueError("energy return requires one declared PCS")
     i, key = devices[0]
-    energy = next(s for s in model.storages if s.resource_id == key) if isinstance(model, MultiDeviceModel) else model
-    return i, key, StorageEnergyParameters(model.step_minutes, energy.eta_charge, energy.eta_discharge)
+    energy = (
+        next(s for s in model.storages if s.resource_id == key)
+        if isinstance(model, MultiDeviceModel)
+        else model
+    )
+    return (
+        i,
+        key,
+        StorageEnergyParameters(model.step_minutes, energy.eta_charge, energy.eta_discharge),
+    )
 
 
 def energy_return_command(
-    model: DeviceModel, state: DeviceState, policy: EnergyReturnPolicy, *,
-    resource_id: str | None = None, include_braking_step: bool = True,
+    model: DeviceModel,
+    state: DeviceState,
+    policy: EnergyReturnPolicy,
+    *,
+    resource_id: str | None = None,
+    include_braking_step: bool = True,
 ) -> TubeCommand:
     """Target energy at the requested endpoint, including the usual braking step by default.
 
@@ -86,7 +104,10 @@ def energy_return_command(
 
 
 def adjust_energy_checkpoint(
-    model: DeviceModel, next_model: DeviceModel, state: DeviceState, command: TubeCommand,
+    model: DeviceModel,
+    next_model: DeviceModel,
+    state: DeviceState,
+    command: TubeCommand,
     bounds: dict[str, tuple[float, float]],
 ) -> TubeCommand:
     """Construct a correction for the next boundary. Admission still requires the safety controller."""
@@ -104,11 +125,19 @@ def adjust_energy_checkpoint(
         if low <= predicted.storage_energy_mwh[key] <= high:
             continue
         policy = EnergyReturnPolicy(
-            base=adjusted, target_mwh=(low + high) / 2,
-            charge_limit_mw=max(0.0, -resource.p.low), discharge_limit_mw=max(0.0, resource.p.high),
+            base=adjusted,
+            target_mwh=(low + high) / 2,
+            charge_limit_mw=max(0.0, -resource.p.low),
+            discharge_limit_mw=max(0.0, resource.p.high),
         )
-        adjusted = energy_return_command(model, state, policy, resource_id=key, include_braking_step=False)
-    return approach_device_command(model, state, adjusted, next_model=next_model) if adjusted != command else command
+        adjusted = energy_return_command(
+            model, state, policy, resource_id=key, include_braking_step=False
+        )
+    return (
+        approach_device_command(model, state, adjusted, next_model=next_model)
+        if adjusted != command
+        else command
+    )
 
 
 def certify_energy_return(
@@ -124,16 +153,19 @@ def certify_energy_return(
     validate_device_box(model, source)
     i, key, parameters = _storage(model)
     r = model.resources[i]
-    commands = []
-    energies = []
-    actual_endpoints = []
+    commands: list[TubeCommand] = []
+    energies: list[F] = []
+    actual_endpoints: list[float] = []
     bounds = source.energy_mwh if isinstance(source, TubeBox) else source.storage_energy_mwh[key]
     for energy in (bounds.low, bounds.high):
         for power in (source.p_mw[i].low, source.p_mw[i].high):
             ps = tuple(power if j == i else p.low for j, p in enumerate(source.p_mw))
             qs = tuple(q.low for q in source.q_mvar)
-            state = (TubeState(p_mw=ps, q_mvar=qs, energy_mwh=energy) if isinstance(source, TubeBox)
-                     else MultiDeviceState(p_mw=ps, q_mvar=qs, storage_energy_mwh={key: energy}))
+            state = (
+                TubeState(p_mw=ps, q_mvar=qs, energy_mwh=energy)
+                if isinstance(source, TubeBox)
+                else MultiDeviceState(p_mw=ps, q_mvar=qs, storage_energy_mwh={key: energy})
+            )
             command = energy_return_command(model, state, policy)
             commands.append(command)
             b = (1 - F(r.alpha_p)) * F(power) + F(r.alpha_p) * F(command.p_mw[i])
@@ -159,15 +191,16 @@ def certify_energy_return(
     path = tube_hull(transitions[0].path, transitions[1].path)
     scale = max(abs(c.p_mw[i]) for c in commands)
     rounding = (
-        (F(1e-12) + 16 * F(ulp(scale)))
-        * F(model.step_minutes)
-        / (60 * F(parameters.eta_discharge))
+        (F(1e-12) + 16 * F(ulp(scale))) * F(model.step_minutes) / (60 * F(parameters.eta_discharge))
     )
     energy_end = Interval(low=lower(min(energies) - rounding), high=upper(max(energies) + rounding))
-    endpoint = endpoint.model_copy(update=(
-        {"energy_mwh": energy_end} if isinstance(endpoint, TubeBox)
-        else {"storage_energy_mwh": {key: energy_end}}
-    ))
+    endpoint = endpoint.model_copy(
+        update=(
+            {"energy_mwh": energy_end}
+            if isinstance(endpoint, TubeBox)
+            else {"storage_energy_mwh": {key: energy_end}}
+        )
+    )
     if policy.brake:
         ps = list(endpoint.p_mw)
         ps[i] = Interval(low=min(actual_endpoints), high=max(actual_endpoints))

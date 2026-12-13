@@ -6,8 +6,8 @@ from oilfield_energy.kernel.enclosures import lower, sqrt_bounds, upper
 from oilfield_energy.modules.resources.api import midpoint_state
 from oilfield_energy.modules.resources.contracts import (
     DeviceBox,
-    TubeCommand,
     DeviceModel,
+    TubeCommand,
 )
 
 from .application_safe_command import approach_device_command

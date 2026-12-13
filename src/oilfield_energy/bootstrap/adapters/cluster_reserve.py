@@ -1,17 +1,17 @@
 """ProjectCase projection for the public planning reserve contract."""
 
-from dataclasses import replace
 from collections.abc import Mapping
+from dataclasses import replace
 
 import numpy as np
 
-from oilfield_energy.data import MicrogridData, ProjectCase
 from oilfield_energy.modules.dispatch.api import plan_storage_reserve
 from oilfield_energy.modules.dispatch.contracts import (
+    ReserveRecoveryTask,
     StorageReservePlan,
     StorageReservePolicy,
-    ReserveRecoveryTask,
 )
+from oilfield_energy.workflows.simulation.contracts_numerical import MicrogridData, ProjectCase
 
 
 def with_storage_reserves(

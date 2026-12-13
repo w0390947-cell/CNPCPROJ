@@ -2,16 +2,17 @@
 """Injected solver and candidate providers; no future actual input is supplied."""
 
 from typing import Protocol
-from .contracts_paths import TrialPath
+
 from .contracts import (
     CandidateProposal,
+    Commands,
+    Decision,
     Frame,
     Selection,
-    StudyInput,
-    Decision,
     StepResult,
-    Commands,
+    StudyInput,
 )
+from .contracts_paths import TrialPath
 
 
 class CandidateProvider(Protocol):

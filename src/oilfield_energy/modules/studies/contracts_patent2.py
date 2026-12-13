@@ -1,5 +1,6 @@
 """Recorded inputs and replay verification for the fixed patent-two example."""
 from typing import Literal
+
 from pydantic import Field
 
 from .contracts_cluster_inputs import ClusterInputBranch, ClusterInputRegion, StudyValue
@@ -7,19 +8,19 @@ from .contracts_cluster_inputs import ClusterInputBranch, ClusterInputRegion, St
 Patent2Scenario = Literal["normal", "low_energy"]
 
 
-class Patent2RunRequest(StudyValue):
+class Patent2RunRequest(StudyValue, frozen=True):
     scenario: Patent2Scenario
 
 
-class Patent2Branch(ClusterInputBranch):
+class Patent2Branch(ClusterInputBranch, frozen=True):
     pass
 
 
-class Patent2Region(ClusterInputRegion):
+class Patent2Region(ClusterInputRegion, frozen=True):
     branches: tuple[Patent2Branch, ...]
 
 
-class Patent2Inputs(StudyValue):
+class Patent2Inputs(StudyValue, frozen=True):
     version: Literal["patent2-example-v1"] = "patent2-example-v1"
     scenario: Patent2Scenario
     duration_minutes: Literal[60] = 60
@@ -31,7 +32,7 @@ class Patent2Inputs(StudyValue):
     input_snapshot_json: str
 
 
-class Patent2Evidence(StudyValue):
+class Patent2Evidence(StudyValue, frozen=True):
     inputs: Patent2Inputs
     replayed_minutes: int | None = Field(default=None, ge=0)
     replay_error: str = ""

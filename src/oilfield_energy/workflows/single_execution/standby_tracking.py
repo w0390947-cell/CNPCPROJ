@@ -1,27 +1,39 @@
 """Test whether a safe standby allocation can carry an internal PCC commitment."""
 
 from hashlib import sha256
+from typing import Literal
 
 from oilfield_energy.modules.control.api import approach_backup_command
 from oilfield_energy.modules.control.contracts import BalancePolicy
+from oilfield_energy.modules.power_flow.contracts import PowerInterval
 from oilfield_energy.modules.resources.api import (
     certify_device_transition,
     midpoint_state,
     point_box,
     validate_device_box,
 )
-from oilfield_energy.modules.resources.contracts import DeviceState, TubeCommand
+from oilfield_energy.modules.resources.contracts import (
+    DeviceBox,
+    DeviceState,
+    TubeCommand,
+    TubeResource,
+)
 
+from .allocation import allocate_goal
 from .certificates import certify_unified_plan
 from .contracts_unified import (
     TargetTrackingCertificate,
     UnifiedDomain,
     UnifiedPlanCertificate,
 )
-from .allocation import allocate_goal
-from .tracking_endpoint import reference_losses
 from .load_dynamics import endpoint_forecast, path_forecast
-from .network import device_model_at, forecast_at, unified_network_box
+from .network import (
+    device_model_at,
+    forecast_at,
+    standby_transition_network_box,
+    unified_network_box,
+)
+from .tracking_endpoint import reference_losses
 
 
 def standby_target(
@@ -72,25 +84,47 @@ def standby_target(
         loss_p, loss_q = reference_losses(domain, initial, forecast_at(domain, start))
         forecast = [forecast_at(domain, k) for k in range(start, end + 1)]
 
-        def load_midpoint(axis):
-            lower = min(sum(getattr(b, axis).low for b in f.loads) for f in forecast)
-            upper = max(sum(getattr(b, axis).high for b in f.loads) for f in forecast)
-            return (lower + upper) / 2
+        def load_bounds(axis: Literal["p_mw", "q_mvar"]) -> tuple[float, float]:
+            intervals = [tuple(b.p_mw if axis == "p_mw" else b.q_mvar for b in f.loads) for f in forecast]
+            lower = min(sum(b.low for b in row) for row in intervals)
+            upper = max(sum(b.high for b in row) for row in intervals)
+            return lower, upper
 
+        p_low, p_high = load_bounds("p_mw")
+        q_low, q_high = load_bounds("q_mvar")
+        demand_p = (p_low + p_high) / 2 + loss_p - requested[0]
+        demand_q = (q_low + q_high) / 2 + loss_q - requested[1]
         projected = allocate_goal(
             domain.devices.model_copy(update={"resources": resources}),
-            stopped,
-            (
-                load_midpoint("p_mw") + loss_p - requested[0],
-                load_midpoint("q_mvar") + loss_q - requested[1],
-            ),
-            (0, 0),
-            True,
+            stopped, (demand_p, demand_q), (None, None), True,
         )
         goals.insert(0, projected)
+        if domain.research.project_standby_exchange and allow_alternate:
+            # Use renewable headroom for the additional standby candidate. Keep
+            # PCS power at zero so stationary import does not consume the energy task.
+            supplies: list[TubeResource] = []
+            opening = domain.opening_renewable_availability if start == 0 else {}
+            for resource in resources:
+                limit = resource.p
+                if resource.kind == "storage":
+                    limit = PowerInterval(low=0, high=0)
+                elif (bound := opening.get(resource.resource_id)) is not None:
+                    limit = PowerInterval(low=limit.low, high=min(limit.high, bound.end_mw))
+                supplies.append(resource.model_copy(update={"p": limit}))
+            p_reg = next((i for i, r in enumerate(supplies) if r.p.high > r.p.low), None)
+            q_reg = next((i for i, r in enumerate(supplies) if r.q.high > r.q.low), None)
+            supplier_model = domain.devices.model_copy(update={"resources": tuple(supplies)})
+            firm_dispatch = p_low - domain.network.pcc_min_mw
+            # The second candidate leaves room for the forecast's full demand
+            # excursion, including the next period at the rolling boundary.
+            reserves = (firm_dispatch, firm_dispatch - (p_high - p_low))
+            goals[:0] = [allocate_goal(supplier_model, stopped, (min(demand_p, ceiling), demand_q),
+                                       (p_reg, q_reg), True) for ceiling in reserves]
     for goal in (fixed_goal,) if fixed_goal is not None else dict.fromkeys(goals):
         box = initial
-        tubes, policies, powers = [box], [], []
+        tubes: list[DeviceBox] = [box]
+        policies: list[BalancePolicy] = []
+        powers: list[tuple[PowerInterval, PowerInterval]] = []
         digest = sha256()
         try:
             for k in range(start, end):
@@ -106,9 +140,7 @@ def standby_target(
                 validate_device_box(following, box)
                 if domain.protected_energy_schedule is not None:
                     domain.protected_energy_schedule.check_energy(k + 1, box)
-                path = unified_network_box(
-                    domain, transition.path, path_forecast(domain, k)
-                )
+                path = standby_transition_network_box(domain, transition, path_forecast(domain, k))
                 endpoint = unified_network_box(
                     domain, box, endpoint_forecast(domain, k, forecast_at(domain, k))
                 )
@@ -136,10 +168,10 @@ def standby_target(
             if not due:
                 continue
             # Every enclosure after the response deadline must fit the SAME target band.
-            axes = tuple(zip(*due, strict=True))
-            centers = tuple(
-                (min(v.low for v in axis) + max(v.high for v in axis)) / 2
-                for axis in axes
+            p_due, q_due = zip(*due, strict=True)
+            centers = (
+                (min(v.low for v in p_due) + max(v.high for v in p_due)) / 2,
+                (min(v.low for v in q_due) + max(v.high for v in q_due)) / 2,
             )
             for target in (requested, centers) if allow_alternate else (requested,):
                 due_at = previous_deadline if target == previous else deadline

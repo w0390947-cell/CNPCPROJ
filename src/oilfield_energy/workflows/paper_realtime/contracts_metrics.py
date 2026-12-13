@@ -2,19 +2,22 @@
 """Computation evidence, distinct from physical trajectory decision durations."""
 
 from typing import Literal
+
 from pydantic import (
-    Field,
     ConfigDict,
-    model_serializer,
+    Field,
     SerializerFunctionWrapHandler,
+    model_serializer,
     model_validator,
 )
+
 from oilfield_energy.workflows.baseline_study.contracts import (
-    PaperRunMetrics,
-    PairedCostSubset,
     MetricValue,
+    PairedCostSubset,
+    PaperRunMetrics,
 )
-from .contracts_execution import Value, AsyncSettings
+
+from .contracts_execution import AsyncSettings, Value
 
 
 class WorkerMeasurement(Value):

@@ -1,31 +1,34 @@
 """Prepare, compare and physically replay the explicitly scoped L1 specialization."""
 
 import argparse
+import json
+import platform
 from collections.abc import Sequence
 from hashlib import sha256
 from importlib.metadata import version
-import json
 from pathlib import Path
-import platform
+
 from pydantic import BaseModel
+
 from oilfield_energy.modules.dispatch.api import run_directional_cycle
 from oilfield_energy.modules.dispatch.contracts import DirectionalCycleRequest
 from oilfield_energy.workflows.baseline_study.contracts import StudyInput
 from oilfield_energy.workflows.literature_service.api import (
-    compare_l1,
-    replay_l1,
     assess_l1,
+    compare_l1,
     l1_grid_requests,
+    replay_l1,
 )
 from oilfield_energy.workflows.literature_service.contracts import (
-    L1Request,
-    L1NetworkCase,
     L1Comparison,
+    L1NetworkCase,
+    L1Request,
 )
 from oilfield_energy.workflows.paper_reporting.api import l1_trace_plot
+
 from .adapters.l1_inputs import original_l1_input
-from .adapters.source_snapshot import source_digest
 from .adapters.paper_plot_files import render_pages
+from .adapters.source_snapshot import source_digest
 
 
 def write_model(path: Path, value: BaseModel) -> None:

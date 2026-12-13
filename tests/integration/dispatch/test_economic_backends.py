@@ -7,6 +7,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
+from oilfield_energy.bootstrap.adapters import simulation_reference
 from oilfield_energy.ac_consistency import solve_case_ac_consistent
 from oilfield_energy.hierarchy_types import ADMMConfig
 from oilfield_energy.model import solve_case
@@ -101,7 +102,7 @@ def test_real_service_preserves_reference_cost_when_regional_targets_are_infeasi
         return result
 
     with (
-        patch.object(service, "run_admm_coordination", capture),
+        patch.object(simulation_reference, "run_admm_coordination", capture),
         patch.object(engines, "solve_case_ac_consistent", infeasible_shancheng),
     ):
         result = run_simulation(

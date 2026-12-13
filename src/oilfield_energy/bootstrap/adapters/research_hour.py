@@ -31,7 +31,7 @@ from .runtime_versions import research_runtime
 from .source_snapshot import source_digest
 
 
-def run_frozen_hour(envelope: dict) -> HourStudyResult:
+def run_frozen_hour(envelope: dict[str, object]) -> HourStudyResult:
     frozen = FrozenHourRun.model_validate(envelope)
     raw = frozen.study_json.encode("utf-8")
     if (
@@ -40,9 +40,7 @@ def run_frozen_hour(envelope: dict) -> HourStudyResult:
         or frozen.runtime_versions != research_runtime()
     ):
         raise ValueError("小时验证的输入、代码或运行环境与提交时不一致")
-    return run_hour_study(
-        HourStudyInput.model_validate_json(raw), frozen.study_input_sha256
-    )
+    return run_hour_study(HourStudyInput.model_validate_json(raw), frozen.study_input_sha256)
 
 
 def verify_hour_inventory(study: HourStudyInput, source: NetworkResearchCase) -> None:
@@ -54,24 +52,23 @@ def verify_hour_inventory(study: HourStudyInput, source: NetworkResearchCase) ->
     if not isinstance(network_buses, list) or not isinstance(network_branches, list):
         raise ValueError("小时验证需要母线和支路列表")
     archived_nodes = {item.id: item for item in region.nodes}
-    included_nodes = set()
+    included_nodes: set[str] = set()
     for bus in network_buses:
-        if not isinstance(bus, dict) or not isinstance(bus.get("bus_id"), str):
+        if not isinstance(bus, dict) or not isinstance(bus_id := bus.get("bus_id"), str):
             raise ValueError("小时验证需要明确的母线编号")
-        node = archived_nodes.get(bus["bus_id"])
+        node = archived_nodes.get(bus_id)
         if node is None or node.voltage_kv != bus.get("nominal_voltage_kv"):
             raise ValueError("母线与原算例的电压或编号不一致")
-        included_nodes.add(bus["bus_id"])
+        included_nodes.add(bus_id)
     if (
         len(included_nodes) != len(network_buses)
         or included_nodes.intersection(n.id for n in study.excluded_nodes)
-        or included_nodes.union(n.id for n in study.excluded_nodes)
-        != archived_nodes.keys()
+        or included_nodes.union(n.id for n in study.excluded_nodes) != archived_nodes.keys()
         or any(n != archived_nodes.get(n.id) for n in study.excluded_nodes)
     ):
         raise ValueError("原算例的母线须分别列为纳入和排除")
     inventory_edges = Counter(frozenset((b.start, b.end)) for b in region.branches)
-    supplied_edges = Counter()
+    supplied_edges: Counter[frozenset[str]] = Counter()
     for branch in network_branches:
         if not isinstance(branch, dict):
             raise ValueError("小时验证的支路须列出端点")
@@ -83,13 +80,8 @@ def verify_hour_inventory(study: HourStudyInput, source: NetworkResearchCase) ->
         raise ValueError("小时验证的支路清单与原算例不一致")
     inputs_by_kind = {"wind": study.wind, "pv": study.pv, "storage": study.storage}
     for kind, supplied in inputs_by_kind.items():
-        installed = {
-            device.id: device for device in region.resources if device.kind == kind
-        }
-        if (
-            len(supplied) != len(installed)
-            or {item.id for item in supplied} != installed.keys()
-        ):
+        installed = {device.id: device for device in region.resources if device.kind == kind}
+        if len(supplied) != len(installed) or {item.id for item in supplied} != installed.keys():
             raise ValueError(f"{kind} 输入须逐一对应算例中的设备")
         for item in supplied:
             if installed[item.id].node != item.bus:
@@ -130,18 +122,13 @@ def run_hour_study(study: HourStudyInput, digest: str) -> HourStudyResult:
             pcc=network.pcc_bus_id,
             base_mva=network.base_mva,
             branches=tuple(
-                IntervalBranch(
-                    b.parent, b.child, b.r_pu, b.x_pu, b.tap_ratio, b.s_max_mva
-                )
+                IntervalBranch(b.parent, b.child, b.r_pu, b.x_pu, b.tap_ratio, b.s_max_mva)
                 for b in network.branches
             ),
             storage=tuple(
-                IntervalStorage(**device.model_dump(exclude={"name"}))
-                for device in study.storage
+                IntervalStorage(**device.model_dump(exclude={"name"})) for device in study.storage
             ),
-            renewables=tuple(
-                IntervalRenewable(d.id, d.bus, d.available_mw) for d in devices
-            ),
+            renewables=tuple(IntervalRenewable(d.id, d.bus, d.available_mw) for d in devices),
             p_load_mw=study.p_load_mw,
             q_load_mvar=study.q_load_mvar,
             purchase_price=study.purchase_price,
@@ -165,7 +152,7 @@ def run_hour_study(study: HourStudyInput, digest: str) -> HourStudyResult:
         ):
             raise ValueError(f"{device.id} 的计划出力越界")
         net[:, indices[device.bus]] -= output
-    schedules = []
+    schedules: list[HourStorageSchedule] = []
     for device in study.storage:
         charge = candidate.storage_charge_mw[device.id]
         discharge = candidate.storage_discharge_mw[device.id]
@@ -174,15 +161,11 @@ def run_hour_study(study: HourStudyInput, digest: str) -> HourStudyResult:
             study.step_minutes, device.eta_charge, device.eta_discharge
         )
         energy = Fraction(str(device.initial_mwh))
-        for t, (ch, dis, state) in enumerate(
-            zip(charge, discharge, states, strict=True)
-        ):
+        for t, (ch, dis, state) in enumerate(zip(charge, discharge, states, strict=True)):
             if not (
                 -tolerance <= min(ch, dis) <= tolerance
                 and max(ch, dis) <= device.power_mw + tolerance
-                and device.minimum_mwh - tolerance
-                <= state
-                <= device.capacity_mwh + tolerance
+                and device.minimum_mwh - tolerance <= state <= device.capacity_mwh + tolerance
             ):
                 raise ValueError(f"{device.id} 的充放电或电量越界")
             p = Fraction(str(dis)) - Fraction(str(ch))
@@ -201,22 +184,14 @@ def run_hour_study(study: HourStudyInput, digest: str) -> HourStudyResult:
                 end_mwh=states,
             )
         )
-    flows = tuple(
-        inspect_hour_flow(network, p, q, study)
-        for p, q in zip(net, q_load, strict=True)
-    )
+    flows = tuple(inspect_hour_flow(network, p, q, study) for p, q in zip(net, q_load, strict=True))
     deviation = max(
         hypot(flow.pcc_p_mw - p, flow.pcc_q_mvar - q)
-        for flow, p, q in zip(
-            flows, candidate.pcc_p_mw, candidate.pcc_q_mvar, strict=True
-        )
+        for flow, p, q in zip(flows, candidate.pcc_p_mw, candidate.pcc_q_mvar, strict=True)
     )
     hours = study.step_minutes / 60
     cost = hours * (
-        sum(
-            price * flow.pcc_p_mw
-            for price, flow in zip(study.purchase_price, flows, strict=True)
-        )
+        sum(price * flow.pcc_p_mw for price, flow in zip(study.purchase_price, flows, strict=True))
         + study.storage_throughput_cny_per_mwh
         * sum(sum(s.charge_mw) + sum(s.discharge_mw) for s in schedules)
     )
@@ -238,12 +213,10 @@ def run_hour_study(study: HourStudyInput, digest: str) -> HourStudyResult:
         storage=tuple(schedules),
         renewable_mw=candidate.wind_pv_mw,
         wind_mw=tuple(
-            sum(candidate.wind_pv_mw[d.id][t] for d in study.wind)
-            for t in range(study.periods)
+            sum(candidate.wind_pv_mw[d.id][t] for d in study.wind) for t in range(study.periods)
         ),
         pv_mw=tuple(
-            sum(candidate.wind_pv_mw[d.id][t] for d in study.pv)
-            for t in range(study.periods)
+            sum(candidate.wind_pv_mw[d.id][t] for d in study.pv) for t in range(study.periods)
         ),
         assumptions=study.assumptions,
         passed=(

@@ -7,6 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from oilfield_energy.workflows.field_dataset.contracts import Artifact
+
 from .runtime_versions import installed_versions
 
 

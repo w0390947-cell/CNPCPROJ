@@ -27,3 +27,7 @@
 在相同输入、数值规则和每轮搜索预算下，原缩放构造若能取得完整证书，第二轮仍可重放该构造；若第一轮成功，则已经取得另一条完整见证。新增候选不改变状态转移、安全集合、原期限任务或证书采用规则，因此原有条件安全与任务续接的归纳论证继续适用。两轮搜索可能增加构造耗时，这项构造上的可得性保留不等于现场实时计算期限保证。
 
 实现：`modules/control/application_backup.py`；编排：`workflows/single_execution/certificates.py`。测试：`tests/unit/control/test_backup_recovery.py`、`tests/workflows/test_single_backup_recovery.py`。安装包和连续执行证据见 [验证记录](Single_PCS_Backup_Validation.md)。
+
+## 分段库存目标的制动
+
+离线储能候选可为某个设备在分段末指定零有功。构造器从分段末的零有功反推此前各分钟末仍可制动到零的功率区间，同时考虑一阶响应、指令上下界及每分钟变化额度。分段内对同一候选有功设定值二分搜索，经每一步可达区间投影后按已有线性功率路径计算库存。库存目标出现峰谷或进入平台时，研究回放可选择该选项。候选仍须按原设备模型独立校核全程库存极值和原期限能量，并在固定储能指令进入联合调度后通过交流校核。实现位于 `modules/control/application_held_energy_return.py`。

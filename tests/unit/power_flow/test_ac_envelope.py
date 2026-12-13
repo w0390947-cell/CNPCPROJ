@@ -10,6 +10,7 @@ from oilfield_energy.modules.power_flow.api import (
     certified_ac_loss_bounds,
     certify_ac_box,
     certify_ac_box_with_branch_power,
+    linearize_ac_dispatch,
     refine_ac_balance_certificate,
 )
 from oilfield_energy.modules.power_flow.contracts import (
@@ -34,6 +35,14 @@ def test_fast_proposal_point_solver_matches_independent_quadratic_solution():
     np.testing.assert_allclose(
         actual, (10 * (p + r * ell), 10 * (q + x * ell)), atol=1e-9, rtol=0
     )
+
+
+def test_linear_ac_response_keeps_demand_sign_and_bus_order():
+    response = linearize_ac_dispatch(network(), (0, 0), (0, 0), ("1", "0"), increment_mva=1e-6)
+    np.testing.assert_array_equal(response.center, (0, 0, 1, 1, 0, 0, 0, 0))
+    np.testing.assert_allclose(response.active_columns[0], (1, 0, 0, -0.001, 1, 0, 1, 0), atol=1e-8)
+    np.testing.assert_allclose(response.reactive_columns[0], (0, 1, 0, -0.002, 0, 1, 0, 1), atol=1e-8)
+    np.testing.assert_allclose(response.active_columns[1], (1, 0, 0, 0, 0, 0, 0, 0), atol=1e-8)
 
 
 def test_uncertain_slack_encloses_independent_high_precision_solutions():

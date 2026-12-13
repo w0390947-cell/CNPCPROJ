@@ -1,26 +1,28 @@
 """Serialize scalar SAFCF training, held-out weight validation and recovery."""
 
 import argparse
-from collections.abc import Sequence
 import json
+from collections.abc import Sequence
 from hashlib import sha256
 from pathlib import Path
 from time import perf_counter
+
 from pydantic import BaseModel
 
-from oilfield_energy.modules.dispatch.api import (
-    train_safcf_recovery,
-    run_safcf_recovery,
-    validate_safcf_weight,
-)
-from oilfield_energy.modules.dispatch.contracts import (
-    SAFCFTrainingRequest,
-    SAFCFRunRequest,
-    SAFCFValidationRequest,
-)
 from oilfield_energy.modules.dispatch.adapters.safcf_recourse import (
     ConvexStorageRecourse,
 )
+from oilfield_energy.modules.dispatch.api import (
+    run_safcf_recovery,
+    train_safcf_recovery,
+    validate_safcf_weight,
+)
+from oilfield_energy.modules.dispatch.contracts import (
+    SAFCFRunRequest,
+    SAFCFTrainingRequest,
+    SAFCFValidationRequest,
+)
+
 from .adapters.safcf_prices import AutoregressivePrices
 from .adapters.source_snapshot import source_digest
 

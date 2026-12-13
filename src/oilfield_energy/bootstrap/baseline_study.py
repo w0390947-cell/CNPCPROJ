@@ -1,25 +1,27 @@
 """Offline JSON experiment composition, separate from production simulation."""
 
 import argparse
-from collections.abc import Sequence
 import json
-from pathlib import Path
-from importlib.metadata import version
-from hashlib import sha256
 import platform
+from collections.abc import Sequence
+from hashlib import sha256
+from importlib.metadata import version
+from pathlib import Path
 from time import perf_counter
+
+from oilfield_energy.modules.resources.contracts import ValidationObjectSettings
 from oilfield_energy.workflows.baseline_study.api import (
-    evaluate_run,
-    run_study,
-    replay_study,
+    IndependentObject,
+    adverse_proposal,
     audit_library,
+    evaluate_run,
+    replay_study,
+    run_study,
+    single_storage_states,
     storage_prefix_grid,
     temporal_prefixes,
     verify_common_strength,
-    adverse_proposal,
-    IndependentObject,
 )
-from oilfield_energy.modules.resources.contracts import ValidationObjectSettings
 from oilfield_energy.workflows.baseline_study.contracts import (
     CandidateProposal,
     Frame,
@@ -27,10 +29,11 @@ from oilfield_energy.workflows.baseline_study.contracts import (
     StudyInput,
     StudyResult,
 )
+
+from .adapters.baseline_inputs import recipe_case
 from .adapters.baseline_optimizer import select_library
 from .adapters.baseline_planner import candidate_for_study
 from .adapters.baseline_planner_contracts import PackagedStudyRecipe
-from .adapters.baseline_inputs import recipe_case
 
 
 def _write_result(path: Path, result: StudyResult) -> None:
@@ -190,7 +193,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.audit_library_only or args.verify_strength_only:
         frame = Frame(
             minute=0,
-            states=tuple(r.initial for r in study.domain.regions),
+            states=single_storage_states(study.domain),
             observed=study.observations[0],
             tasks=tuple(t for t in study.tasks if t.released_minute == 0),
         )

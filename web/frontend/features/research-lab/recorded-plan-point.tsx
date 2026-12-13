@@ -1,4 +1,4 @@
-import type { SimulationPoint } from '@/lib/simulation-api';
+import type { SimulationPoint } from '@/shared/api/simulation-client';
 
 export function RecordedPlanPoint({ point }: { point?: SimulationPoint }) {
   if (!point) return null;

@@ -1,9 +1,15 @@
 # pyright: strict
 """Common offline object, explicit emergency behavior and trajectory accounting."""
 
+from collections.abc import Callable
 from fractions import Fraction as F
 from math import sqrt
-from collections.abc import Callable
+
+from oilfield_energy.modules.power_flow.api import radial_point_observation
+from oilfield_energy.modules.power_flow.contracts import (
+    ACPointObservation,
+    RadialEnvelope,
+)
 from oilfield_energy.modules.resources.api import (
     linear_power_means,
     linear_storage_energy,
@@ -17,16 +23,12 @@ from oilfield_energy.modules.resources.contracts import (
     TubeState,
     ValidationTrajectory,
 )
-from oilfield_energy.modules.power_flow.api import radial_point_observation
-from oilfield_energy.modules.power_flow.contracts import (
-    ACPointObservation,
-    RadialEnvelope,
-)
 from oilfield_energy.workflows.cluster_execution.api import (
     certify_cluster_physical_step,
     cluster_model_at,
     cluster_nodal_demands,
 )
+
 from .contracts import (
     Commands,
     Decision,
@@ -36,6 +38,7 @@ from .contracts import (
     StepResult,
     StudyInput,
 )
+from .physical_scope import single_storage_model
 
 
 def emergency_commands(study: StudyInput, frame: Frame) -> Commands:
@@ -74,9 +77,7 @@ def advance_object(
     command = decision.command
     if command is None:
         command = emergency_commands(study, frame)
-        decision = decision.model_copy(
-            update={"command": command, "source": "emergency"}
-        )
+        decision = decision.model_copy(update={"command": command, "source": "emergency"})
     physical = advance_physical_object(
         study,
         frame,
@@ -108,7 +109,7 @@ def advance_physical_object(
         tuple(path.states[-1] for path in validation_paths)
         if validation_paths is not None
         else tuple(
-            propagate_device_command(cluster_model_at(r, frame.minute), s, u)
+            propagate_device_command(single_storage_model(cluster_model_at(r, frame.minute)), s, u)
             for r, s, u in zip(study.domain.regions, frame.states, command, strict=True)
         )
     )
@@ -137,10 +138,8 @@ def advance_physical_object(
     throughput = curtailment = 0.0
     energy_excess = voltage_excess = branch_excess = 0.0
     sampled_violation_seconds = sampled_ac_unknown_seconds = 0.0
-    for index, (r, a, b) in enumerate(
-        zip(study.domain.regions, frame.states, after, strict=True)
-    ):
-        model = cluster_model_at(r, frame.minute)
+    for index, (r, a, b) in enumerate(zip(study.domain.regions, frame.states, after, strict=True)):
+        model = single_storage_model(cluster_model_at(r, frame.minute))
         i = next(i for i, x in enumerate(model.resources) if x.kind == "storage")
         path = validation_paths[index] if validation_paths is not None else None
         low, high = (
@@ -198,11 +197,9 @@ def advance_physical_object(
         for index, (r, a, b, observed) in enumerate(
             zip(study.domain.regions, frame.states, after, frame.observed, strict=True)
         ):
-            model = cluster_model_at(r, frame.minute)
+            model = single_storage_model(cluster_model_at(r, frame.minute))
             p = tuple(x + theta * (y - x) for x, y in zip(a.p_mw, b.p_mw, strict=True))
-            q = tuple(
-                x + theta * (y - x) for x, y in zip(a.q_mvar, b.q_mvar, strict=True)
-            )
+            q = tuple(x + theta * (y - x) for x, y in zip(a.q_mvar, b.q_mvar, strict=True))
             i = next(i for i, x in enumerate(model.resources) if x.kind == "storage")
             energy = (
                 a.energy_mwh
@@ -226,9 +223,7 @@ def advance_physical_object(
             try:
                 validate_device_box(model, point_box(state))
             except ValueError:
-                violations.append(
-                    f"{r.region}:device@{tick * study.settings.sampling_seconds}s"
-                )
+                violations.append(f"{r.region}:device@{tick * study.settings.sampling_seconds}s")
             demand_p, demand_q = cluster_nodal_demands(r, point_box(state), observed)
             try:
                 result = network_observer(
@@ -275,10 +270,7 @@ def advance_physical_object(
                     )
                 ):
                     violations.append(r.region + ":thermal")
-                if (
-                    result.pcc_p_mw < n.pcc_min_mw - 1e-6
-                    or result.pcc_p_mw > n.pcc_max_mw + 1e-6
-                ):
+                if result.pcc_p_mw < n.pcc_min_mw - 1e-6 or result.pcc_p_mw > n.pcc_max_mw + 1e-6:
                     violations.append(r.region + ":pcc")
                 if (
                     abs(result.pcc_q_mvar) * n.pf_min
@@ -302,9 +294,7 @@ def advance_physical_object(
                 / 3600
                 * study.settings.curtailment_cny_per_mwh
             )
-        if tick_ac_ok and (
-            p_total > study.domain.import_limit_mw + 1e-6 or p_total < -1e-6
-        ):
+        if tick_ac_ok and (p_total > study.domain.import_limit_mw + 1e-6 or p_total < -1e-6):
             violations.append("cluster:import")
         if tick_ac_ok and (
             abs(q_total) * study.domain.pf_target
@@ -312,12 +302,8 @@ def advance_physical_object(
         ):
             violations.append("cluster:pf")
         totals.append(p_total)
-        duration_weight = study.settings.sampling_seconds * (
-            0.5 if tick in (0, points) else 1.0
-        )
-        sampled_violation_seconds += duration_weight * (
-            len(violations) > preceding_violation_count
-        )
+        duration_weight = study.settings.sampling_seconds * (0.5 if tick in (0, points) else 1.0)
+        sampled_violation_seconds += duration_weight * (len(violations) > preceding_violation_count)
         sampled_ac_unknown_seconds += duration_weight * (not tick_ac_ok)
         samples.append(
             ObjectSample(

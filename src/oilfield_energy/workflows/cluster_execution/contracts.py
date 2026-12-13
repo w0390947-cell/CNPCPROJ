@@ -1,22 +1,6 @@
 """Versioned evidence; numerical adapters never decide the overall UI status."""
 
-from .contracts_safety import (
-    ClusterEnergyTarget as ClusterEnergyTarget,
-    ClusterSafetyPolicy as ClusterSafetyPolicy,
-    ClusterSafetyDomain as ClusterSafetyDomain,
-    ClusterRegionDomain as ClusterRegionDomain,
-    ClusterForecast as ClusterForecast,
-    ClusterSafetyEvidence as ClusterSafetyEvidence,
-    ClusterSafetyStep as ClusterSafetyStep,
-    ClusterContinuation as ClusterContinuation,
-    JointPathCertificate as JointPathCertificate,
-    ClusterReserveEvent as ClusterReserveEvent,
-)
-
 from typing import Literal, cast
-
-from oilfield_energy.modules.studies.contracts import SecondInputPolicy
-from oilfield_energy.modules.resources.contracts import TubeCommand
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -40,26 +24,59 @@ from oilfield_energy.modules.dispatch.contracts import (
     PCCTrackingLimits,
     ReactivePlanningPolicy,
     RegionalNetworkCandidate,
+    ReserveDeliveryPolicy,
+    ReserveRecoveryTask,
     StorageReachabilityEvidence,
     StorageReachabilityPolicy,
     StorageReservePolicy,
-    ReserveDeliveryPolicy,
-    ReserveRecoveryTask,
 )
 from oilfield_energy.modules.power_flow.contracts import (
     ClusterImportAssessment,
     ClusterPowerFactorAssessment,
     ClusterPowerFactorPolicy,
 )
+from oilfield_energy.modules.resources.contracts import TubeCommand
+from oilfield_energy.modules.studies.contracts import SecondInputPolicy
 
-from .contracts_reserve import ReserveClusterCertificate as ReserveClusterCertificate
-from .contracts_reserve import ReserveServiceInput as ReserveServiceInput
-from .contracts_reserve import ReserveServiceCertificate as ReserveServiceCertificate
 from .contracts_reserve import ReserveActivationCommand as ReserveActivationCommand
-from .contracts_reserve import ReserveResourceBox as ReserveResourceBox
+from .contracts_reserve import ReserveClusterCertificate as ReserveClusterCertificate
 from .contracts_reserve import ReserveDeliveryObservation as ReserveDeliveryObservation
+from .contracts_reserve import ReserveResourceBox as ReserveResourceBox
+from .contracts_reserve import ReserveServiceCertificate as ReserveServiceCertificate
+from .contracts_reserve import ReserveServiceInput as ReserveServiceInput
+from .contracts_safety import (
+    ClusterContinuation as ClusterContinuation,
+)
+from .contracts_safety import (
+    ClusterEnergyTarget as ClusterEnergyTarget,
+)
+from .contracts_safety import (
+    ClusterForecast as ClusterForecast,
+)
+from .contracts_safety import (
+    ClusterRegionDomain as ClusterRegionDomain,
+)
+from .contracts_safety import (
+    ClusterReserveEvent as ClusterReserveEvent,
+)
+from .contracts_safety import (
+    ClusterSafetyDomain as ClusterSafetyDomain,
+)
+from .contracts_safety import (
+    ClusterSafetyEvidence as ClusterSafetyEvidence,
+)
+from .contracts_safety import (
+    ClusterSafetyPolicy as ClusterSafetyPolicy,
+)
+from .contracts_safety import (
+    ClusterSafetyStep as ClusterSafetyStep,
+)
+from .contracts_safety import (
+    JointPathCertificate as JointPathCertificate,
+)
 from .network_objectives import ClusterObjectiveMetrics as ClusterObjectiveMetrics
 from .network_objectives import ClusterObjectiveReport as ClusterObjectiveReport
+from .network_objectives import NetworkObjectivePoint as NetworkObjectivePoint
 
 ExecutionStageName = Literal["day_ahead", "intraday", "minute"]
 ExecutionStatus = Literal["passed", "violated", "unknown", "not_computed"]
@@ -215,6 +232,9 @@ class RegionalExecution(EvidenceModel):
     solver_relative_gap: float | None = Field(default=None, ge=0, exclude_if=lambda v: v is None)
     solver_objective_cny: float | None = Field(default=None, exclude_if=lambda v: v is None)
     solver_lower_bound_cny: float | None = Field(default=None, exclude_if=lambda v: v is None)
+    solver_objective_mwh: float | None = Field(default=None, ge=0, exclude_if=lambda v: v is None)
+    solver_lower_bound_mwh: float | None = Field(default=None, exclude_if=lambda v: v is None)
+    forecast_purchased_mwh: float | None = Field(default=None, ge=0, exclude_if=lambda v: v is None)
     optimization_quality: tuple[OptimizationQuality, ...] = ()
     ac_recovery: ACRecoveryEvidence | None = None
     adoption_basis: Literal[

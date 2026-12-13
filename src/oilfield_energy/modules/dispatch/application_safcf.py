@@ -9,12 +9,13 @@ See docs/modeling/L2_E0_Mechanism_Verification.md for the E0 evidence boundary.
 """
 
 from typing import Protocol
+
 from .contracts_safcf import (
-    StorageRecourse,
-    RecourseEstimate,
-    PiecewiseFutureCost,
-    SAFCFTraining,
     FutureCostCut,
+    PiecewiseFutureCost,
+    RecourseEstimate,
+    SAFCFTraining,
+    StorageRecourse,
 )
 
 

@@ -1,4 +1,4 @@
-import type { SimulationResult } from '../../lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import type { ExecutionBill } from '../api/generated/economics';
 import Decimal from 'decimal.js-light';
 

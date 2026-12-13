@@ -6,7 +6,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
-from oilfield_energy.power_flow_comparison import ComparisonRequest
+from oilfield_energy.workflows.study_execution.contracts import ComparisonRequest
 
 
 def main() -> None:

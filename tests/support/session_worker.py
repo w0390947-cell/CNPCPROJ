@@ -22,8 +22,9 @@ def main() -> None:
     if args.managed:
         watch_owner_pipe()
 
-    from oilfield_energy import job_worker
-    from oilfield_energy.service import ProgressUpdate, SimulationResult
+    from oilfield_energy.bootstrap.adapters.local_worker_session import run_local_session
+    from oilfield_energy.workflows.simulation.contracts import ProgressUpdate
+    from oilfield_energy.workflows.simulation.contracts_result import SimulationResult
 
     historical = SimulationResult.model_validate_json(args.fixture.read_bytes())
 
@@ -42,8 +43,7 @@ def main() -> None:
         )
         return historical
 
-    job_worker.run_simulation = compute
-    job_worker.run_session(args.session, managed=False)
+    run_local_session(args.session, compute)
 
 
 if __name__ == "__main__":

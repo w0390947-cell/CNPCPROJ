@@ -168,7 +168,7 @@ def nominal_pq_nodes(w: PQPlanningWitness) -> tuple[tuple[TubeCommand, ...], ...
     """Minute boundary states for each nominal transition, including its observed start."""
     x = w.inputs
     ps, qs = x.initial.p_mw, x.initial.q_mvar
-    periods = []
+    periods: list[tuple[TubeCommand, ...]] = []
     for t, commands in enumerate(w.commands):
         nodes = [TubeCommand(p_mw=ps, q_mvar=qs)]
         for k, command in enumerate(commands, 1):
@@ -277,7 +277,7 @@ def replay_pq_storage(
     """Replay every PCS over each minute segment and the subsequent hold."""
     x = witness.inputs
     indices = {r.resource_id: i for i, r in enumerate(x.devices.resources)}
-    result = {}
+    result: dict[str, NominalStorageReplay] = {}
     for store in x.storages:
         key = store.resource_id
         i = indices[key]

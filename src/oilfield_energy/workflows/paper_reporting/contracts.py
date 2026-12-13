@@ -1,12 +1,14 @@
 # pyright: strict
 """A trace keeps its own input and prepared comparison provenance."""
 
-from pydantic import BaseModel, ConfigDict, model_validator
 from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, model_validator
+
 from oilfield_energy.workflows.baseline_study.contracts import (
+    StudyComparison,
     StudyInput,
     StudyResult,
-    StudyComparison,
 )
 
 

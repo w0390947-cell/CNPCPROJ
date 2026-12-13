@@ -2,9 +2,11 @@
 
 import argparse
 from pathlib import Path
+
+from oilfield_energy.workflows.baseline_study.api import storage_prefix_grid
+
 from .adapters.baseline_inputs import prepare_packaged_study
 from .adapters.baseline_planner_contracts import PackagedStudyRecipe
-from oilfield_energy.workflows.baseline_study.api import storage_prefix_grid
 
 
 def main() -> None:

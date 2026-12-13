@@ -1,6 +1,7 @@
 """One-shot paper worker entry point."""
 
 import sys
+
 from oilfield_energy.runtime.worker_lifetime import watch_owner_pipe
 
 

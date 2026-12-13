@@ -5,10 +5,12 @@ from io import BytesIO
 from math import ceil, nan
 from pathlib import Path
 from typing import Protocol, cast
-from matplotlib.figure import Figure
+
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import ListedColormap
-from ..contracts import PublicationPlot, RenderedArtifact, HeatmapPanel, PlotBand
+from matplotlib.figure import Figure
+
+from ..contracts import HeatmapPanel, PlotBand, PublicationPlot, RenderedArtifact
 
 
 class _Axes(Protocol):

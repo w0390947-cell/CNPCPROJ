@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { SimulationResult } from '@/lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import { numberLabel, profileFrames } from '@/lib/simulation-presentation';
 import { PlanMetrics, ResultPanel } from '@/shared/ui/result-panel';
 import { RunReferencePlan } from '@/shared/ui/run-result-layout';

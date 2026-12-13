@@ -6,8 +6,8 @@ from oilfield_energy.modules.dispatch.api import pq_witness_violation, replay_pq
 from oilfield_energy.modules.resources.api import (
     linear_storage_energy,
 )
-
 from oilfield_energy.modules.resources.contracts import (
+    DeviceState,
     MultiDeviceModel,
     MultiDeviceState,
     StorageEnergyParameters,
@@ -15,16 +15,20 @@ from oilfield_energy.modules.resources.contracts import (
 
 from .contracts_unified import SingleEconomicProposal, UnifiedDomain
 from .network import device_model_at
-from oilfield_energy.modules.resources.contracts import DeviceState
 
 
 def planning_ceilings(domain: UnifiedDomain, state: DeviceState, start: int, stop: int) -> tuple[tuple[float, ...], ...]:
     """The completed boundary is observed. Later boundaries use firm forecasts."""
     first = device_model_at(domain, start).resources
-    return (tuple(max(r.p.high, p) for r, p in zip(first, state.p_mw, strict=True)), *(
-        tuple(r.p.high for r in device_model_at(domain, k).resources)
-        for k in range(start + 1, stop + 1)
-    ))
+    opening = domain.opening_renewable_availability if start == 0 else {}
+    bounds = [tuple(max(r.p.high, p) for r, p in zip(first, state.p_mw, strict=True))]
+    for k in range(start + 1, stop + 1):
+        bounds.append(tuple(
+            min(r.p.high, opening[r.resource_id].end_mw)
+            if k == 1 and r.resource_id in opening else r.p.high
+            for r in device_model_at(domain, k).resources
+        ))
+    return tuple(bounds)
 
 NOMINAL_POWER_TOLERANCE = 1e-6  # MW / Mvar; numerical witness residual only.
 NOMINAL_ENERGY_TOLERANCE_MWH = 1e-6

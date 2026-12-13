@@ -13,7 +13,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { SimulationResult } from '@/lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import type { ProfileFrame } from '@/lib/simulation-presentation';
 import { panelClassName, ReferenceChartFrame } from '@/shared/ui/result-panel';
 import panelStyles from '@/shared/ui/result-panel.module.css';

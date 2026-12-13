@@ -3,18 +3,19 @@
 
 from hashlib import sha256
 from statistics import mean
-from oilfield_energy.workflows.paper_realtime.contracts import ComputationMetrics
-from oilfield_energy.workflows.baseline_study.api import (
-    paired_mean_interval,
-    binary_rate_interval,
-)
+
 from oilfield_energy.modules.reporting.contracts import (
-    PublicationPlot,
-    PlotPanel,
-    PlotLine,
-    PlotSource,
     PlotBand,
+    PlotLine,
+    PlotPanel,
+    PlotSource,
+    PublicationPlot,
 )
+from oilfield_energy.workflows.baseline_study.api import (
+    binary_rate_interval,
+    paired_mean_interval,
+)
+from oilfield_energy.workflows.paper_realtime.contracts import ComputationMetrics
 
 
 def computation_plot(rows: tuple[ComputationMetrics, ...]) -> PublicationPlot:

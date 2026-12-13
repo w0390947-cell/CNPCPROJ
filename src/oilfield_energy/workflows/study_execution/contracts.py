@@ -1,9 +1,37 @@
 """Execution ports independent of a particular numerical request or solver."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Generic, Literal, Mapping, Protocol, TypeVar
 
 from pydantic import BaseModel, ConfigDict, RootModel, model_validator
+
+from .contracts_comparison import (
+    BusLoadState as BusLoadState,
+)
+from .contracts_comparison import (
+    ComparisonRequest as ComparisonRequest,
+)
+from .contracts_comparison import (
+    DevicePerturbation as DevicePerturbation,
+)
+from .contracts_comparison import (
+    DeviceState as DeviceState,
+)
+from .contracts_comparison import (
+    FixedStateSnapshot as FixedStateSnapshot,
+)
+from .contracts_network_scenarios import (
+    NetworkScenario as NetworkScenario,
+)
+from .contracts_network_scenarios import (
+    NetworkScenarioBatch as NetworkScenarioBatch,
+)
+from .contracts_network_scenarios import (
+    NetworkScenarioResult as NetworkScenarioResult,
+)
+from .contracts_network_scenarios import (
+    ScenarioStageResult as ScenarioStageResult,
+)
 
 RequestT = TypeVar("RequestT")
 ResultT = TypeVar("ResultT")
@@ -26,9 +54,7 @@ class StudyPublication(BaseModel):
                     "completion requires documents and an explicit certification result"
                 )
         elif self.certified is not None or self.documents:
-            raise ValueError(
-                "unfinished studies cannot publish documents or certification"
-            )
+            raise ValueError("unfinished studies cannot publish documents or certification")
         return self
 
 
@@ -65,6 +91,7 @@ class StudyRun(Generic[RequestT]):
 
     request: RequestT
     request_json: str
+    inputs: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
 @dataclass(frozen=True)

@@ -1,6 +1,7 @@
 """Real controller commits are observed, never reconstructed by the display feed."""
 from types import SimpleNamespace
 import pytest
+from oilfield_energy.bootstrap.adapters import simulation_reference
 from oilfield_energy.live_journal import LiveJournal, read_live
 from oilfield_energy.bootstrap.adapters.cluster_rolling import RollingClusterEngine
 from oilfield_energy.bootstrap.adapters.cluster_safety import ClusterSafetyPort
@@ -50,7 +51,7 @@ def test_regular_cluster_records_reference_inputs_after_applying_load_events(mon
         )
         raise ReachedSolver
 
-    monkeypatch.setattr(service, "_solve", stop_at_reference)
+    monkeypatch.setattr(simulation_reference, "_solve", stop_at_reference)
     with pytest.raises(ReachedSolver):
         service.run_simulation(request, input_case=case, live_callback=events.append)
 

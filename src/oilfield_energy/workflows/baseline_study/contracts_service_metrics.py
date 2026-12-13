@@ -2,7 +2,9 @@
 """Independent paper E5 assessment; never a control authorization."""
 
 from typing import Literal
+
 from pydantic import Field, model_validator
+
 from .contracts_experiment import ExperimentValue
 
 SERVICE_THRESHOLDS = (0.005, 0.01, 0.02, 0.05)

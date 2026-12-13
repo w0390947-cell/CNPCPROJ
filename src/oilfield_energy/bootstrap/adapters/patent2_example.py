@@ -1,7 +1,6 @@
 """Use the existing study builder; never replace computed outcomes with document values."""
 from hashlib import sha256
 
-from oilfield_energy.data import ProjectCase
 from oilfield_energy.modules.studies.contracts import (
     Patent2Evidence,
     Patent2Inputs,
@@ -10,11 +9,12 @@ from oilfield_energy.modules.studies.contracts import (
 )
 from oilfield_energy.workflows.cluster_execution.api import replay_cluster_safety
 from oilfield_energy.workflows.cluster_execution.contracts import ClusterExecution
+from oilfield_energy.workflows.simulation.contracts_numerical import ProjectCase
 
 from .cluster_case import ClusterStudySpec, build_cluster_study
 from .simulation_case import capture_cluster_input_region
-from .study_json import encode_study_json
 from .source_snapshot import source_digest as source_digest
+from .study_json import encode_study_json
 
 
 def build_example(scenario: Patent2Scenario) -> ProjectCase:

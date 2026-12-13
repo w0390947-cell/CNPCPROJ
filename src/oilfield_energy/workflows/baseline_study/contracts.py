@@ -2,54 +2,77 @@
 """Explicit finite-library experiment contracts, independent of solver SDKs."""
 
 from typing import Literal
-from .contracts_assessment import ConstraintMarginSummary as ConstraintMarginSummary
-from .contracts_assessment import PaperAssessment as PaperAssessment
-from .contracts_assessment import PairedCostSubset as PairedCostSubset
-from .contracts_metrics import MetricValue as MetricValue
-from .contracts_summary import PaperSummary as PaperSummary
-from .contracts_service_metrics import ServiceAssessment as ServiceAssessment
-from .contracts_comparison import StudyComparison as StudyComparison
-from .contracts_comparison import ComparisonIdentity as ComparisonIdentity
-from .contracts_boundary import (
-    NetworkBoundaryScan as NetworkBoundaryScan,
-    NetworkBoundaryResult as NetworkBoundaryResult,
-)
-from .contracts_reference import ConvexReferenceResult as ConvexReferenceResult
-from .contracts_preparation import PaperPreparation as PaperPreparation
-from .contracts_metrics import PaperRunMetrics as PaperRunMetrics
-from .contracts_metrics import PairedPaperMetrics as PairedPaperMetrics
-from .contracts_refinement import ObjectRefinementResult as ObjectRefinementResult
-from .contracts_experiment import (
-    ForecastRelease,
-    ExperimentFault,
-    Profile as Profile,
-    ServiceRequest as ServiceRequest,
-    TemporalPrefixFamily as TemporalPrefixFamily,
-)
-from .contracts_paths import TrialPath, ReserveTrial
-from .contracts_paths import TrialStep as TrialStep
-from .contracts_catalog import (
-    PhaseOneScenario as PhaseOneScenario,
-    ScenarioSpec as ScenarioSpec,
-    PreparationRequest as PreparationRequest,
-    ServiceFamily as ServiceFamily,
-    Claim as Claim,
-    ExperimentCoverage as ExperimentCoverage,
-    PaperCoverage as PaperCoverage,
-)
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from oilfield_energy.modules.resources.contracts import TubeCommand, TubeState
+
 from oilfield_energy.modules.power_flow.contracts import ACPointObservation
+from oilfield_energy.modules.resources.contracts import TubeCommand, TubeState
 from oilfield_energy.workflows.cluster_execution.contracts import (
     ClusterForecast,
     ClusterReserveEvent,
     ClusterSafetyDomain,
     CoordinationRecoveryReport,
     RegionalExecution,
-    ReserveClusterCertificate,
     ReserveActivationCommand,
+    ReserveClusterCertificate,
     ReserveDeliveryObservation,
 )
+
+from .contracts_assessment import ConstraintMarginSummary as ConstraintMarginSummary
+from .contracts_assessment import PairedCostSubset as PairedCostSubset
+from .contracts_assessment import PaperAssessment as PaperAssessment
+from .contracts_boundary import (
+    NetworkBoundaryResult as NetworkBoundaryResult,
+)
+from .contracts_boundary import (
+    NetworkBoundaryScan as NetworkBoundaryScan,
+)
+from .contracts_catalog import (
+    Claim as Claim,
+)
+from .contracts_catalog import (
+    ExperimentCoverage as ExperimentCoverage,
+)
+from .contracts_catalog import (
+    PaperCoverage as PaperCoverage,
+)
+from .contracts_catalog import (
+    PhaseOneScenario as PhaseOneScenario,
+)
+from .contracts_catalog import (
+    PreparationRequest as PreparationRequest,
+)
+from .contracts_catalog import (
+    ScenarioSpec as ScenarioSpec,
+)
+from .contracts_catalog import (
+    ServiceFamily as ServiceFamily,
+)
+from .contracts_comparison import ComparisonIdentity as ComparisonIdentity
+from .contracts_comparison import StudyComparison as StudyComparison
+from .contracts_experiment import (
+    ExperimentFault,
+    ForecastRelease,
+)
+from .contracts_experiment import (
+    Profile as Profile,
+)
+from .contracts_experiment import (
+    ServiceRequest as ServiceRequest,
+)
+from .contracts_experiment import (
+    TemporalPrefixFamily as TemporalPrefixFamily,
+)
+from .contracts_metrics import MetricValue as MetricValue
+from .contracts_metrics import PairedPaperMetrics as PairedPaperMetrics
+from .contracts_metrics import PaperRunMetrics as PaperRunMetrics
+from .contracts_paths import ReserveTrial, TrialPath
+from .contracts_paths import TrialStep as TrialStep
+from .contracts_preparation import PaperPreparation as PaperPreparation
+from .contracts_reference import ConvexReferenceResult as ConvexReferenceResult
+from .contracts_refinement import ObjectRefinementResult as ObjectRefinementResult
+from .contracts_service_metrics import ServiceAssessment as ServiceAssessment
+from .contracts_summary import PaperSummary as PaperSummary
 
 Method = Literal["P-common", "B1-common", "B2-common", "B3-common"]
 Verdict = Literal["passed", "failed", "unknown"]

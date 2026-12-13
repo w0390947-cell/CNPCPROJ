@@ -101,3 +101,29 @@ def test_opening_overload_fails_safety_even_when_closing_tracking_point_is_safe(
     assert trace.tracking_endpoint.pcc_p_mw == I(low=1, high=1)
     assert trace.tracking_endpoint.pcc_q_mvar == I(low=0.5, high=0.5)
     assert trace.network[-1].status == "unproven" and trace.network[-1].reason in trace.failure
+
+
+def test_receiving_scope_checks_both_sides_of_the_native_boundary():
+    grid = network().model_copy(update={
+        "buses": ("pcc", "b"), "shunt_q_mvar": (0, 0),
+        "branches": (EnvelopeBranch(parent=0, child=1, r_pu=0, x_pu=0, tap=1, rating_mva=5),),
+    })
+    model, initial, command = case()
+    before = ExternalSample(load_p_mw=(2, 2), load_q_mvar=(0, 1), available_mw=(4,))
+    after = before.model_copy(update={"load_p_mw": (2, 0.25)})
+    external = ExternalCycle(
+        version="external-cycle-v2", start_second=0, bus_ids=grid.buses, resource_ids=("pcs",),
+        policy=SecondInputPolicy(step_seconds=10), source="captured_profile_with_native_variation",
+        source_sha256="test", samples=(before,) * 6 + (after,),
+        closing_load=ExternalLoad(load_p_mw=before.load_p_mw, load_q_mvar=before.load_q_mvar),
+    )
+    trace = simulate_execution_path(
+        model, initial, command, grid,
+        (I(low=2, high=2),) * 2, (I(low=0, high=0), I(low=1, high=1)),
+        start_seconds=0, context_id="receiving-switch", external=external, receiving_branches=(0,),
+    )
+    assert all(trace.interval_certified)
+    opening_pcc = trace.network[-1].pcc_p_mw
+    assert opening_pcc is not None and opening_pcc.contains(1.25) and opening_pcc.low > 1
+    assert trace.feeder_receiving_lower_mw == {0: -0.75}
+    assert trace.failure == "receiving direction unproven for feeder 0 at 60s"

@@ -2,6 +2,7 @@
 """Finite plotting read models with explicit units, missing values and provenance."""
 
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 

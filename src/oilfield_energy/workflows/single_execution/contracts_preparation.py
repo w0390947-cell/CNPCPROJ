@@ -2,12 +2,12 @@
 
 from pydantic import BaseModel, ConfigDict
 
-from oilfield_energy.modules.power_flow.contracts import ACBoxCertificate
+from oilfield_energy.modules.power_flow.contracts import ACBoxCertificate, ACPathCertificate
 from oilfield_energy.modules.resources.contracts import (
     DeviceBox,
-    TubeCommand,
     DeviceState,
     DeviceTransition,
+    TubeCommand,
 )
 
 
@@ -16,7 +16,7 @@ class PreparedUnifiedCycle(BaseModel):
     command: TubeCommand
     predicted_endpoint: DeviceState
     transition: DeviceTransition
-    path_network: ACBoxCertificate
+    path_network: ACBoxCertificate | ACPathCertificate
     endpoint_network: ACBoxCertificate
     expected_next: DeviceBox
     feedback_policy: bool

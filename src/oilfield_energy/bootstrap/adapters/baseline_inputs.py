@@ -1,16 +1,17 @@
 """Build reproducible held-input experiments from the packaged research case."""
 
-from dataclasses import replace
 from copy import deepcopy
+from dataclasses import replace
 from random import Random
+
 import numpy as np
 
-from oilfield_energy.data import ProjectCase
+from oilfield_energy.modules.resources.contracts import TubeCommand
 from oilfield_energy.workflows.baseline_study.api import (
     held_disturbances,
+    nominal_disturbances,
     storage_prefix_grid,
     temporal_prefixes,
-    nominal_disturbances,
 )
 from oilfield_energy.workflows.baseline_study.contracts import (
     DeadlineTask,
@@ -20,9 +21,10 @@ from oilfield_energy.workflows.baseline_study.contracts import (
 from oilfield_energy.workflows.cluster_execution.api import (
     construct_cluster_initial_continuation,
 )
-from oilfield_energy.modules.resources.contracts import TubeCommand
-from .baseline_planner_contracts import PackagedStudyRecipe
+from oilfield_energy.workflows.simulation.contracts_numerical import MicrogridData, ProjectCase
+
 from .baseline_planner import HierarchicalCandidate, planner_domain
+from .baseline_planner_contracts import PackagedStudyRecipe
 from .cluster_case import ClusterStudySpec, build_cluster_study
 
 
@@ -42,10 +44,8 @@ def recipe_case(recipe: PackagedStudyRecipe) -> ProjectCase:
     )
     if recipe.initial_commands and len(recipe.initial_commands) != len(case.microgrids):
         raise ValueError("initial command region axes differ")
-    grids = []
-    initial_domain = (
-        planner_domain(case, recipe.planner) if recipe.initial_commands else None
-    )
+    grids: list[MicrogridData] = []
+    initial_domain = planner_domain(case, recipe.planner) if recipe.initial_commands else None
     for i, mg in enumerate(case.microgrids):
         if recipe.hold_source_inputs:
             mg = replace(
@@ -66,9 +66,7 @@ def recipe_case(recipe: PackagedStudyRecipe) -> ProjectCase:
         if recipe.initial_commands:
             command = recipe.initial_commands[i]
             assert initial_domain is not None
-            ids = tuple(
-                x.resource_id for x in initial_domain.regions[i].devices.resources
-            )
+            ids = tuple(x.resource_id for x in initial_domain.regions[i].devices.resources)
             mg = replace(
                 mg,
                 initial_resource_p_mw=dict(zip(ids, command.p_mw, strict=True)),
@@ -87,9 +85,7 @@ def recipe_case(recipe: PackagedStudyRecipe) -> ProjectCase:
         if recipe.heterogeneity_seed is not None:
             for i in range(len(case.microgrids), len(grids)):
                 mg = grids[i]
-                rng = Random(
-                    f"paper-region-efficiency-v1:{recipe.heterogeneity_seed}:{mg.name}"
-                )
+                rng = Random(f"paper-region-efficiency-v1:{recipe.heterogeneity_seed}:{mg.name}")
                 grids[i] = replace(
                     mg,
                     storage=replace(
@@ -130,17 +126,13 @@ def prepare_packaged_study(recipe: PackagedStudyRecipe) -> StudyInput:
         )
     upper: list[tuple[tuple[float, ...], ...]] = []
     for minute in range(recipe.execution_minutes):
-        k = min(
-            int(minute / (case.assumptions.dt_hours * 60)), len(case.time_hours) - 1
-        )
+        k = min(int(minute / (case.assumptions.dt_hours * 60)), len(case.time_hours) - 1)
         regional: list[tuple[float, ...]] = []
         for r, mg in zip(domain.regions, case.microgrids, strict=True):
             values: list[float] = []
             for x in r.devices.resources:
                 if x.kind in ("wind", "pv"):
-                    series = (
-                        mg.wind_available_mw if x.kind == "wind" else mg.pv_available_mw
-                    )
+                    series = mg.wind_available_mw if x.kind == "wind" else mg.pv_available_mw
                     nominal = float(series[x.bus][k])
                     error = (
                         domain.policy.wind_nameplate_error
@@ -170,11 +162,9 @@ def prepare_packaged_study(recipe: PackagedStudyRecipe) -> StudyInput:
             tuple(
                 tuple(
                     float(
-                        (
-                            mg.wind_available_mw
-                            if x.kind == "wind"
-                            else mg.pv_available_mw
-                        )[x.bus][int(minute / (case.assumptions.dt_hours * 60))]
+                        (mg.wind_available_mw if x.kind == "wind" else mg.pv_available_mw)[x.bus][
+                            int(minute / (case.assumptions.dt_hours * 60))
+                        ]
                     )
                     if x.kind in ("wind", "pv")
                     else 0.0

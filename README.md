@@ -1,10 +1,18 @@
 ﻿# 启动与部署
 
-延安六区单微网优化的 Ubuntu 批量入口见 [正式实验运行说明](docs/modeling/yanan-optimized-batch.md)。
+延安六区单微网优化的 Windows 和 Ubuntu 批量入口见 [正式实验运行说明](docs/modeling/yanan-optimized-batch.md)。
 
 ## 工程规范与迁移
 
 代码组织以 [ENG-ARCH-001 2.0.0](docs3/Code_Organization_Standard.md) 为准。公开边界登记在 [modules.toml](docs/architecture/modules.toml)，现有架构差距登记在[基线清单](docs/architecture/debt-baseline.toml)。
+
+工作流、数据边界和术语见[系统上下文](docs/architecture/System_Context.md)。
+
+工程整顿的阶段、退出条件和已验收批次见[迁移计划](docs/architecture/Migration_Plan.md)与[迁移记录](docs/architecture/Migration_Record.md)。
+
+本地资料、交付包和历史结果的位置及完整性校验见[归档手册](docs/runbooks/Local_Project_Archives.md)。
+
+环境支持、CI 命令与候选验证见[构建和验证手册](docs/runbooks/Build_and_Verification.md)。
 
 开发时可运行 `python -m tools.check_architecture` 检查新增静态差距；原始差距和精确存量分别报告。静态门禁通过不代表全项目或现场能力已全面合规。共享设备响应与能量核算见[现行模型说明](docs/modeling/Shared_Device_Model.md)。
 
@@ -44,10 +52,10 @@ py -3.12 --version
 node --version
 npm.cmd --version
 
-py -3.12 -m venv .venv
-& '.\.venv\Scripts\python.exe' -m pip install --upgrade pip
-& '.\.venv\Scripts\python.exe' -m pip install -e .
-& '.\.venv\Scripts\python.exe' -m pip check
+py -3.12 -m pip install --user uv==0.10.8
+py -3.12 -m uv lock --check
+py -3.12 -m uv sync --locked --python 3.12
+py -3.12 -m uv pip check
 
 Set-Location '.\web\frontend'
 npm.cmd ci --include=dev
@@ -116,7 +124,7 @@ curl --fail-with-body -H 'Content-Type: application/json' --data-binary @configs
   http://127.0.0.1:8000/api/research/cases/c314d4549d605e0fa296632ae3854c1e
 ```
 
-返回的 `input_sha256` 应为 `f5ae34a206a501100e634dd36b8a7d6b8d119b0c3e182a75d7fc679b5a73622c`。核对后，在工作站本机打开 Web 的“单微网优化”，选择“新寨单微网”。导入只保存输入，运行仿真需在页面另行启动。
+返回的 `input_sha256` 应为 `0bf2efaad46ff0cab55c957c3e1456f3d17328d06ebf902d8e4d6f45ff9e0279`。核对后，在工作站本机打开 Web 的“单微网优化”，选择“新寨单微网”。导入只保存输入，运行仿真需在页面另行启动。
 
 ## 3. Linux 服务器部署
 
@@ -124,7 +132,7 @@ curl --fail-with-body -H 'Content-Type: application/json' --data-binary @configs
 
 ### 3.1 安装环境与依赖
 
-准备一个具有 sudo 权限的普通部署账户，以下以 `deploy` 为例。使用该账户登录并安装系统依赖。另行安装满足版本要求的 Node.js，记录其绝对路径供 systemd 使用。
+准备一个具有 sudo 权限的普通部署账户，以下以 `deploy` 为例。使用该账户登录并安装系统依赖。另行安装满足版本要求的 Node.js，记录其绝对路径供 systemd 使用。安装 uv 0.10.8 并将其加入 `PATH`。[uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```bash
 sudo apt update
@@ -132,6 +140,7 @@ sudo apt install -y python3.12 python3.12-venv nginx curl
 python3.12 --version
 node --version
 npm --version
+uv --version
 command -v node
 
 sudo install -d -o deploy -g deploy /srv/cnpcproj
@@ -141,10 +150,9 @@ sudo install -d -o deploy -g deploy /srv/cnpcproj
 
 ```bash
 cd /srv/cnpcproj
-python3.12 -m venv .venv
-.venv/bin/python -m pip install --upgrade pip
-.venv/bin/python -m pip install -e .
-.venv/bin/python -m pip check
+uv lock --check
+uv sync --locked --python 3.12
+uv pip check
 
 cd web/frontend
 npm ci --include=dev
@@ -372,8 +380,9 @@ sudo systemctl stop cnpc-frontend cnpc-api
 
 ```bash
 cd /srv/cnpcproj
-.venv/bin/python -m pip install -e .
-.venv/bin/python -m pip check
+uv lock --check
+uv sync --locked --python 3.12
+uv pip check
 
 cd web/frontend
 npm ci --include=dev
@@ -431,4 +440,4 @@ sudo systemctl disable cnpc-frontend cnpc-api
 
 重新执行默认完整运行或集群运行时，更换 `--output`，不要复用已存在的研究输出目录。其他输入选项通过 `--help` 查看。
 
-独立光伏群控功能已移除；正式协同优化使用的动态安全阈值保留。接口与旧结果迁移见 [规划安全阈值说明](docs3/Planning_Security_Thresholds.md)。
+独立光伏群控功能已移除。正式协同优化仍使用[动态规划安全阈值](docs/modeling/Planning_Security_Thresholds.md)，接口变更与旧结果迁移见 [ADR 0060](docs/architecture/decisions/0060-retire-standalone-pv-group-control.md)。

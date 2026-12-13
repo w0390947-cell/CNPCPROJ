@@ -2,7 +2,9 @@
 """Published information, faults and implemented experiment ablations."""
 
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 from oilfield_energy.modules.resources.contracts import TubeCommand
 
 Profile = Literal["full", "A1", "A2-E", "A2-N", "A2-EN"]

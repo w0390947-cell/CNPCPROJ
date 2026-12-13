@@ -1,23 +1,26 @@
 """Certified finite-horizon initial-energy return injected into the existing P controller."""
 
+from collections.abc import Callable
 from hashlib import sha256
 from time import perf_counter
-from collections.abc import Callable
+
 from oilfield_energy.modules.resources.api import point_box
-from oilfield_energy.modules.resources.contracts import TubeState, TubeBox
-from oilfield_energy.workflows.cluster_execution.api import (
-    certify_cluster_physical_step,
-)
+from oilfield_energy.modules.resources.contracts import TubeBox, TubeState
+from oilfield_energy.workflows.baseline_study.api import single_storage_boxes
 from oilfield_energy.workflows.baseline_study.contracts import (
-    StudyInput,
-    Frame,
     Commands,
+    Frame,
+    StudyInput,
     TrialPath,
     TrialStep,
 )
+from oilfield_energy.workflows.cluster_execution.api import (
+    certify_cluster_physical_step,
+)
+
 from .contracts_comparison import L1Request
-from .targets import recovery_reference, storage_axis
 from .projection import project_reference
+from .targets import recovery_reference, storage_axis
 
 
 def center(boxes: tuple[TubeBox, ...]) -> tuple[TubeState, ...]:
@@ -43,9 +46,7 @@ class InitialEnergyPath:
         self.request, self.baseline, self.goals = request, baseline, goals
         self.clock = clock
 
-    def __call__(
-        self, study: StudyInput, frame: Frame, prefix: tuple[Commands, ...]
-    ) -> TrialPath:
+    def __call__(self, study: StudyInput, frame: Frame, prefix: tuple[Commands, ...]) -> TrialPath:
         started = self.clock()
         deadline = len(study.observations)
         settings = self.request.search
@@ -59,16 +60,13 @@ class InitialEnergyPath:
             return all(
                 max(abs(b.energy_mwh.low - g), abs(b.energy_mwh.high - g))
                 <= settings.return_tolerance_mwh
-                and max(abs(b.p_mw[i].low), abs(b.p_mw[i].high))
-                <= settings.stopped_tolerance_mw
+                and max(abs(b.p_mw[i].low), abs(b.p_mw[i].high)) <= settings.stopped_tolerance_mw
                 for b, g, i in zip(boxes, self.goals, axes, strict=True)
             )
 
         for minute in range(frame.minute, deadline):
             if self.clock() - started >= settings.projection_budget_seconds:
-                raise TimeoutError(
-                    "initial-energy return construction budget exhausted"
-                )
+                raise TimeoutError("initial-energy return construction budget exhausted")
             offset = minute - frame.minute
             if offset < len(prefix):
                 command = prefix[offset]
@@ -86,8 +84,7 @@ class InitialEnergyPath:
                     states=states,
                     tasks=(),
                     observed=tuple(
-                        r.forecasts[min(minute, len(r.forecasts) - 1)]
-                        for r in study.domain.regions
+                        r.forecasts[min(minute, len(r.forecasts) - 1)] for r in study.domain.regions
                     ),
                 )
                 reference = recovery_reference(
@@ -105,8 +102,7 @@ class InitialEnergyPath:
                         update={
                             "projection_budget_seconds": max(
                                 1e-6,
-                                settings.projection_budget_seconds
-                                - (self.clock() - started),
+                                settings.projection_budget_seconds - (self.clock() - started),
                             )
                         }
                     ),
@@ -116,16 +112,12 @@ class InitialEnergyPath:
                     reverse=self.request.direction == "charge",
                 )
                 if selected is None:
-                    raise ValueError(
-                        "initial-energy continuation has no certified next action"
-                    )
+                    raise ValueError("initial-energy continuation has no certified next action")
                 command = attempts[selected].command
-            certificate = certify_cluster_physical_step(
-                study.domain, boxes, command, minute
-            )
+            certificate = certify_cluster_physical_step(study.domain, boxes, command, minute)
             steps.append(TrialStep.model_validate(certificate.model_dump()))
             commands.append(command)
-            boxes = certificate.endpoints
+            boxes = single_storage_boxes(certificate.endpoints)
         if len(prefix) > len(commands) or not arrived():
             raise ValueError(
                 "initial-energy and stopped-power target unproven at original deadline"

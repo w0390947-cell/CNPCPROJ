@@ -2,13 +2,12 @@
 
 from collections.abc import Mapping
 from dataclasses import replace
+from operator import index
 from typing import Literal
 
 import numpy as np
+from numpy.typing import NDArray
 
-from oilfield_energy.modules.studies.api import generate_external_cycle
-from oilfield_energy.modules.studies.contracts import ExternalCycle
-from oilfield_energy.data import ProjectCase
 from oilfield_energy.modules.control.api import assess_dynamic_tracking
 from oilfield_energy.modules.control.contracts import (
     DeviceCheckpoint,
@@ -18,9 +17,12 @@ from oilfield_energy.modules.control.contracts import (
 from oilfield_energy.modules.power_flow.api import radial_point_response
 from oilfield_energy.modules.power_flow.contracts import PowerInterval
 from oilfield_energy.modules.resources.contracts import (
+    DeviceState,
     TubeCommand,
     TubeState,
 )
+from oilfield_energy.modules.studies.api import generate_external_cycle
+from oilfield_energy.modules.studies.contracts import ExternalCycle
 from oilfield_energy.workflows.cluster_execution.api import (
     ClusterSafetyController,
     bind_cluster_domain,
@@ -35,6 +37,7 @@ from oilfield_energy.workflows.cluster_execution.contracts import (
     ExecutionPolicy,
     RegionalExecution,
 )
+from oilfield_energy.workflows.simulation.contracts_numerical import MicrogridData, ProjectCase
 
 from .single_model import assemble_single_physical_model
 
@@ -56,18 +59,16 @@ def build_cluster_safety_domain(
         }
     )
     total = round(len(case.time_hours) * case.assumptions.dt_hours * 60)
-    regions = []
+    regions: list[ClusterRegionDomain] = []
     for mg in case.microgrids:
         network, devices = assemble_single_physical_model(
             mg, case, policy, storage_enabled=storage_enabled
         )
-        forecasts = []
-        scales = []
+        forecasts: list[ClusterForecast] = []
+        scales: list[float] = []
         for minute in range(total):
-            k = min(
-                len(case.time_hours) - 1, int(minute / (case.assumptions.dt_hours * 60))
-            )
-            loads = []
+            k = min(len(case.time_hours) - 1, int(minute / (case.assumptions.dt_hours * 60)))
+            loads: list[tuple[PowerInterval, ...]] = []
             for mapping in (mg.load_p_mw, mg.load_q_mvar):
                 loads.append(
                     tuple(
@@ -80,7 +81,7 @@ def build_cluster_safety_domain(
                         for b in network.buses
                     )
                 )
-            availability = []
+            availability: list[float] = []
             scale = sum(
                 float(v[k])
                 for v in (
@@ -91,9 +92,7 @@ def build_cluster_safety_domain(
             )
             scales.append(scale)
             for r in devices.resources:
-                series = (
-                    mg.wind_available_mw if r.kind == "wind" else mg.pv_available_mw
-                )
+                series = mg.wind_available_mw if r.kind == "wind" else mg.pv_available_mw
                 error = (
                     research.wind_nameplate_error
                     if r.kind == "wind"
@@ -120,8 +119,7 @@ def build_cluster_safety_domain(
                 forecasts=tuple(forecasts),
                 initial=TubeState(
                     p_mw=tuple(
-                        mg.initial_resource_p_mw.get(x.resource_id, 0.0)
-                        for x in devices.resources
+                        mg.initial_resource_p_mw.get(x.resource_id, 0.0) for x in devices.resources
                     ),
                     q_mvar=tuple(
                         mg.initial_resource_q_mvar.get(x.resource_id, 0.0)
@@ -153,36 +151,45 @@ def build_cluster_safety_domain(
 def firm_planning_case(domain: ClusterSafetyDomain, case: ProjectCase) -> ProjectCase:
     """Project declared firm availability without needing a safety controller."""
     regions = {r.region: r for r in domain.regions}
-    grids = []
+    grids: list[MicrogridData] = []
     for mg in case.microgrids:
         r = regions[mg.name]
-        available = {}
-        for field, kind in (
-            ("wind_available_mw", "wind"),
-            ("pv_available_mw", "pv"),
+        available: dict[str, dict[str, NDArray[np.generic]]] = {}
+        for field, kind, profiles in (
+            ("wind_available_mw", "wind", mg.wind_available_mw),
+            ("pv_available_mw", "pv", mg.pv_available_mw),
         ):
-            values = {}
-            for bus, series in getattr(mg, field).items():
+            values: dict[str, NDArray[np.generic]] = {}
+            for bus, series in profiles.items():
                 i = next(
-                    i
-                    for i, x in enumerate(r.devices.resources)
-                    if x.kind == kind and x.bus == bus
+                    i for i, x in enumerate(r.devices.resources) if x.kind == kind and x.bus == bus
                 )
                 values[bus] = np.array(
                     [
                         min(
                             float(v),
                             r.forecasts[
-                                min(round(t * 60), len(r.forecasts) - 1)
+                                min(index(round(t * 60)), len(r.forecasts) - 1)
                             ].available_mw[i],
                         )
                         for t, v in zip(case.time_hours, series, strict=True)
                     ]
                 )
             available[field] = values
-        grids.append(replace(mg, **available))
+        grids.append(
+            replace(
+                mg,
+                wind_available_mw=available["wind_available_mw"],
+                pv_available_mw=available["pv_available_mw"],
+            )
+        )
     return replace(case, microgrids=grids)
 
+
+def _legacy_energy_mwh(state: DeviceState) -> float:
+    if not isinstance(state, TubeState):
+        raise TypeError("legacy cluster evidence requires a single storage state")
+    return state.energy_mwh
 
 
 class ClusterSafetyPort:
@@ -195,18 +202,16 @@ class ClusterSafetyPort:
         *,
         domain: ClusterSafetyDomain | None = None,
     ):
-        self.domain = domain or build_cluster_safety_domain(
-            case, policy, storage_enabled
-        )
+        self.domain = domain or build_cluster_safety_domain(case, policy, storage_enabled)
         self.controller = ClusterSafetyController(self.domain)
         self.plants = plants
         self.policy = policy
         self.plans: Mapping[str, RegionalExecution] = {}
         self.plan_start = 0
         self.target_plans: Mapping[str, RegionalExecution] = {}
-        self.outputs: dict[
-            str, list[tuple[float, float, float | None, float | None]]
-        ] = {r.region: [] for r in self.domain.regions}
+        self.outputs: dict[str, list[tuple[float, float, float | None, float | None]]] = {
+            r.region: [] for r in self.domain.regions
+        }
 
     def external(self, minute: int) -> tuple[ExternalCycle, ...]:
         return tuple(
@@ -224,9 +229,7 @@ class ClusterSafetyPort:
     def observed(self, minute: int) -> tuple[ClusterForecast, ...]:
         return tuple(
             ClusterForecast(
-                load_p_mw=tuple(
-                    PowerInterval(low=x, high=x) for x in cycle.samples[0].load_p_mw
-                ),
+                load_p_mw=tuple(PowerInterval(low=x, high=x) for x in cycle.samples[0].load_p_mw),
                 load_q_mvar=tuple(
                     PowerInterval(low=x, high=x) for x in cycle.samples[0].load_q_mvar
                 ),
@@ -244,50 +247,37 @@ class ClusterSafetyPort:
         return {
             r.region: DeviceCheckpoint(
                 minute=minute,
-                storage_energy_mwh=s.energy_mwh,
+                storage_energy_mwh=_legacy_energy_mwh(s),
                 storage_power_mw=s.p_mw[
-                    next(
-                        i
-                        for i, x in enumerate(r.devices.resources)
-                        if x.kind == "storage"
-                    )
+                    next(i for i, x in enumerate(r.devices.resources) if x.kind == "storage")
                 ],
                 active_power_mw={
-                    x.resource_id: p
-                    for x, p in zip(r.devices.resources, s.p_mw, strict=True)
+                    x.resource_id: p for x, p in zip(r.devices.resources, s.p_mw, strict=True)
                 },
                 reactive_power_mvar={
-                    x.resource_id: q
-                    for x, q in zip(r.devices.resources, s.q_mvar, strict=True)
+                    x.resource_id: q for x, q in zip(r.devices.resources, s.q_mvar, strict=True)
                 },
                 gross_load_p_mw={
                     b: x.low for b, x in zip(r.network.buses, f.load_p_mw, strict=True)
                 },
                 gross_load_q_mvar={
-                    b: x.low
-                    for b, x in zip(r.network.buses, f.load_q_mvar, strict=True)
+                    b: x.low for b, x in zip(r.network.buses, f.load_q_mvar, strict=True)
                 },
             )
-            for r, s, f in zip(
-                self.domain.regions, self.controller.states, observed, strict=True
-            )
+            for r, s, f in zip(self.domain.regions, self.controller.states, observed, strict=True)
         }
 
     def propose(self) -> tuple[TubeCommand, ...] | None:
         if not self.plans:
             return None
-        commands = []
+        commands: list[TubeCommand] = []
         minute = self.controller.minute
-        for r, s in zip(self.domain.regions, self.controller.states, strict=True):
+        for r, _ in zip(self.domain.regions, self.controller.states, strict=True):
             plan = self.plans[r.region]
             times = plan.time_minutes
             index = max((i for i, t in enumerate(times) if t <= minute), default=0)
-            p = tuple(
-                plan.resource_p_mw[x.resource_id][index] for x in r.devices.resources
-            )
-            q = tuple(
-                plan.resource_q_mvar[x.resource_id][index] for x in r.devices.resources
-            )
+            p = tuple(plan.resource_p_mw[x.resource_id][index] for x in r.devices.resources)
+            q = tuple(plan.resource_q_mvar[x.resource_id][index] for x in r.devices.resources)
             commands.append(TubeCommand(p_mw=p, q_mvar=q))
         proposal = self.controller.commands_for_endpoints(tuple(commands))
         try:
@@ -302,13 +292,9 @@ class ClusterSafetyPort:
         for fraction in (0.5, 0.25, 0.125, 0.0625):
             targets = tuple(
                 TubeCommand(
-                    p_mw=tuple(
-                        a + fraction * (b - a)
-                        for a, b in zip(s.p_mw, u.p_mw, strict=True)
-                    ),
+                    p_mw=tuple(a + fraction * (b - a) for a, b in zip(s.p_mw, u.p_mw, strict=True)),
                     q_mvar=tuple(
-                        a + fraction * (b - a)
-                        for a, b in zip(s.q_mvar, u.q_mvar, strict=True)
+                        a + fraction * (b - a) for a, b in zip(s.q_mvar, u.q_mvar, strict=True)
                     ),
                 )
                 for s, u in zip(self.controller.states, commands, strict=True)
@@ -355,9 +341,7 @@ class ClusterSafetyPort:
                 if trace.external
                 else [x.low for x in f.load_q_mvar]
             )
-            for resource, sp, sq in zip(
-                r.devices.resources, s.p_mw, s.q_mvar, strict=True
-            ):
+            for resource, sp, sq in zip(r.devices.resources, s.p_mw, s.q_mvar, strict=True):
                 j = r.network.buses.index(resource.bus)
                 p[j] -= sp
                 q[j] -= sq
@@ -371,11 +355,7 @@ class ClusterSafetyPort:
                 if plan
                 else 0
             )
-            pt, qt = (
-                (plan.p_target_mw[index], plan.q_target_mvar[index])
-                if plan
-                else (None, None)
-            )
+            pt, qt = (plan.p_target_mw[index], plan.q_target_mvar[index]) if plan else (None, None)
             self.outputs[r.region].append((pp, qq, pt, qt))
 
     def minute_evidence(self, name: str, total: int) -> RegionalExecution:
@@ -395,7 +375,10 @@ class ClusterSafetyPort:
             and all(x[2] is not None and x[3] is not None for x in rows)
         ):
             axes: tuple[
-                tuple[Literal["p", "q"], int, int, Literal["MW", "Mvar"], float], ...
+                tuple[
+                    Literal["p", "q"], Literal[0, 1], Literal[2, 3], Literal["MW", "Mvar"], float
+                ],
+                ...,
             ] = (
                 ("p", 0, 2, "MW", self.policy.p_tracking_tolerance_mw),
                 ("q", 1, 3, "Mvar", self.policy.q_tracking_tolerance_mvar),
@@ -429,20 +412,14 @@ class ClusterSafetyPort:
                 status="unknown"
                 if fallback or not dynamic
                 else combined_status(
-                    [
-                        s
-                        for a in dynamic.values()
-                        for s in (a.response_status, a.steady_status)
-                    ]
+                    [s for a in dynamic.values() for s in (a.response_status, a.steady_status)]
                 ),
                 reason="认证后备允许偏离经济目标" if fallback else "",
             ),
         ]
         return RegionalExecution(
             region=name,
-            status=combined_status([c.status for c in checks])
-            if complete
-            else "unknown",
+            status=combined_status([c.status for c in checks]) if complete else "unknown",
             reason=self.controller.failure,
             checks=tuple(checks),
             dynamic_tracking=dynamic,
@@ -459,15 +436,11 @@ class ClusterSafetyPort:
             else (),
             storage_power_mw=tuple(
                 s.after[i].p_mw[
-                    next(
-                        j
-                        for j, x in enumerate(r.devices.resources)
-                        if x.kind == "storage"
-                    )
+                    next(j for j, x in enumerate(r.devices.resources) if x.kind == "storage")
                 ]
                 for s in steps
             ),
-            storage_energy_mwh=tuple(s.after[i].energy_mwh for s in steps),
+            storage_energy_mwh=tuple(_legacy_energy_mwh(s.after[i]) for s in steps),
             resource_p_mw={
                 x.resource_id: tuple(s.after[i].p_mw[j] for s in steps)
                 for j, x in enumerate(r.devices.resources)

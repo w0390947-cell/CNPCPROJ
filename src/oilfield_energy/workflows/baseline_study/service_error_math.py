@@ -2,9 +2,11 @@
 """Interval error arithmetic; no tolerance widening or midpoint pass decisions."""
 
 from fractions import Fraction as F
-from math import sqrt, nextafter, inf
+from math import inf, nextafter, sqrt
+
 from oilfield_energy.kernel.enclosures import lower, upper
-from .contracts_service_metrics import ErrorRange, ServiceErrorSummary, DeliveryVerdict
+
+from .contracts_service_metrics import DeliveryVerdict, ErrorRange, ServiceErrorSummary
 
 
 def absolute_bounds(error: ErrorRange) -> tuple[F, F]:

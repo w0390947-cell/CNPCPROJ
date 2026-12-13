@@ -1,17 +1,24 @@
 """Saved input and evidence for a four-period, constant-injection research study."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, FiniteFloat, JsonValue, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    JsonValue,
+    model_validator,
+)
+
 from .contracts_inventory import InventoryNode, NetworkResearchCase
 
 Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 CaseId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 Positive = Annotated[FiniteFloat, Field(gt=0)]
 Nonnegative = Annotated[FiniteFloat, Field(ge=0)]
-Profiles = Annotated[
-    tuple[tuple[FiniteFloat, ...], ...], Field(min_length=4, max_length=4)
-]
+Profiles = Annotated[tuple[tuple[FiniteFloat, ...], ...], Field(min_length=4, max_length=4)]
 Values = Annotated[tuple[FiniteFloat, ...], Field(min_length=4, max_length=4)]
 
 
@@ -108,11 +115,14 @@ class HourStudyResult(HourRecord):
 
     @model_validator(mode="before")
     @classmethod
-    def read_archived_comparison(cls, value):
-        if isinstance(value, dict) and value.get("schema_version") == "research-hour-result-v1":
-            result = {key: item for key, item in value.items() if key != "baseline_flow"}
-            result["schema_version"] = "research-hour-result-v2"
-            return result
+    def read_archived_comparison(cls, value: object) -> object:
+        if isinstance(value, dict):
+            fields = cast(dict[object, object], value)
+            if fields.get("schema_version") == "research-hour-result-v1":
+                result = {key: item for key, item in fields.items() if key != "baseline_flow"}
+                result["schema_version"] = "research-hour-result-v2"
+                return result
+            return fields
         return value
 
 
@@ -154,7 +164,9 @@ class FrozenFleetRun(HourRecord):
     selected_revision: Digest | None = Field(default=None, exclude_if=lambda value: value is None)
     case: NetworkResearchCase
     request: dict[str, JsonValue]
-    experiment: dict[str, JsonValue] = Field(default_factory=dict, json_schema_extra={"deprecated": True})
+    experiment: dict[str, JsonValue] = Field(
+        default_factory=dict, json_schema_extra={"deprecated": True}
+    )
     parent_run_id: CaseId | None = None
     pcc_target: tuple[FiniteFloat, FiniteFloat] | None = Field(
         default=None, exclude_if=lambda value: value is None

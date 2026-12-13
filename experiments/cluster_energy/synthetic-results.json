@@ -1,0 +1,428 @@
+{
+  "cloud": {
+    "summary": {
+      "original_mwh": 85.07739042823125,
+      "candidate_mwh": 84.84149023842468,
+      "original_cost": 58732.54897190271,
+      "candidate_cost": 59475.90416005024,
+      "reduction_pct": 0.27727718095158504,
+      "joint": {
+        "peak": 4.692106581241299,
+        "reverse": 0,
+        "over": 0,
+        "pf_min": 0.9999996942237669,
+        "pf_fail": 0,
+        "energy_pf": 0.9999997982319263
+      }
+    },
+    "regions": [
+      {
+        "name": "north",
+        "seconds": 0.4183955000480637,
+        "original_mwh": 31.79918791175062,
+        "candidate_mwh": 31.720248585880803,
+        "original_cost": 22055.173913186623,
+        "candidate_cost": 22302.70935383981,
+        "throughput_mwh": 0.0,
+        "renewables_mwh": 16.293535084950978,
+        "losses_mwh": 0.012748964644611584,
+        "checks": {
+          "peak": 1.5645848334018484,
+          "reverse": 0,
+          "over": 0,
+          "pf_min": 0.9999996940090534,
+          "pf_fail": 0,
+          "energy_pf": 0.9999997756407252,
+          "voltage_low": 0.9995303184154081,
+          "voltage_high": 1.0,
+          "voltage_fail": 0,
+          "loading_max": 0.3129170624301578,
+          "thermal_fail": 0,
+          "feeder_reverse": 0,
+          "device_s_fail": 0,
+          "ramp_p_minutes": 0,
+          "ramp_q_minutes": 0,
+          "roots": {
+            "north-branch-1": {
+              "peak": 1.5638504552421488,
+              "reverse": 0,
+              "over": 0,
+              "pf_min": 1.0,
+              "pf_fail": 0,
+              "energy_pf": 1.0
+            }
+          }
+        },
+        "baseline_seconds": 15.908454300020821,
+        "baseline_violation_minutes": 103,
+        "input_sha256": "d24f48605f7d7f7b83412abd533af15192011bc65f38fb474dab7d06a4ffa748"
+      },
+      {
+        "name": "centre",
+        "seconds": 0.39515870006289333,
+        "original_mwh": 28.3582625681633,
+        "candidate_mwh": 28.279672771009782,
+        "original_cost": 19576.849690791714,
+        "candidate_cost": 19824.67387542353,
+        "throughput_mwh": 0.0,
+        "renewables_mwh": 19.730185691212544,
+        "losses_mwh": 0.010535303289976178,
+        "checks": {
+          "peak": 1.5649912078973214,
+          "reverse": 0,
+          "over": 0,
+          "pf_min": 0.9999996938500806,
+          "pf_fail": 0,
+          "energy_pf": 0.9999998072418701,
+          "voltage_low": 0.9995301963439747,
+          "voltage_high": 1.0,
+          "voltage_fail": 0,
+          "loading_max": 0.31299833740388006,
+          "thermal_fail": 0,
+          "feeder_reverse": 0,
+          "device_s_fail": 0,
+          "ramp_p_minutes": 0,
+          "ramp_q_minutes": 0,
+          "roots": {
+            "centre-branch-1": {
+              "peak": 1.5642564482031893,
+              "reverse": 0,
+              "over": 0,
+              "pf_min": 1.0,
+              "pf_fail": 0,
+              "energy_pf": 1.0
+            }
+          }
+        },
+        "baseline_seconds": 16.295776499900967,
+        "baseline_violation_minutes": 175,
+        "input_sha256": "093941e7deca8566f91d18b1ebcde4ed8a8fec4f49f7e55fd84fc179e1e952fd"
+      },
+      {
+        "name": "south",
+        "seconds": 0.4071057999972254,
+        "original_mwh": 24.91993994831733,
+        "candidate_mwh": 24.84156888153411,
+        "original_cost": 17100.525367924372,
+        "candidate_cost": 17348.520930786897,
+        "throughput_mwh": 0.0,
+        "renewables_mwh": 23.167817348802345,
+        "losses_mwh": 0.0090528138981972,
+        "checks": {
+          "peak": 1.564444620525901,
+          "reverse": 0,
+          "over": 0,
+          "pf_min": 0.9999996940638948,
+          "pf_fail": 0,
+          "energy_pf": 0.9999998155509051,
+          "voltage_low": 0.9995303605341508,
+          "voltage_high": 1.0,
+          "voltage_fail": 0,
+          "loading_max": 0.31288901982922834,
+          "thermal_fail": 0,
+          "feeder_reverse": 0,
+          "device_s_fail": 0,
+          "ramp_p_minutes": 0,
+          "ramp_q_minutes": 0,
+          "roots": {
+            "south-branch-1": {
+              "peak": 1.5637103739854283,
+              "reverse": 0,
+              "over": 0,
+              "pf_min": 1.0,
+              "pf_fail": 0,
+              "energy_pf": 1.0
+            }
+          }
+        },
+        "baseline_seconds": 17.214147999999113,
+        "baseline_violation_minutes": 239,
+        "input_sha256": "9aa6390c688a32d64bf1b52d6f0b5bd0b30a936981790594a9b95999a37455b7"
+      }
+    ]
+  },
+  "mixed": {
+    "summary": {
+      "original_mwh": 75.26404855667111,
+      "candidate_mwh": 72.24759025279963,
+      "original_cost": 51662.53192797892,
+      "candidate_cost": 50135.27033728102,
+      "reduction_pct": 4.007834233897478,
+      "joint": {
+        "peak": 4.692106581241299,
+        "reverse": 0,
+        "over": 0,
+        "pf_min": 0.9999996942237669,
+        "pf_fail": 0,
+        "energy_pf": 0.9999998020911091
+      }
+    },
+    "regions": [
+      {
+        "name": "north",
+        "seconds": 0.520195999997668,
+        "original_mwh": 29.410840319500476,
+        "candidate_mwh": 29.33215562351145,
+        "original_cost": 20334.719526834826,
+        "candidate_cost": 20582.466285739683,
+        "throughput_mwh": 0.0,
+        "renewables_mwh": 18.680014082730185,
+        "losses_mwh": 0.011135000054467431,
+        "checks": {
+          "peak": 1.5645848334018484,
+          "reverse": 0,
+          "over": 0,
+          "pf_min": 0.9999996940090534,
+          "pf_fail": 0,
+          "energy_pf": 0.9999997998480342,
+          "voltage_low": 0.9995303184154081,
+          "voltage_high": 1.0,
+          "voltage_fail": 0,
+          "loading_max": 0.3129170624301578,
+          "thermal_fail": 0,
+          "feeder_reverse": 0,
+          "device_s_fail": 0,
+          "ramp_p_minutes": 0,
+          "ramp_q_minutes": 0,
+          "roots": {
+            "north-branch-1": {
+              "peak": 1.5638504552421488,
+              "reverse": 0,
+              "over": 0,
+              "pf_min": 1.0,
+              "pf_fail": 0,
+              "energy_pf": 1.0
+            }
+          }
+        },
+        "baseline_seconds": 20.699478000053205,
+        "baseline_violation_minutes": 132,
+        "input_sha256": "643347174c2a304d561ec6c629480ff7c55dfe6b7e38ef3e76ff5a8b5b0d21af"
+      },
+      {
+        "name": "centre",
+        "seconds": 0.5595369999064133,
+        "original_mwh": 24.060091674738118,
+        "candidate_mwh": 23.981751324154935,
+        "original_cost": 16480.706020369784,
+        "candidate_cost": 16728.723201161418,
+        "throughput_mwh": 0.0,
+        "renewables_mwh": 24.02636779801692,
+        "losses_mwh": 0.008795963239503584,
+        "checks": {
+          "peak": 1.5649912078973214,
+          "reverse": 0,
+          "over": 0,
+          "pf_min": 0.9999996938500806,
+          "pf_fail": 0,
+          "energy_pf": 0.9999998131589052,
+          "voltage_low": 0.9995301963439747,
+          "voltage_high": 1.0,
+          "voltage_fail": 0,
+          "loading_max": 0.31299833740388006,
+          "thermal_fail": 0,
+          "feeder_reverse": 0,
+          "device_s_fail": 0,
+          "ramp_p_minutes": 0,
+          "ramp_q_minutes": 0,
+          "roots": {
+            "centre-branch-1": {
+              "peak": 1.5642564482031893,
+              "reverse": 0,
+              "over": 0,
+              "pf_min": 1.0,
+              "pf_fail": 0,
+              "energy_pf": 1.0
+            }
+          }
+        },
+        "baseline_seconds": 22.171276599983685,
+        "baseline_violation_minutes": 251,
+        "input_sha256": "84c0c1c049acdacefe676f6c8ac0eabe0fbd5315c9e08c051c3e2759c27a45d4"
+      },
+      {
+        "name": "south",
+        "seconds": 0.4936940000625327,
+        "original_mwh": 21.79311656243252,
+        "candidate_mwh": 18.93368330513325,
+        "original_cost": 14847.106380774312,
+        "candidate_cost": 12824.08085037992,
+        "throughput_mwh": 3.603051003088563,
+        "renewables_mwh": 29.2586419291444,
+        "losses_mwh": 0.007341372214619923,
+        "checks": {
+          "peak": 1.564444620525901,
+          "reverse": 0,
+          "over": 0,
+          "pf_min": 0.9999996940638948,
+          "pf_fail": 0,
+          "energy_pf": 0.9999997911898338,
+          "voltage_low": 0.9995303605341508,
+          "voltage_high": 1.0,
+          "voltage_fail": 0,
+          "loading_max": 0.31288901982922834,
+          "thermal_fail": 0,
+          "feeder_reverse": 0,
+          "device_s_fail": 0,
+          "ramp_p_minutes": 0,
+          "ramp_q_minutes": 0,
+          "roots": {
+            "south-branch-1": {
+              "peak": 1.5637103739854283,
+              "reverse": 0,
+              "over": 0,
+              "pf_min": 1.0,
+              "pf_fail": 0,
+              "energy_pf": 1.0
+            }
+          }
+        },
+        "baseline_seconds": 22.182788799982518,
+        "baseline_violation_minutes": 204,
+        "input_sha256": "c869e7dbac9ed613b1a98a2954eb8325fc732d8dfdabf769c888303a48f5e57b"
+      }
+    ]
+  },
+  "clear": {
+    "summary": {
+      "original_mwh": 69.19865905715497,
+      "candidate_mwh": 64.49601051053827,
+      "original_cost": 47291.06610300585,
+      "candidate_cost": 44310.96562151701,
+      "reduction_pct": 6.795866582808385,
+      "joint": {
+        "peak": 4.692106581241299,
+        "reverse": 0,
+        "over": 0,
+        "pf_min": 0.9999996942237669,
+        "pf_fail": 0,
+        "energy_pf": 0.9999998010461749
+      }
+    },
+    "regions": [
+      {
+        "name": "north",
+        "seconds": 0.38206720002926886,
+        "original_mwh": 27.022901251138002,
+        "candidate_mwh": 26.944414603173314,
+        "original_cost": 18614.57022198701,
+        "candidate_cost": 18862.476642204234,
+        "throughput_mwh": 0.0,
+        "renewables_mwh": 21.0664930805094,
+        "losses_mwh": 0.009872977495542728,
+        "checks": {
+          "peak": 1.5645848334018484,
+          "reverse": 0,
+          "over": 0,
+          "pf_min": 0.9999996940090534,
+          "pf_fail": 0,
+          "energy_pf": 0.9999998135226142,
+          "voltage_low": 0.9995303184154081,
+          "voltage_high": 1.0,
+          "voltage_fail": 0,
+          "loading_max": 0.3129170624301578,
+          "thermal_fail": 0,
+          "feeder_reverse": 0,
+          "device_s_fail": 0,
+          "ramp_p_minutes": 0,
+          "ramp_q_minutes": 0,
+          "roots": {
+            "north-branch-1": {
+              "peak": 1.5638504552421488,
+              "reverse": 0,
+              "over": 0,
+              "pf_min": 1.0,
+              "pf_fail": 0,
+              "energy_pf": 1.0
+            }
+          }
+        },
+        "baseline_seconds": 22.018790500005707,
+        "baseline_violation_minutes": 204,
+        "input_sha256": "b49ce64ddf606d016c3413a9e2f8a2d767556eb6bc6dd20449cfb12ac5424c5f"
+      },
+      {
+        "name": "centre",
+        "seconds": 0.3704864999745041,
+        "original_mwh": 22.167037759423668,
+        "candidate_mwh": 19.906378790380177,
+        "original_cost": 15116.263525333143,
+        "candidate_cost": 13483.900847084953,
+        "throughput_mwh": 2.339127339292591,
+        "renewables_mwh": 28.220393272733126,
+        "losses_mwh": 0.007572470235602916,
+        "checks": {
+          "peak": 1.5649912078973214,
+          "reverse": 0,
+          "over": 0,
+          "pf_min": 0.9999996938500806,
+          "pf_fail": 0,
+          "energy_pf": 0.9999997990176148,
+          "voltage_low": 0.9995301963439747,
+          "voltage_high": 1.0,
+          "voltage_fail": 0,
+          "loading_max": 0.31299833740388006,
+          "thermal_fail": 0,
+          "feeder_reverse": 0,
+          "device_s_fail": 0,
+          "ramp_p_minutes": 0,
+          "ramp_q_minutes": 0,
+          "roots": {
+            "centre-branch-1": {
+              "peak": 1.5642564482031893,
+              "reverse": 0,
+              "over": 0,
+              "pf_min": 1.0,
+              "pf_fail": 0,
+              "energy_pf": 1.0
+            }
+          }
+        },
+        "baseline_seconds": 21.81179309997242,
+        "baseline_violation_minutes": 214,
+        "input_sha256": "11ad9e43713050541776d2a00f58ef7642d6be0c66b31e6f7ed22eb30a3652c0"
+      },
+      {
+        "name": "south",
+        "seconds": 0.2196706000249833,
+        "original_mwh": 20.00872004659329,
+        "candidate_mwh": 17.645217116984785,
+        "original_cost": 13560.232355685694,
+        "candidate_cost": 11964.58813222782,
+        "throughput_mwh": 3.604336315789474,
+        "renewables_mwh": 30.546797590826714,
+        "losses_mwh": 0.006964975583769046,
+        "checks": {
+          "peak": 1.564444620525901,
+          "reverse": 0,
+          "over": 0,
+          "pf_min": 0.9999996940638948,
+          "pf_fail": 0,
+          "energy_pf": 0.9999997836023465,
+          "voltage_low": 0.9995303605341508,
+          "voltage_high": 1.0,
+          "voltage_fail": 0,
+          "loading_max": 0.31288901982922834,
+          "thermal_fail": 0,
+          "feeder_reverse": 0,
+          "device_s_fail": 0,
+          "ramp_p_minutes": 0,
+          "ramp_q_minutes": 0,
+          "roots": {
+            "south-branch-1": {
+              "peak": 1.5637103739854283,
+              "reverse": 0,
+              "over": 0,
+              "pf_min": 1.0,
+              "pf_fail": 0,
+              "energy_pf": 1.0
+            }
+          }
+        },
+        "baseline_seconds": 22.07268230000045,
+        "baseline_violation_minutes": 211,
+        "input_sha256": "1e7b37a7181cc5525bc0a7c7b54e00fa2075c699a47c129c6c48c1687affb7f8"
+      }
+    ]
+  }
+}

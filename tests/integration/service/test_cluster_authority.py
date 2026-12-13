@@ -10,6 +10,7 @@ from oilfield_energy import cli, job_worker, service, web_api
 from oilfield_energy.bootstrap.adapters import cluster_study
 from oilfield_energy.bootstrap.adapters.cluster_execution import ExecutionEngines
 from oilfield_energy.bootstrap.adapters.project_dataset import build_synthetic_case
+from oilfield_energy.bootstrap import simulation_worker
 from oilfield_energy.workflows.cluster_execution.contracts import ClusterExecution
 
 
@@ -35,7 +36,7 @@ def rejected_result():
 def test_web_worker_and_file_adapter_share_the_service():
     assert web_api.run_simulation is service.run_simulation
     assert job_worker.run_simulation is service.run_simulation
-    assert cluster_study.service is service
+    assert simulation_worker.run_simulation is service.run_simulation
 
 
 def test_cli_and_batch_preserve_request_and_unmodified_rejection(
@@ -56,6 +57,7 @@ def test_cli_and_batch_preserve_request_and_unmodified_rejection(
         return rejected_result
 
     monkeypatch.setattr(service, "run_simulation", observe)
+    monkeypatch.setattr(cluster_study, "run_managed_simulation", lambda request, *_, **kw: service.run_simulation(request))
     one = tmp_path / "one.json"
     one.write_text(requests[0].model_dump_json(), encoding="utf-8")
     with pytest.raises(RuntimeError, match="not certified"):
@@ -99,6 +101,7 @@ def test_batch_continues_after_error_and_preserves_each_diagnostic(
         return rejected_result
 
     monkeypatch.setattr(service, "run_simulation", fail_then_return)
+    monkeypatch.setattr(cluster_study, "run_managed_simulation", lambda request, *_, **kw: service.run_simulation(request))
     request = service.SimulationRequest(scenario_type="cluster_coordination", steps=4)
     path = tmp_path / "batch-input.json"
     path.write_text(json.dumps([request.model_dump(mode="json")] * 2), encoding="utf-8")

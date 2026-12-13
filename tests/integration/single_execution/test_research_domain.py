@@ -4,7 +4,6 @@ from dataclasses import replace
 
 import pytest
 
-from oilfield_energy.service import SimulationRequest, run_simulation
 from oilfield_energy.workflows.single_execution.api import validate_unified_observation
 
 
@@ -39,36 +38,44 @@ def test_single_projection_cannot_inherit_cluster_storage_response_certificates(
 
 @pytest.mark.parametrize("region", ["SC", "YA_B", "YA_C"])
 def test_declared_forecast_bounds_cover_seeded_inputs_without_reading_future_observations(
-    monkeypatch, region
+    region,
 ):
-    import oilfield_energy.bootstrap.adapters.single_unified as adapter
+    from oilfield_energy.bootstrap.adapters.project_dataset import build_synthetic_case
+    from oilfield_energy.bootstrap.adapters.single_planning import single_execution_policy
+    from oilfield_energy.bootstrap.adapters.single_unified import (
+        _start_observation,
+        prepare_unified_single,
+    )
+    from oilfield_energy.modules.studies.api import generate_external_cycle
 
-    class Captured(Exception):
-        pass
-
-    def inspect(domain, initial, **ports):
-        assert len(domain.forecasts) == 1440
-        assert domain.research.load_relative_error == 0.025
-        for step in range(1440):
-            validate_unified_observation(domain, step, ports["observe"](step))
-        # PV retains its daytime contribution; a whole-day minimum is not used.
-        pv = {r.resource_id for r in domain.devices.resources if r.kind == "pv"}
-        assert any(
-            g.minimum_available_mw > 0
-            for f in domain.forecasts
-            for g in f.generation
-            if g.resource_id in pv
+    policy = single_execution_policy()
+    domain, _, _, plants, total = prepare_unified_single(
+        build_synthetic_case(96),
+        region,
+        storage_enabled=True,
+        packaged_inputs=True,
+        events=[],
+        policy=policy,
+    )
+    assert total == len(domain.forecasts) == 1440
+    assert domain.research.load_relative_error == 0.025
+    for step in range(total):
+        external = generate_external_cycle(
+            plants[region], domain.devices, domain.network.buses, step, policy=policy.second_inputs
         )
-        assert all(
-            g.minimum_available_mw == 0
-            for g in domain.forecasts[0].generation
-            if g.resource_id in pv
-        )
-        raise Captured()
-
-    monkeypatch.setattr(adapter, "run_unified_feedback", inspect)
-    with pytest.raises(Captured):
-        run_simulation(SimulationRequest(region=region, steps=8))
+        validate_unified_observation(domain, step, _start_observation(domain, external))
+    pv = {r.resource_id for r in domain.devices.resources if r.kind == "pv"}
+    assert any(
+        g.minimum_available_mw > 0
+        for f in domain.forecasts
+        for g in f.generation
+        if g.resource_id in pv
+    )
+    assert all(
+        g.minimum_available_mw == 0
+        for g in domain.forecasts[0].generation
+        if g.resource_id in pv
+    )
 
 
 def test_resource_projection_preserves_distinct_wind_ratios_asymmetric_svg_and_total_pv_ramp():

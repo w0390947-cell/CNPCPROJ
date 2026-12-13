@@ -8,7 +8,7 @@ from pydantic import TypeAdapter
 
 from oilfield_energy.bootstrap.research_lab import CaseRunOptions, FrozenRun, RunSpec
 from oilfield_energy.modules.dispatch.contracts import MAX_SOLVE_BUDGET_SECONDS, ComputationQualityPolicy
-from oilfield_energy.network_model import NetworkModelV2
+from oilfield_energy.modules.grid.contracts import NetworkModelV2
 from oilfield_energy.modules.reporting.api import public_record
 from oilfield_energy.modules.reporting.application_public_records import ALIASES
 from oilfield_energy.workflows.research_case.contracts import (

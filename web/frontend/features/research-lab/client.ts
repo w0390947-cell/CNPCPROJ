@@ -3,7 +3,9 @@ import { codedRegionDisplay } from '../../shared/lib/coded-region-display';
 import { isPackagedRegion } from '../../shared/lib/region-presentation';
 import { changedFields, sameRequest } from './comparison';
 import researchSchema from '@/shared/api/generated/research-case.schema.json';
-import jobStatusSchema from '@/shared/api/generated/job-status.schema.json';
+import { httpOperations, type HttpOperation } from '@/shared/api/generated/http-operations';
+import { readResearchResponse } from '@/shared/api/research-transport';
+import { readJobStatus, readJobStatuses } from '@/shared/api/job-status';
 import { validate, type Schema } from '@/shared/api/schema';
 import type {
   FrozenRun,
@@ -34,7 +36,7 @@ import type {
 import type {
   JobStatus,
   SimulationResult as WebResult,
-} from '@/lib/simulation-api';
+} from '@/shared/api/simulation-client';
 
 export type ResearchResult = WebResult<string>;
 export type HourRunSnapshot = Omit<HourRunInput, 'study'> & {
@@ -104,7 +106,6 @@ export type Evidence = {
   status: JobStatus;
   result?: ResearchResult;
 };
-const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:8000';
 
 type Contract =
   | keyof typeof researchSchema.$defs
@@ -131,53 +132,24 @@ function checked<T>(value: unknown, contract: Contract): T {
     for (const item of value) checked<HourCaseOption>(item, 'HourCaseOption');
     return value as T;
   }
-  if (contract === 'JobList') {
-    if (!Array.isArray(value)) throw Error('任务目录格式不匹配');
-    for (const status of value) validate(status, jobStatusSchema);
-  } else if (contract === 'JobStatus') validate(value, jobStatusSchema);
-  else
-    validate(
-      value,
-      researchSchema.$defs[contract] as Schema,
-      researchSchema as Schema,
-    );
+  if (contract === 'JobList') return readJobStatuses(value) as T;
+  if (contract === 'JobStatus') return readJobStatus(value) as T;
+  validate(
+    value,
+    researchSchema.$defs[contract] as Schema,
+    researchSchema as Schema,
+  );
   return value as T;
 }
 async function read<T>(
-  path: string,
+  operation: HttpOperation,
   contract: Contract,
   body?: string,
   abort?: AbortSignal,
-  method: 'POST' | 'PUT' = 'POST',
+  query = '',
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(90000);
-  const signal = abort ? AbortSignal.any([timeout, abort]) : timeout;
-  const response = await fetch(
-    base + path,
-    body === undefined
-      ? { cache: 'no-store', signal }
-      : {
-          method,
-          signal,
-          headers: { 'Content-Type': 'application/json' },
-          body,
-        },
-  );
-  if (!response.ok) {
-    const message = await response.text();
-    let detail: unknown;
-    try {
-      detail = JSON.parse(message).detail;
-    } catch {
-      /* plain transport error */
-    }
-    throw new Error(
-      typeof detail === 'string'
-        ? detail
-        : `HTTP ${response.status} · ${message.slice(0, 400)}`,
-    );
-  }
-  return checked<T>(await response.json(), contract);
+  const value = await readResearchResponse(operation, body, abort, query);
+  return checked<T>(value, contract);
 }
 
 export function verifyEvidence(
@@ -249,15 +221,19 @@ async function inspectDraft(
     new Blob([body]).size <= 2 * 1024 * 1024
   )
     return read<Inspection>(
-      '/api/research/preflight' + query,
+      httpOperations.inspect(),
       'Inspection',
       body,
+      undefined,
+      query,
     );
 
   return read<Inspection>(
-    '/api/research/clusters/preflight' + query,
+    httpOperations.inspect_cluster(),
     'Inspection',
     JSON.stringify(await compactCluster(draft)),
+    undefined,
+    query,
   );
 }
 
@@ -319,10 +295,11 @@ async function compactCluster(draft: Draft): Promise<ClusterSelection> {
       source = m.legacy_source_json;
     }
     await read<Inspection>(
-      '/api/research/preflight?publish=true&expected_revision=' +
-        encodeURIComponent(m.revision),
+      httpOperations.inspect(),
       'Inspection',
       source,
+      undefined,
+      '?publish=true&expected_revision=' + encodeURIComponent(m.revision),
     );
   }
   return {
@@ -334,22 +311,22 @@ async function compactCluster(draft: Draft): Promise<ClusterSelection> {
 }
 
 export const researchApi = {
-  editorCases: () => read<EditorCaseCatalog>('/api/research/cases', 'EditorCaseCatalog'),
-  hourCases: () => read<HourCaseOption[]>('/api/research/hour-cases', 'HourCaseList'),
+  editorCases: () => read<EditorCaseCatalog>(httpOperations.cases(), 'EditorCaseCatalog'),
+  hourCases: () => read<HourCaseOption[]>(httpOperations.hour_case_options(), 'HourCaseList'),
   submitHour: (entry: HourCaseOption) => read<JobStatus>(
-    '/api/research/cases/' + encodeURIComponent(entry.case_id) + '/hour-runs',
+    httpOperations.submit_hour_case(entry.case_id),
     'JobStatus',
     JSON.stringify({ input_sha256: entry.input_sha256 }),
   ),
   hourResult: (jobId: string, signal?: AbortSignal) => read<HourStudyResult>(
-    '/api/research/runs/' + encodeURIComponent(jobId) + '/hour-study',
+    httpOperations.hour_run_result(jobId),
     'HourStudyResult',
     undefined,
     signal,
   ),
   async hourRunInput(jobId: string, signal: AbortSignal): Promise<HourRunSnapshot> {
     const snapshot = await read<HourRunInput>(
-      '/api/research/runs/' + encodeURIComponent(jobId) + '/hour-input',
+      httpOperations.hour_run_input(jobId),
       'HourRunInput',
       undefined,
       signal,
@@ -359,50 +336,58 @@ export const researchApi = {
     return { ...snapshot, study: { ...snapshot.study, network } };
   },
   openCase: (id: string) => read<NetworkResearchCase>(
-    '/api/research/cases/' + encodeURIComponent(id), 'NetworkResearchCase'),
+    httpOperations.read_case(id), 'NetworkResearchCase'),
   openEditorCase: (id: string, revision?: string) =>
     read<OpenedResearchCase>(
-      '/api/research/cases/' + encodeURIComponent(id) + '/draft' +
-        (revision ? '?revision=' + encodeURIComponent(revision) : ''),
+      httpOperations.read_case_draft(id),
       'OpenedResearchCase',
+      undefined,
+      undefined,
+      revision ? '?revision=' + encodeURIComponent(revision) : '',
     ),
   updateCase: (id: string, revision: string, draft: NetworkResearchCase) =>
     read<OpenedResearchCase>(
-      '/api/research/cases/' + encodeURIComponent(id) +
-        '?expected_revision=' + encodeURIComponent(revision),
-      'OpenedResearchCase', JSON.stringify(draft), undefined, 'PUT',
+      httpOperations.update_case(id),
+      'OpenedResearchCase', JSON.stringify(draft), undefined,
+      '?expected_revision=' + encodeURIComponent(revision),
     ),
   cases: (cluster: boolean) =>
     read<SavedCases>(
-      '/api/research/cases?cluster=' + cluster,
+      httpOperations.cases(),
       'SavedCases',
+      undefined,
+      undefined,
+      '?cluster=' + cluster,
     ),
   copyName: (title: string) =>
     read<CaseName>(
-      '/api/research/cases/copy-name?title=' + encodeURIComponent(title),
+      httpOperations.copy_name(),
       'CaseName',
+      undefined,
+      undefined,
+      '?title=' + encodeURIComponent(title),
     ),
   saveCase(id: string, draft: NetworkResearchCase) {
     const body = JSON.stringify(draft);
-    const key = encodeURIComponent(id);
     const contract = draft.portable ? 'SavedCase' : 'NetworkCaseEntry';
-    return read<SavedCase | NetworkCaseEntry>('/api/research/cases/' + key, contract, body);
+    return read<SavedCase | NetworkCaseEntry>(httpOperations.create_case(id), contract, body);
   },
   compose: (selection: ClusterCaseSelection) =>
     read<NetworkResearchCase>(
-      '/api/research/clusters/draft',
+      httpOperations.compose_cases(),
       'NetworkResearchCase',
       JSON.stringify(selection),
     ),
-  history: () => read<JobStatus[]>('/api/research/runs', 'JobList'),
+  history: () => read<JobStatus[]>(httpOperations.history(), 'JobList'),
   defaultTariff: (start: string, periods: number, signal?: AbortSignal) =>
     read<TariffPreview>(
-      '/api/research/tariff/default?' + new URLSearchParams({ start, periods: String(periods) }),
+      httpOperations.default_tariff(),
       'TariffPreview', undefined, signal,
+      '?' + new URLSearchParams({ start, periods: String(periods) }),
     ),
   case: (id: string, signal?: AbortSignal) =>
     read<Draft>(
-      '/api/research/versions/' + encodeURIComponent(id),
+      httpOperations.version(id),
       'ResearchCase',
       undefined,
       signal,
@@ -410,9 +395,9 @@ export const researchApi = {
   inspect: inspectDraft,
   singleInitialPreview: (caseId: string, revision: string, body: string, signal: AbortSignal) =>
     read<SingleInitialPreview>(
-      '/api/research/cases/' + encodeURIComponent(caseId) + '/initial-state?revision=' +
-        encodeURIComponent(revision),
+      httpOperations.single_initial_preview(caseId),
       'SingleInitialPreview', body, signal,
+      '?revision=' + encodeURIComponent(revision),
     ),
   run: (
     caseId: string,
@@ -420,7 +405,7 @@ export const researchApi = {
     expectedRevision?: string,
   ) =>
     read<JobStatus>(
-      '/api/research/cases/' + encodeURIComponent(caseId) + '/runs',
+      httpOperations.submit_case(caseId),
       'JobStatus',
       JSON.stringify({
         request,
@@ -430,14 +415,14 @@ export const researchApi = {
     ),
   input: (id: string) =>
     read<RunInput>(
-      `/api/research/runs/${encodeURIComponent(id)}/input`,
+      httpOperations.record(id),
       'FrozenInput',
     ),
   status: (id: string) =>
-    read<JobStatus>(`/api/simulations/${encodeURIComponent(id)}`, 'JobStatus'),
+    read<JobStatus>(httpOperations.get_simulation(id), 'JobStatus'),
   cancel: (id: string) =>
     read<JobStatus>(
-      `/api/simulations/${encodeURIComponent(id)}/cancel`,
+      httpOperations.cancel_simulation(id),
       'JobStatus',
       '{}',
     ),

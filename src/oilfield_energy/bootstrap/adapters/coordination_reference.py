@@ -18,20 +18,19 @@ from cvxpy.error import SolverError
 from numpy.typing import NDArray
 from pydantic import BaseModel
 
-from oilfield_energy.admm import CoordinationWorkspace, run_admm_coordination
-from oilfield_energy.data import ProjectCase
-from oilfield_energy.hierarchy_types import ADMMConfig, CommunicationConfig
 from oilfield_energy.modules.dispatch.contracts import (
     CoordinationNetworkCalibration,
     DispatchCapabilities,
 )
-from oilfield_energy.planning_security import resolve_security_floors
-from oilfield_energy.regional_control import (
-    ClusterProjectionController,
-    RegionalConvexController,
-)
+from oilfield_energy.modules.dispatch.contracts_coordination import ADMMConfig
+from oilfield_energy.modules.studies.contracts import CommunicationConfig
 from oilfield_energy.workflows.baseline_study.contracts import ConvexReferenceResult
+from oilfield_energy.workflows.simulation.contracts_numerical import ProjectCase
+from oilfield_energy.workflows.simulation.planning_security import resolve_security_floors
 
+from .admm_coordination import CoordinationWorkspace, run_admm_coordination
+from .cluster_projection import ClusterProjectionController
+from .reference_regional import RegionalConvexController
 from .source_snapshot import source_digest
 
 

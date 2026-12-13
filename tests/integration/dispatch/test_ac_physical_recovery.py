@@ -5,7 +5,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from oilfield_energy import ac_consistency
+from oilfield_energy.bootstrap.adapters import reference_scip as ac_consistency
 from oilfield_energy.ac_consistency import solve_case_ac_consistent
 from oilfield_energy.ac_power_flow import validate_ac_dispatch
 from oilfield_energy.misocp_model import solve_case_misocp

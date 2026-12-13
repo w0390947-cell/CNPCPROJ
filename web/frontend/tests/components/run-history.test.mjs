@@ -25,7 +25,7 @@ test('history paginates retained runs and preserves the page across job updates'
   const fixtures = {
     react: React,
     'react/jsx-runtime': jsx,
-    '@/lib/simulation-api': {
+    '@/shared/api/simulation-client': {
       getRunHistory: async (scenario) => {
         requests.push(scenario);
         return entries.map((entry) => ({ ...entry }));

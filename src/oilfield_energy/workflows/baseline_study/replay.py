@@ -35,6 +35,7 @@ from .domain_monitor import WITHDRAWAL_POLICY, observed_domain_exit
 from .events import with_released_forecast
 from .ledger import DEADLINE_RESULT_POLICY, TaskLedger
 from .library import basic_deadline, command_at
+from .physical_scope import single_storage_states
 from .plant import advance_object, emergency_commands
 from .ports import ObjectExecutor
 from .service_replay import verify_services
@@ -282,7 +283,7 @@ def replay_study(
     )
     for path in paths:
         verify_path(study, path, terminal_verifier=terminal_verifier)
-    states = tuple(r.initial for r in study.domain.regions)
+    states = single_storage_states(study.domain)
     if result.fault_initialization_verified != (
         result.initial_path is not None if study.faults else None
     ):

@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from math import acos, tan
 
+from pydantic import JsonValue
+
 from oilfield_energy.workflows.research_case.contracts_fleet import (
     ProfileRenewable,
     ProfileStorage,
@@ -56,7 +58,7 @@ def _research_tree(
             key = parents[key]
         return key
 
-    open_lines = set()
+    open_lines: set[int] = set()
     for index, branch in enumerate(region.branches):
         start, end = root(branch.start), root(branch.end)
         if start == end:
@@ -97,7 +99,8 @@ def prepare_inventory_baseline(
     if any(node.voltage_kv is None for node in buses):
         raise ValueError("每个纳入仿真的母线须声明标称电压及其来源")
     renewable: dict[str, list[ProfileRenewable]] = {"wind": [], "pv": []}
-    storage, svg = [], []
+    storage: list[ProfileStorage] = []
+    svg: list[ProfileSvg] = []
     demand = dict.fromkeys(nodes, 0.0)
     for device in working.resources:
         if device.kind in ("wind", "pv"):
@@ -119,10 +122,8 @@ def prepare_inventory_baseline(
                     bus=device.node,
                     power_mw=device.capacity,
                     capacity_mwh=device.energy_mwh,
-                    initial_mwh=assumptions.initial_storage_fraction
-                    * device.energy_mwh,
-                    minimum_mwh=assumptions.minimum_storage_fraction
-                    * device.energy_mwh,
+                    initial_mwh=assumptions.initial_storage_fraction * device.energy_mwh,
+                    minimum_mwh=assumptions.minimum_storage_fraction * device.energy_mwh,
                     eta_charge=assumptions.storage_efficiency,
                     eta_discharge=assumptions.storage_efficiency,
                 )
@@ -146,7 +147,7 @@ def prepare_inventory_baseline(
     p_load = tuple(demand[key] + background[key] for key in nodes)
     q_load = tuple(background[key] * q_to_p for key in nodes)
     import_limit = max(assumptions.base_mva, 2 * sum(p_load))
-    branches = [
+    branches: list[JsonValue] = [
         {
             "branch_id": f"{region.id}-branch-{index + 1}",
             "from_bus_id": branch.start,
@@ -156,15 +157,13 @@ def prepare_inventory_baseline(
             else "transformer",
             "r_pu": assumptions.missing_r_pu,
             "x_pu": assumptions.missing_x_pu,
-            "s_max_mva": branch.rating_mva
-            if branch.rating_mva is not None
-            else import_limit,
+            "s_max_mva": branch.rating_mva if branch.rating_mva is not None else import_limit,
             "normally_in_service": index not in open_lines,
             "provenance": branch.source + " 电气阻抗和未记载的容量来自仿真假设。",
         }
         for index, branch in enumerate(working.branches)
     ]
-    network = {
+    network: dict[str, JsonValue] = {
         "network_id": region.id,
         "base_mva": assumptions.base_mva,
         "pcc_bus_id": pcc,
@@ -177,9 +176,7 @@ def prepare_inventory_baseline(
             for node in buses
         ],
         "branches": branches,
-        "operating_modes": [
-            {"mode_id": "research", "description": "资料推导的辐射运行方式"}
-        ],
+        "operating_modes": [{"mode_id": "research", "description": "资料推导的辐射运行方式"}],
         "default_operating_mode_id": "research",
         "provenance": {
             "source": "现场接线资料和显式仿真假设",

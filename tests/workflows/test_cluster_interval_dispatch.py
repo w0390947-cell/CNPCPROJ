@@ -5,10 +5,12 @@ from math import acos, hypot, tan
 
 import pytest
 
-from oilfield_energy.bootstrap.adapters import cluster_fleet
+from oilfield_energy.bootstrap.adapters import cluster_fleet, single_interval
 from oilfield_energy.bootstrap.adapters.cluster_fleet import run_cluster_fleet_feedback
+from oilfield_energy.modules.dispatch.scip import solve_distributed_cluster_intervals
 from oilfield_energy.bootstrap.adapters.single_interval import IntervalNumericalPorts
 from oilfield_energy.runtime.algorithm_trace import AlgorithmTrace
+from oilfield_energy.modules.dispatch.adapters.interval_conic_start import IntervalConicStart
 from oilfield_energy.modules.dispatch.adapters.interval_scip import (
     solve_cluster_intervals,
     solve_intervals,
@@ -16,14 +18,17 @@ from oilfield_energy.modules.dispatch.adapters.interval_scip import (
 from oilfield_energy.modules.dispatch.contracts import (
     ClusterIntervalDispatchInput,
     ClusterIntervalObjective,
+    ComputationQualityPolicy,
     IntervalBranch,
     IntervalDispatchInput,
     IntervalLoadMargin,
+    IntervalNetworkReserve,
     IntervalNoSolution,
     IntervalPccTarget,
     IntervalRenewable,
     IntervalStorage,
     IntervalSvg,
+    UncertifiedIntervalPlan,
 )
 from oilfield_energy.modules.power_flow.contracts import (
     EnvelopeBranch,
@@ -38,11 +43,17 @@ from oilfield_energy.modules.resources.contracts import (
     TubeResource,
     TubeStorage,
 )
+from oilfield_energy.workflows.cluster_execution.api import (
+    ClusterSafetyController,
+    ForecastReplan,
+    replay_cluster_safety,
+)
 from oilfield_energy.workflows.cluster_execution.contracts import (
     ClusterForecast,
     ClusterRegionDomain,
     ClusterSafetyDomain,
     ClusterSafetyPolicy,
+    ClusterSafetyStep,
 )
 from oilfield_energy.workflows.single_execution.contracts import (
     BoundedBusLoad,
@@ -53,7 +64,16 @@ from oilfield_energy.workflows.single_execution.contracts import (
 )
 
 
-def test_joint_voltage_budget_changes_the_network_solution_without_relabelling_cost():
+def test_joint_voltage_budget_changes_the_network_solution_without_relabelling_cost(monkeypatch):
+    accepted = []
+    submit = IntervalConicStart.submit
+
+    def observe(start, model, deadline):
+        result = submit(start, model, deadline)
+        accepted.append(result)
+        return result
+
+    monkeypatch.setattr(IntervalConicStart, "submit", observe)
     region = IntervalDispatchInput(
         buses=("pcc", "load"), pcc="pcc", base_mva=10,
         branches=(IntervalBranch("pcc", "load", 0.05, 0.1, 1, 10),),
@@ -66,13 +86,16 @@ def test_joint_voltage_budget_changes_the_network_solution_without_relabelling_c
         regions=(("a", region), ("b", region)), pcc_max_mw=20, min_power_factor=0.8, solver_seconds=5,
         objective=ClusterIntervalObjective("loss"),
     )
-    loss_only = solve_cluster_intervals(request)
-    constrained = solve_cluster_intervals(replace(request, objective=ClusterIntervalObjective("loss", 0.005)))
+    loss_only = solve_cluster_intervals(request, feasibility_start=True)
+    constrained = solve_cluster_intervals(
+        replace(request, objective=ClusterIntervalObjective("loss", 0.005)), feasibility_start=True,
+    )
     assert constrained.regions["a"].resource_q_mvar["svg"][0] > loss_only.regions["a"].resource_q_mvar["svg"][0] + 0.5
     assert constrained.objective_cny == pytest.approx(sum(
         row.pcc_p_mw[0] * 25 for row in constrained.regions.values()
     ))
     assert constrained.objective_cny > loss_only.objective_cny
+    assert accepted == [True, True]
     with pytest.raises(IntervalNoSolution, match="infeasible"):
         solve_cluster_intervals(replace(
             request, min_power_factor=1.0, objective=ClusterIntervalObjective("loss", 0.001),
@@ -341,6 +364,22 @@ def cluster_model():
     return cluster, tuple(ports)
 
 
+def test_opening_voltage_reserve_uses_nodal_forecast_and_preserves_stricter_bounds(cluster_model):
+    cluster, _ = cluster_model
+    region = cluster.regions[0]
+    forecast = region.forecasts[0]
+    lighter = forecast.model_copy(update={
+        "load_p_mw": (forecast.load_p_mw[0], PowerInterval(low=1.0, high=1.0)),
+    })
+    region = region.model_copy(update={"forecasts": (forecast, lighter)})
+    base = IntervalNetworkReserve(voltage_low_pu=(0.0, .001), pf_negative_mvar=1.2)
+    updated = cluster_fleet.opening_reserve(region, region.initial, 0, 2, (0, 2), (0, .1), base)
+    assert updated.voltage_high_pu[0] == 0 and updated.voltage_high_pu[1] > 0
+    assert updated.voltage_low_pu == base.voltage_low_pu
+    assert updated.pf_negative_mvar >= base.pf_negative_mvar
+    assert cluster_fleet.opening_reserve(region, region.initial, 1, 1, (0, 2), (0, .1), base) == base
+
+
 def test_startup_certifies_stationary_outputs_between_common_fractions(cluster_model):
     from oilfield_energy.workflows.cluster_execution.safety_controller import ClusterSafetyController
 
@@ -362,7 +401,8 @@ def test_startup_certifies_stationary_outputs_between_common_fractions(cluster_m
     assert all(command.p_mw == region.initial.p_mw for command, region in zip(controller.terminal, regions, strict=True))
 
 
-def test_joint_rolling_uses_completed_states_from_the_shared_device_model(cluster_model):
+@pytest.mark.parametrize("distributed", [False, True])
+def test_joint_rolling_uses_completed_states_from_the_shared_device_model(cluster_model, distributed):
     cluster, ports = cluster_model
     regions = cluster.regions
     feedback = run_cluster_fleet_feedback(
@@ -370,12 +410,18 @@ def test_joint_rolling_uses_completed_states_from_the_shared_device_model(cluste
         tuple(ports),
         solver_seconds=5,
         observe=lambda minute: tuple(region.forecasts[minute] for region in regions),
+        solver=solve_distributed_cluster_intervals if distributed else None,
     )
 
     assert not feedback.safety.failure
     assert len(feedback.safety.steps) == 2
     assert [window.start_minute for window in feedback.windows] == [0, 1]
     assert all(not window.failure for window in feedback.windows)
+    if distributed:
+        assert all(
+            plan.solver_stop_reason == "distributed_feasible"
+            for window in feedback.windows for plan in window.regions
+        )
     first_state = feedback.safety.steps[0].after[0]
     assert isinstance(first_state, MultiDeviceState)
     plans = feedback.windows[1].regions[0].storage_energy_by_id_mwh
@@ -385,6 +431,32 @@ def test_joint_rolling_uses_completed_states_from_the_shared_device_model(cluste
         == first_state.storage_energy_mwh
     )
     assert all(step.path.pcc_p_mw.high < 4 for step in feedback.safety.steps)
+
+
+def test_streamed_cluster_steps_replay_the_same_control_chain(cluster_model, tmp_path):
+    cluster, ports = cluster_model
+    controller = ClusterSafetyController(cluster)
+
+    def observe(minute: int):
+        return tuple(region.forecasts[minute] for region in controller.domain.regions)
+
+    retained = run_cluster_fleet_feedback(cluster, ports, solver_seconds=5, observe=observe)
+    journal = tmp_path / "minutes.jsonl"
+    with journal.open("x", encoding="utf-8") as target:
+        def save(step: ClusterSafetyStep) -> None:
+            assert len(controller.steps) == 1
+            target.write(step.model_dump_json() + "\n")
+
+        streamed = run_cluster_fleet_feedback(
+            controller.domain, ports, solver_seconds=5, observe=observe,
+            controller=controller, on_step=save, retain_steps=False,
+        )
+    assert not streamed.safety.failure
+    assert streamed.safety == retained.safety.model_copy(update={"steps": ()})
+    with journal.open(encoding="utf-8") as source:
+        records = (ClusterSafetyStep.model_validate_json(line) for line in source)
+        assert replay_cluster_safety(streamed.safety, recorded_steps=records) == 2
+    assert replay_cluster_safety(retained.safety) == 2
 
 
 def test_short_window_only_anchors_storage_with_a_declared_target(cluster_model):
@@ -409,9 +481,10 @@ def test_pf_rejection_replans_all_members_and_recertifies_every_period(cluster_m
     events = []
     original = cluster_fleet.certify_cluster_joint_boxes
 
-    def solve(request, *, trace):
+    def solve(request, **options):
         requests.append(request)
-        return solve_cluster_intervals(request, trace=trace)
+        assert options["feasibility_start"]
+        return solve_cluster_intervals(request, **options)
 
     def certify(domain, boxes, minute):
         result = original(domain, boxes, minute)
@@ -443,6 +516,27 @@ def test_pf_rejection_replans_all_members_and_recertifies_every_period(cluster_m
         assert headroom[0] == 0
         assert (headroom[1] > 0) == (key == scope)
     assert all(any(check.code == "PF_REPLAN" for check in plan.checks) for plan in plans)
+
+
+def test_scoped_cluster_planning_keeps_metered_branch_constraints(cluster_model, monkeypatch):
+    cluster, ports = cluster_model
+    first, second = cluster.regions
+    policy = cluster.policy.model_copy(update={"terminal_boundary": "study_end"})
+    cluster = cluster.model_copy(update={
+        "policy": policy,
+        "regions": (first.model_copy(update={"required_receiving_branches": (0,)}), second),
+    })
+    requests = []
+
+    def solve(request, **options):
+        requests.append(request)
+        return solve_cluster_intervals(request, **options)
+
+    monkeypatch.setattr(cluster_fleet, "solve_cluster_intervals", solve)
+    cluster_fleet.coordinate_fleet_window(cluster, ports, tuple(r.initial for r in cluster.regions), 0, 5)
+    for request in requests:
+        assert request.regions[0][1].branches[0].minimum_receiving_mw == 0
+        assert request.regions[1][1].branches[0].minimum_receiving_mw is None
 
 
 def test_single_interval_dispatch_at_the_original_pf_boundary(cluster_model):
@@ -487,6 +581,42 @@ def test_uncertifiable_forecast_identifies_minute_and_keeps_original_pf(cluster_
                    inputs=replace(port.inputs, step_minutes=2))
     with pytest.raises(ValueError, match=r"第 3 分钟.*要求 0.95.*未取得通过校核的计划"):
         port.propose(2, cluster.regions[1].initial)
+
+
+def test_single_quality_retry_uses_ac_feedback_from_exhausted_tier(cluster_model, monkeypatch):
+    cluster, ports = cluster_model
+    port = replace(ports[1], quality_policy=ComputationQualityPolicy())
+    original_realize = IntervalNumericalPorts.realize
+    requests = []
+    tightened = IntervalNetworkReserve(import_low_mw=0.1)
+
+    def solve(request, **options):
+        requests.append(request)
+        return solve_intervals(request, **options)
+
+    def realize(self, step, state, inputs, candidate, review, **options):
+        if len(requests) == 1:
+            raise ForecastReplan(["independent PCC rejection"], {(port.region, 1): tightened})
+        return original_realize(self, step, state, inputs, candidate, review, **options)
+
+    def verify_once(solve_and_check, _bases, seconds, **_options):
+        # Model an attempt whose remaining time expires immediately after replay.
+        try:
+            return solve_and_check({}, seconds), ()
+        except ForecastReplan as rejection:
+            raise UncertifiedIntervalPlan(str(rejection), budget_exhausted=True) from rejection
+
+    monkeypatch.setattr(single_interval, "solve_intervals", solve)
+    monkeypatch.setattr(IntervalNumericalPorts, "realize", realize)
+    monkeypatch.setattr(single_interval, "certified_interval_plan", verify_once)
+    _, evidence = port.propose_with_network(0, cluster.regions[1].initial)
+    initial, retry = requests
+    assert retry.solver_seconds > initial.solver_seconds
+    assert retry.network_reserve == (initial.network_reserve[0], tightened)
+    assert retry.pcc_min_mw == initial.pcc_min_mw
+    assert all(certificate.certified for period in evidence for certificate in period)
+    port.propose(1, cluster.regions[1].initial)
+    assert requests[-1].network_reserve == (initial.network_reserve[1],)
 
 
 @pytest.mark.parametrize("constraint", ["thermal", "voltage"])
@@ -540,6 +670,42 @@ def test_joint_plan_covers_simultaneous_midinterval_load_at_stricter_cluster_pf(
         assert checks["FORECAST_AC"].actual >= 0.95
         assert checks["JOINT_FORECAST_AC"].actual >= 0.98
         assert "第 3 分钟" in checks["JOINT_FORECAST_AC"].reason
+
+
+@pytest.mark.parametrize("staggered_peak", [False, True])
+def test_cluster_forecast_hull_preserves_synchronized_minute_fallback(cluster_model, monkeypatch, staggered_peak):
+    cluster, ports = cluster_model
+    regions = []
+    planning_ports = []
+    for index, (region, port) in enumerate(zip(cluster.regions, ports, strict=True)):
+        normal = region.forecasts[0]
+        peak = normal.model_copy(update={
+            "load_p_mw": (PowerInterval(low=1, high=1), normal.load_p_mw[1]),
+        })
+        window = tuple(peak if staggered_peak and minute == index else normal for minute in range(3))
+        regions.append(region.model_copy(update={"forecasts": (*window, normal, normal, normal)}))
+        planning_ports.append(replace(
+            port, inputs=replace(port.inputs, step_minutes=3),
+            domain=port.domain.model_copy(update={"forecasts": port.domain.forecasts * 3}),
+        ))
+    domain = cluster.model_copy(update={"regions": tuple(regions), "import_limit_mw": 4.05})
+    exact_calls = []
+    exact = cluster_fleet.certify_cluster_joint_boxes
+
+    def certify_per_minute(domain, boxes, minute):
+        exact_calls.append(minute)
+        return exact(domain, boxes, minute)
+
+    monkeypatch.setattr(cluster_fleet, "certify_cluster_joint_boxes", certify_per_minute)
+    plans = cluster_fleet.coordinate_fleet_window(
+        domain, tuple(planning_ports), tuple(r.initial for r in regions), 0, 5, stop_period=1,
+    )
+    assert exact_calls == ([0, 1, 2] if staggered_peak else [])
+    for plan in plans:
+        check = next(c for c in plan.checks if c.code == "JOINT_FORECAST_AC")
+        assert check.actual >= domain.pf_target
+        assert "共 3 分钟通过" in check.reason
+        assert ("整个覆盖时段" in check.reason) != staggered_peak
 
 
 def test_cluster_reserve_combines_changes_only_at_the_same_minute():

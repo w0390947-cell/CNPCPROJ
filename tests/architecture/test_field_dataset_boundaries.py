@@ -67,11 +67,12 @@ def test_registered_paths_owners_and_public_modules():
         path = ROOT / item["path"]
         assert path.is_dir() and item["owners"] and item["reviewers"]
         assert (path / "README.md").is_file()
-        extension = {"python": ".py", "typescript": ".ts"}[
-            item.get("language", "python")
-        ]
+        language = item.get("language", "python")
+        extension = {"python": ".py", "typescript": ".ts"}[language]
         for public in item.get("public_modules", []):
-            assert (path / (public + extension)).is_file()
+            relative = public.replace(".", "/") if language == "python" else public
+            module_path = path / (relative + extension)
+            assert module_path.is_file(), module_path
 
 
 def test_dependency_graph_and_no_dynamic_bypass():

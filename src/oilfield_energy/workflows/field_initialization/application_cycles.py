@@ -6,6 +6,8 @@ from hashlib import sha256
 from time import monotonic
 from uuid import uuid4
 
+from oilfield_energy.modules.resources.contracts import TubeState
+
 from .contracts import (
     InitializationEvidence,
     InitializationFailure,
@@ -111,9 +113,12 @@ class PrepareControlCycle:
                         q_mvar=prepared.predicted_endpoint.q_mvar[i],
                     )
                 )
+            endpoint = prepared.predicted_endpoint
+            if not isinstance(endpoint, TubeState):
+                raise InitializationFailure("MODEL_UNSUPPORTED", "Cycle preparation requires a single storage state")
             predicted = PredictedEndpoint(
                 device_states=tuple(states),
-                storage_energy_mwh=prepared.predicted_endpoint.energy_mwh,
+                storage_energy_mwh=endpoint.energy_mwh,
             )
             strategy = (
                 "retained_feedback"

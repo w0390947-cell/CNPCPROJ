@@ -25,13 +25,17 @@ def test_missing_accounting_metadata_remains_unknown_without_changing_costs():
     old = json.loads(json.dumps(current))
     old.pop("economic_accounting_version")
     old.pop("reference_economics")
+    archived = json.dumps(old, ensure_ascii=False)
     restored = SimulationResult.model_validate(old)
+    assert json.dumps(old, ensure_ascii=False) == archived
     assert restored.economic_accounting_version is None
     assert restored.reference_economics is None
     assert restored.metadata.schema_version == SCHEMA_VERSION
-    assert restored.executive_summary.model_dump(mode="json") == {
-        key: value for key, value in old["executive_summary"].items() if key != "baseline_economic_cost_cny"
-    }
+    expected = dict(old["executive_summary"])
+    expected.pop("baseline_economic_cost_cny", None)
+    expected["reference_plan_cost_cny"] = expected["optimized_economic_cost_cny"]
+    expected["optimized_economic_cost_cny"] = None
+    assert restored.executive_summary.model_dump(mode="json") == expected
     json.dumps(restored.model_dump(mode="json"), allow_nan=False)
 
 

@@ -1,6 +1,7 @@
 """Physical energy coordinates for separate discharge-first and charge-first cycles."""
 
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Direction = Literal["discharge", "charge"]

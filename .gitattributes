@@ -3,6 +3,8 @@
 /tests/fixtures/resources/*.json -text whitespace=cr-at-eol,blank-at-eol,space-before-tab,blank-at-eof
 /tests/fixtures/jobs/*.json -text
 /docs3/Code_Organization_Standard.md -text
+/requirements.txt text eol=lf
+/requirements-ubuntu.lock text eol=lf
 
 # Line endings are part of the six hashes in this synthetic dataset's manifest.
 /tests/fixtures/field_dataset/network.json text eol=lf

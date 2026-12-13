@@ -2,6 +2,7 @@
 """Bind the rendered artifacts to their immutable figure specification."""
 
 from hashlib import sha256
+
 from .contracts import PublicationPlot, RenderedPlot
 from .ports import PlotRenderer
 

@@ -1,49 +1,21 @@
 """Read historical interval results through the current result view contract."""
 
-import json
 from math import hypot
-from pydantic import ValidationError
+from typing import cast
 
-from oilfield_energy.workflows.research_case.contracts import SingleFleetProfile
-from oilfield_energy.workflows.single_execution.api import optimized_execution_bill
+from oilfield_energy.modules.studies.contracts import SamplingStepSeconds, SecondInputPolicy
+from oilfield_energy.workflows.cluster_execution.contracts import ExecutionPolicy
 from oilfield_energy.workflows.research_case.contracts_hour import (
     FrozenHourRun,
     HourStudyInput,
     HourStudyResult,
 )
 from oilfield_energy.workflows.single_execution.contracts import (
-    ExecutionBill,
     SingleExecution,
     SingleInputRecord,
 )
 
 from .research_case import resolve_hour_network
-from oilfield_energy.modules.studies.contracts import SecondInputPolicy
-from oilfield_energy.workflows.cluster_execution.contracts import ExecutionPolicy
-
-
-def archived_execution_bill(execution: SingleExecution) -> ExecutionBill | None:
-    """Price stored paths only when the original execution tariff is identifiable."""
-    unified = execution.unified
-    if unified is None:
-        return None
-    domain = unified.domain
-    if domain.economic_rates is not None and len(domain.economic_prices_cny_per_mwh) == execution.total_minutes:
-        return optimized_execution_bill(execution, domain.economic_prices_cny_per_mwh, 1,
-                                        domain.economic_rates.storage_throughput_cny_per_mwh)
-    record = execution.input_record
-    if record is None or record.snapshot_scope != "reference_and_execution":
-        return None
-    try:
-        snapshot = json.loads(record.input_snapshot_json)
-        if not isinstance(snapshot, dict) or not isinstance(snapshot.get("study"), dict):
-            return None
-        study = SingleFleetProfile.model_validate(snapshot["study"])
-    except (json.JSONDecodeError, ValidationError):
-        return None
-    if study.periods * study.step_minutes != execution.total_minutes:
-        return None
-    return optimized_execution_bill(execution, study.purchase_price, study.step_minutes, study.storage_throughput_cny_per_mwh)
 
 
 def archived_single_result(
@@ -51,13 +23,13 @@ def archived_single_result(
     study: HourStudyInput,
     result: HourStudyResult,
     recorded_at: str,
-) -> dict:
+) -> dict[str, object]:
     """Project recorded interval quantities and leave minute evidence absent."""
     request = record.request
     network = resolve_hour_network(study.network)
     interval_hours = study.step_minutes / 60
     initial_hour = study.start.hour + study.start.minute / 60
-    points = []
+    points: list[dict[str, float]] = []
     for i, after in enumerate(result.dispatched_flow):
         magnitude = hypot(after.pcc_p_mw, after.pcc_q_mvar)
         points.append(
@@ -94,20 +66,20 @@ def archived_single_result(
             region=request["region"],
             steps=study.periods,
             dt_hours=interval_hours,
-            formulation=request["solver"]["formulation"],
+            formulation=cast(dict[str, object], request["solver"])["formulation"],
             dataset_sha256=record.study_input_sha256,
             profile_kind="archived_interval_dispatch",
         ),
         request=request,
         single_execution=SingleExecution(
             version="single-execution-v9",
-            region=request["region"],
+            region=cast(str, request["region"]),
             status="not_computed",
             reason=pending,
-            storage_enabled=request["storage_enabled"],
+            storage_enabled=cast(bool, request["storage_enabled"]),
             policy=ExecutionPolicy(
                 second_inputs=SecondInputPolicy(
-                    step_seconds=request["sample_step_seconds"]
+                    step_seconds=cast(SamplingStepSeconds, request["sample_step_seconds"])
                 )
             ),
             total_minutes=study.periods * study.step_minutes,
@@ -128,8 +100,7 @@ def archived_single_result(
             headline=pending,
             optimized_economic_cost_cny=result.ac_validated_cost_cny,
             optimized_peak_import_mw=max(p["p_grid_optimized_mw"] for p in points),
-            total_active_loss_mwh=sum(p["active_loss_mw"] for p in points)
-            * interval_hours,
+            total_active_loss_mwh=sum(p["active_loss_mw"] for p in points) * interval_hours,
             minimum_power_factor=min(p["power_factor"] for p in points),
             minimum_voltage_pu=min(p["minimum_voltage_pu"] for p in points),
             maximum_voltage_pu=max(p["maximum_voltage_pu"] for p in points),

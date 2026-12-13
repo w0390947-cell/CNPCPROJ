@@ -1,5 +1,5 @@
 import { storageEnergy, totalStorageBounds } from '@/shared/lib/device-energy';
-import type { SimulationResult } from '@/lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import type {
   Interval,
   RollingUpdate,

@@ -1,5 +1,6 @@
 """Real queue/worker recovery, isolated roots; no browser polling dependency."""
 
+import asyncio
 import ctypes
 import json
 import os
@@ -18,7 +19,9 @@ import pytest
 import uvicorn
 from websockets.sync.client import connect
 
+from oilfield_energy.bootstrap import web_application
 from oilfield_energy.job_manager import SimulationJobManager
+from oilfield_energy.runtime.atomic_json import read_published_bytes
 from oilfield_energy.service import SimulationRequest, SimulationResult
 from oilfield_energy.runtime.worker_process import WorkerLauncher, launch_worker
 from oilfield_energy.web_api import create_app
@@ -26,8 +29,46 @@ from tests.support.http_client import running_client
 from tests.support.session_launcher import HISTORICAL_RESULT, fixture_launcher
 
 
+def test_startup_failure_closes_acquired_job_resources(tmp_path: Path, monkeypatch):
+    closed: list[str] = []
+
+    class Manager:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def tick(self):
+            raise AssertionError("startup must not begin polling after assembly fails")
+
+        def close(self):
+            closed.append("manager")
+
+    class Pump:
+        def __init__(self, *_args):
+            pass
+
+        def close(self):
+            closed.append("pump")
+
+    def fail_assembly(*_args, **_kwargs):
+        raise RuntimeError("configuration failed")
+
+    monkeypatch.setattr(web_application, "SimulationJobManager", Manager)
+    monkeypatch.setattr(web_application, "PeriodicWorker", Pump)
+    monkeypatch.setattr(web_application, "create_field_initializer", fail_assembly)
+
+    async def start_app() -> None:
+        app = create_app(tmp_path)
+        async with app.router.lifespan_context(app):
+            pytest.fail("startup accepted invalid assembly")
+
+    with pytest.raises(RuntimeError, match="configuration failed"):
+        asyncio.run(start_app())
+
+    assert closed == ["pump", "manager"]
+
+
 def read(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(read_published_bytes(path).decode("utf-8"))
 
 
 def await_file(path: Path, expected: str = "succeeded", timeout: float = 60) -> dict:

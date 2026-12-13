@@ -88,6 +88,33 @@ def test_worse_retry_does_not_replace_a_better_feasible_candidate():
     assert evidence.status == "budget_exhausted"
 
 
+@pytest.mark.parametrize(
+    "offers, expected",
+    [
+        ([(1.0, None), (1.0000005, 150.0), (1.000002, 0.0)], 2),
+        ([(1.0000005, None), (1.0, None), (1.000002, None)], 2),
+        ([(1.0, 150.0), (1.0000005, 0.0), (1.000002, None)], 2),
+        ([(1.0, None), (1.000002, 150.0), (1.000003, 0.0)], 1),
+    ],
+)
+def test_purchase_comparison_preserves_missing_cost_and_energy_priority(offers, expected):
+    scores = iter(enumerate(offers, start=1))
+
+    def solve(seconds):
+        index, (energy, cost) = next(scores)
+        return index, OptimizationAttempt(
+            budget_seconds=seconds,
+            solver_status="timelimit",
+            feasible=True,
+            relative_gap=0.1,
+            objective_cny=cost,
+            forecast_purchased_mwh=energy,
+        )
+
+    selected, quality = solve_for_quality(solve, ComputationQualityPolicy())
+    assert selected == quality.selected_attempt == expected
+
+
 def test_missing_gap_cannot_become_a_quality_certificate():
     _, evidence = solve_for_quality(
         lambda s: (

@@ -107,7 +107,7 @@ def command_receipts(
     released_early: bool = False,
 ) -> tuple[DeviceCommandReceipt, ...]:
     indices = {row.resource_id: i for i, row in enumerate(model.resources)}
-    receipts = []
+    receipts: list[DeviceCommandReceipt] = []
     for event in events:
         i = indices.get(event.device_id)
         actual_p = after.p_mw[i] if i is not None else None

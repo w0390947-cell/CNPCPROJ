@@ -9,9 +9,61 @@ from __future__ import annotations
 import argparse
 import json
 from dataclasses import asdict
+from datetime import date, datetime, timezone
 from pathlib import Path
+from typing import cast
 
 from .architecture_rules import Finding, audit, read_registry, tomllib
+
+
+def validate_exception_register(path: Path, today: date) -> None:
+    """Reject invalid or expired records before evaluating an architecture candidate."""
+    raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    if type(raw.get("schema_version")) is not int or raw["schema_version"] != 1:
+        raise ValueError("unsupported architecture exception register version")
+    entries: object = raw.get("exceptions")
+    if not isinstance(entries, list):
+        raise ValueError("architecture exception register must contain a list of active exceptions")
+    identifiers: set[str] = set()
+    for entry in cast(list[object], entries):
+        if not isinstance(entry, dict):
+            raise ValueError("each architecture exception must be a table")
+        record = cast(dict[str, object], entry)
+        identifier = record.get("id")
+        if not isinstance(identifier, str) or not identifier or identifier in identifiers:
+            raise ValueError("invalid or duplicate exception ID")
+        identifiers.add(identifier)
+        fields = ("reason", "risk", "owner", "approved_by", "migration_task", "acceptance")
+        if any(
+            not isinstance(value := record.get(name), str) or not value.strip() for name in fields
+        ):
+            raise ValueError(f"incomplete architecture exception: {identifier}")
+        for name in ("rule_ids", "scope", "compensating_checks"):
+            values = record.get(name)
+            if (
+                not isinstance(values, list)
+                or not values
+                or any(
+                    not isinstance(value, str) or not value.strip()
+                    for value in cast(list[object], values)
+                )
+            ):
+                raise ValueError(f"exception {identifier} requires {name}")
+        if any(
+            marker in scope for scope in cast(list[str], record["scope"]) for marker in ("*", "?")
+        ):
+            raise ValueError(f"exception {identifier} requires an exact scope")
+        try:
+            created = date.fromisoformat(str(record["created_on"]))
+            expires = date.fromisoformat(str(record["expires_on"]))
+        except (KeyError, ValueError) as exc:
+            raise ValueError(f"invalid exception dates: {identifier}") from exc
+        if not created <= today <= expires:
+            raise ValueError(f"exception is expired or outside its approved dates: {identifier}")
+        if (expires - created).days > 30 and not record.get("extended_term_approval"):
+            raise ValueError(
+                f"exception term over 30 days requires the documented approval: {identifier}"
+            )
 
 
 def classify(
@@ -72,6 +124,9 @@ def main() -> int:
     )
     args = parser.parse_args()
     root = args.root.resolve()
+    validate_exception_register(
+        root / "docs/architecture/exceptions.toml", datetime.now(timezone.utc).date()
+    )
     registry = read_registry(root / "docs/architecture/modules.toml")
     findings = audit(root, registry)
     new, existing, stale = (

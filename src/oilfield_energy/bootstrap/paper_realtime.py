@@ -1,16 +1,16 @@
 """Compose explicit asynchronous paper simulations and archive their evidence."""
 
 import argparse
-from collections.abc import Sequence
-from hashlib import sha256
-from pathlib import Path
 import json
 import platform
-from time import perf_counter
+from collections.abc import Sequence
 from dataclasses import asdict
-from oilfield_energy.runtime.process_usage import own_process_usage
-from oilfield_energy.runtime.parallel import run_single_threaded
+from hashlib import sha256
+from pathlib import Path
+from time import perf_counter
 
+from oilfield_energy.runtime.parallel import run_single_threaded
+from oilfield_energy.runtime.process_usage import own_process_usage
 from oilfield_energy.workflows.baseline_study.api import LibraryController
 from oilfield_energy.workflows.baseline_study.contracts import (
     CandidateProposal,
@@ -19,14 +19,15 @@ from oilfield_energy.workflows.baseline_study.contracts import (
     StudyInput,
 )
 from oilfield_energy.workflows.paper_realtime.api import (
-    run_asynchronous,
     replay_asynchronous,
+    run_asynchronous,
 )
 from oilfield_energy.workflows.paper_realtime.contracts import AsyncSettings
-from .adapters.baseline_optimizer import select_library
-from .adapters.baseline_planner_contracts import PackagedStudyRecipe
-from .adapters.baseline_planner import candidate_for_study
+
 from .adapters.baseline_inputs import recipe_case
+from .adapters.baseline_optimizer import select_library
+from .adapters.baseline_planner import candidate_for_study
+from .adapters.baseline_planner_contracts import PackagedStudyRecipe
 from .adapters.paper_decision_worker import OwnedDecisionWorker, WallClock
 from .adapters.source_snapshot import source_digest
 

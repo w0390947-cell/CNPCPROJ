@@ -2,8 +2,10 @@
 """Predeclared E6 network scans, retaining unsuccessful and unknown samples."""
 
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from oilfield_energy.modules.resources.contracts import TubeCommand, ResourceKind
+
+from oilfield_energy.modules.resources.contracts import ResourceKind, TubeCommand
 
 
 class Value(BaseModel):

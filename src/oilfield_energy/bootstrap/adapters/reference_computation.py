@@ -1,17 +1,20 @@
 """Repeated same-input R1/ADMM quality benchmark, never a control trajectory."""
 
-from dataclasses import asdict
-from pathlib import Path
 import json
 import os
+from dataclasses import asdict
+from pathlib import Path
 from time import perf_counter
+
 from pydantic import BaseModel, ConfigDict, Field
+
 from oilfield_energy.runtime.parallel import run_single_threaded
 from oilfield_energy.runtime.process_usage import own_process_usage
-from .baseline_planner_contracts import PackagedStudyRecipe
+
 from .baseline_inputs import recipe_case
-from .reference_configuration import reference_configuration
+from .baseline_planner_contracts import PackagedStudyRecipe
 from .coordination_reference import ReferenceWorkspace, solve_coordination_reference
+from .reference_configuration import reference_configuration
 
 
 class ReferenceWork(BaseModel):

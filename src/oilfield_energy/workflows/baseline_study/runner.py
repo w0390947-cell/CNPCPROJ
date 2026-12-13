@@ -26,6 +26,7 @@ from .controller import LibraryController
 from .domain_monitor import WITHDRAWAL_POLICY, observed_domain_exit
 from .events import with_released_forecast
 from .ledger import DEADLINE_RESULT_POLICY, TaskLedger
+from .physical_scope import single_storage_states
 from .plant import advance_object
 from .ports import CandidateProvider, LibraryOptimizer, ObjectExecutor
 from .services import ServiceSession
@@ -119,7 +120,7 @@ def run_study(
     controller = LibraryController(study, method, optimizer, candidate)
     observer_terminal = TerminalCertificateCache()
     service = ServiceSession(study, method)
-    states = tuple(r.initial for r in domain.regions)
+    states = single_storage_states(domain)
     frame = Frame(minute=0, states=states, tasks=ledger.active(0), observed=study.observations[0])
     frame = with_released_forecast(study, frame)
     initialization = controller.initialize(frame)

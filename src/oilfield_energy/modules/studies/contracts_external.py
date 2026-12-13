@@ -1,7 +1,9 @@
 """Versioned native-second environmental inputs, separate from control clocks."""
 
 from typing import Annotated, Literal
+
 from pydantic import BeforeValidator, Field, model_validator
+
 from oilfield_energy.modules.resources.contracts import TubeValue
 
 

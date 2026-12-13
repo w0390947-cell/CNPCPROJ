@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from oilfield_energy.modules.dispatch.adapters.startup_search import (
     search_startup_point,
 )
-
 from oilfield_energy.modules.resources.contracts import (
     InitialSources,
     MultiDeviceState,
@@ -46,11 +45,10 @@ def _coordinates(region: StartupRegion) -> StartupInputs:
         )
     }
     actual = {g.resource_id: g.minimum_available_mw for g in region.observed.generation}
-    firm = {
-        g.resource_id: g.minimum_available_mw
-        for g in region.domain.forecasts[0].generation
-    }
-    bounds, seed, sources = [], [], {}
+    firm = {g.resource_id: g.minimum_available_mw for g in region.domain.forecasts[0].generation}
+    bounds: list[tuple[float, float]] = []
+    seed: list[float] = []
+    sources: dict[str, InitialSources] = {}
     for i, r in enumerate(region.domain.devices.resources):
         key = r.resource_id
         d = rows[key]
@@ -70,10 +68,7 @@ def _coordinates(region: StartupRegion) -> StartupInputs:
                     origin = "specified"
                 else:
                     hi = min(hi, actual[key])
-            elif (
-                axis == "q_mvar"
-                and (legacy_q := getattr(d, "startup_mvar", None)) is not None
-            ):
+            elif axis == "q_mvar" and (legacy_q := getattr(d, "startup_mvar", None)) is not None:
                 lo = hi = legacy_q
                 origin = "specified"
             channels[axis] = origin
@@ -97,7 +92,8 @@ def resolve_startup(
     seconds: float,
     joint_limits: tuple[float, float] | None = None,
     *,
-    check_candidate: Callable[[tuple[MultiDeviceState, ...], tuple[StartupAssessment, ...]], None] | None = None,
+    check_candidate: Callable[[tuple[MultiDeviceState, ...], tuple[StartupAssessment, ...]], None]
+    | None = None,
 ):
     return initialize_fleets(
         tuple(_coordinates(r) for r in regions),

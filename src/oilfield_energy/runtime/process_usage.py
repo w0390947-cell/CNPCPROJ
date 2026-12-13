@@ -1,7 +1,7 @@
 """Read this process's lifetime CPU and resident-memory peak, without PID lookup."""
 
-from dataclasses import dataclass
 import sys
+from dataclasses import dataclass
 from time import process_time
 
 

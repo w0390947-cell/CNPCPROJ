@@ -7,6 +7,9 @@ from typing import Literal
 from .contracts_clock import IntervalClock
 from .contracts_pq import PQPlanningWitness
 
+PURCHASE_ENERGY_TOLERANCE_MWH = 1e-6
+SingleEconomicObjective = Literal["cost", "purchased_energy"]
+
 
 class IntervalNoSolution(ValueError):
     """Solver termination without a candidate for this particular planning model."""
@@ -72,12 +75,30 @@ class IntervalSvg:
 
 @dataclass(frozen=True)
 class IntervalBranch:
+    """Oriented branch and optional station import planning limits in MW."""
+
     parent: str
     child: str
     r_pu: float
     x_pu: float
     tap_ratio: float
     s_max_mva: float
+    minimum_receiving_mw: float | None = None
+    minimum_parent_import_mw: float | None = None
+
+    def __post_init__(self) -> None:
+        minimum = self.minimum_receiving_mw
+        if minimum is not None and (
+            not isfinite(minimum) or not 0 <= minimum <= self.s_max_mva
+        ):
+            raise ValueError(
+                "branch receiving minimum must fit its apparent-power rating"
+            )
+        parent = self.minimum_parent_import_mw
+        if parent is not None and (not isfinite(parent) or not 0 <= parent <= self.s_max_mva):
+            raise ValueError("parent import minimum must fit its apparent-power rating")
+        if parent is not None and minimum is not None:
+            raise ValueError("a branch must specify a single import terminal")
 
 
 @dataclass(frozen=True)
@@ -164,6 +185,8 @@ class IntervalDispatchInput:
     storage_checkpoints: tuple[StorageEnergyCheckpoint, ...] = ()
     elapsed_first: int = 0
     enforce_power_factor: bool = True
+    minimize_purchased_energy: bool = False
+    purchase_energy_limit_mwh: float | None = None
 
     @property
     def clock(self) -> IntervalClock:
@@ -184,6 +207,8 @@ class IntervalDispatchSolution:
     resource_q_mvar: dict[str, tuple[float, ...]]
     pq_witness: PQPlanningWitness | None = None
     objective_lower_bound_cny: float | None = None
+    objective_mwh: float | None = None
+    objective_lower_bound_mwh: float | None = None
 
 
 @dataclass(frozen=True)
@@ -197,6 +222,14 @@ class ClusterIntervalObjective:
             budget is not None and (self.mode != "loss" or not isfinite(budget) or budget <= 0)
         ):
             raise ValueError("voltage budget must be positive and applies to loss minimization")
+
+
+@dataclass(frozen=True)
+class RegionalLossVoltageOption:
+    """Nominal loss and voltage contribution of one complete regional command."""
+
+    loss_mwh: float
+    voltage_deviation_pu2_bus_hours: float
 
 
 @dataclass(frozen=True)

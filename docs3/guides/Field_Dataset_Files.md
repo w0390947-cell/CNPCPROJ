@@ -8,7 +8,7 @@
 
 ## 1. 文件组织
 
-参考 [统一 SC 文件集生成入口](../../examples/shancheng_dataset/README.md)，先运行 `oilfield-sim generate --output artifacts/unified-sc-001`。以下结构中的 manifest 与量测文件均由同一台账导出：
+仓库提供[合成三母线校验夹具](../../tests/fixtures/field_dataset/manifest.json)，可用于验证格式、文件校验和固定潮流。示例文件集的结构如下：
 
 ```text
 某一资料版本目录/
@@ -89,13 +89,13 @@
 
 ```powershell
 .\.venv\Scripts\oilfield-field.exe check `
-  --manifest artifacts/unified-sc-001/manifest.json `
-  --at "2026-09-15T12:00:00+08:00" --demo `
+  --manifest tests/fixtures/field_dataset/manifest.json `
+  --at "2026-09-13T12:00:00+08:00" --demo `
   --output artifacts/field-check-001
 
 .\.venv\Scripts\oilfield-field.exe run `
-  --manifest artifacts/unified-sc-001/manifest.json `
-  --at "2026-09-15T12:00:00+08:00" --demo `
+  --manifest tests/fixtures/field_dataset/manifest.json `
+  --at "2026-09-13T12:00:00+08:00" --demo `
   --output artifacts/field-run-001
 ```
 
@@ -176,7 +176,7 @@
 
 本次接通的是离线文件集到**固定时刻 AC 潮流**，不会自动把优化调度、所有分钟控制入口或在线遥测服务全部切换到这份清单。既有 `oilfield-opt field-power-flow` 单请求入口保留。支持的网络/相数/运行方式及固定设备 P/Q 模型仍受既有求解器限制；真实资料缺失时不能声称已完成山城现场计算。
 
-代码位置：`modules/measurements` 管捕获规则，`workflows/field_dataset` 管流程与端口，`bootstrap` 管实现接线，`entrypoints` 管命令。详见 [架构决策](../architecture/decisions/0001-field-dataset-files.md) 和 [模块登记](../architecture/modules.toml)。
+量测模块负责捕获规则，现场数据工作流负责流程与端口，装配层负责实现接线，入口层负责命令。详见[架构决策](../../docs/architecture/decisions/0001-field-dataset-files.md)和[模块登记](../../docs/architecture/modules.toml)。
 
 开发检查（先安装 `pip install -e ".[field-dev]"`）：
 

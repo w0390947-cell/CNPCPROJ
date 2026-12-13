@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import ts from 'typescript';
+import * as deviceEnergy from '../../shared/lib/device-energy.ts';
 const require = createRequire(import.meta.url);
 function load(url) {
   const mod = { exports: {} };
@@ -18,7 +19,13 @@ function load(url) {
     {
       module: mod,
       exports: mod.exports,
-      require: (n) => (n === 'react' ? require(n) : { api: {} }),
+      require(name) {
+        if (name === 'react') return require(name);
+        if (name === '@/shared/lib/device-energy' || name === '../../shared/lib/device-energy.ts')
+          return deviceEnergy;
+        if (name === './run-client') return {};
+        throw new Error(`Unexpected dependency: ${name}`);
+      },
       setTimeout,
       clearTimeout,
       Error,

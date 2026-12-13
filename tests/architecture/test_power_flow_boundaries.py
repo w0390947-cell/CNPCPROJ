@@ -80,7 +80,7 @@ def test_versioned_scenario_schema_has_no_generation_drift():
 
 
 def test_device_checker_uses_public_resource_contract_and_does_not_redispatch():
-    path = ROOT / "src/oilfield_energy/power_flow_comparison.py"
+    path = ROOT / "src/oilfield_energy/workflows/study_execution/application_comparison.py"
     tree = ast.parse(path.read_text(encoding="utf-8"))
     resource_imports = [
         node.module
@@ -88,7 +88,14 @@ def test_device_checker_uses_public_resource_contract_and_does_not_redispatch():
         if isinstance(node, ast.ImportFrom)
         and "modules.resources" in (node.module or "")
     ]
-    assert resource_imports == ["modules.resources.contracts"]
+    assert resource_imports == []
+    contract = path.with_name("contracts_comparison.py")
+    assert any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "modules.resources.contracts"
+        and any(alias.name == "WindReactiveCapability" for alias in node.names)
+        for node in ast.walk(ast.parse(contract.read_text(encoding="utf-8")))
+    )
     checker = next(
         node
         for node in tree.body

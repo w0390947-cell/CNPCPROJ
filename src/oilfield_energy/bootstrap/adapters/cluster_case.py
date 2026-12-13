@@ -13,10 +13,10 @@ from typing import Literal, Protocol, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from oilfield_energy.data import MicrogridData, ProjectCase
-from oilfield_energy.network_model import validate_legacy_network_alignment
 from oilfield_energy.modules.dispatch.contracts import ReserveDeliveryPolicy
+from oilfield_energy.modules.grid.api import validate_legacy_network_alignment
 from oilfield_energy.workflows.baseline_study.api import daily_shapes
+from oilfield_energy.workflows.simulation.contracts_numerical import MicrogridData, ProjectCase
 
 from .project_dataset import build_synthetic_case
 

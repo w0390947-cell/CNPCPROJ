@@ -1,13 +1,16 @@
 # pyright: strict
 """Freeze executed commands and compare independent integrations at 1/0.5/0.1 s."""
 
-from hashlib import sha256
 import json
+from hashlib import sha256
 from math import isfinite
+
 from oilfield_energy.modules.resources.contracts import ValidationObjectSettings
-from .contracts import StudyInput, StudyResult, Frame, StepResult
+
+from .contracts import Frame, StepResult, StudyInput, StudyResult
 from .contracts_refinement import ObjectRefinementResult, RefinementComparison
 from .independent_object import IndependentObject
+from .physical_scope import single_storage_states
 
 
 def verify_object_refinement(
@@ -24,23 +27,15 @@ def verify_object_refinement(
 ) -> ObjectRefinementResult:
     identity = sha256(study.model_dump_json().encode()).hexdigest()
     if result.input_sha256 != identity or len(result.steps) != len(study.observations):
-        raise ValueError(
-            "refinement requires a complete trace with matching input identity"
-        )
-    if any(
-        s.decision.command is None or s.minute != i for i, s in enumerate(result.steps)
-    ):
-        raise ValueError(
-            "refinement requires the actually executed command at each minute"
-        )
+        raise ValueError("refinement requires a complete trace with matching input identity")
+    if any(s.decision.command is None or s.minute != i for i, s in enumerate(result.steps)):
+        raise ValueError("refinement requires the actually executed command at each minute")
     if (
         len(integration_seconds) < 2
         or tuple(sorted(set(integration_seconds), reverse=True)) != integration_seconds
         or any(not isfinite(x) or not 0 < x <= 1 for x in integration_seconds)
     ):
-        raise ValueError(
-            "strictly decreasing positive integration steps at most 1 s required"
-        )
+        raise ValueError("strictly decreasing positive integration steps at most 1 s required")
     if any(
         not isfinite(x) or x <= 0
         for x in (
@@ -60,7 +55,7 @@ def verify_object_refinement(
         object_model = IndependentObject(
             settings.model_copy(update={"integration_seconds": resolution})
         )
-        states = tuple(r.initial for r in study.domain.regions)
+        states = single_storage_states(study.domain)
         rows: list[StepResult] = []
         for minute, old in enumerate(result.steps):
             row = object_model(
@@ -97,10 +92,7 @@ def verify_object_refinement(
                     )
                     q_error = max(
                         q_error,
-                        max(
-                            abs(u - v)
-                            for u, v in zip(sx.q_mvar, sy.q_mvar, strict=True)
-                        ),
+                        max(abs(u - v) for u, v in zip(sx.q_mvar, sy.q_mvar, strict=True)),
                     )
                     e_error = max(e_error, abs(sx.energy_mwh - sy.energy_mwh))
                 for nx, ny in zip(x.networks, y.networks, strict=True):
@@ -111,9 +103,7 @@ def verify_object_refinement(
                             v_error,
                             max(
                                 abs(u - v)
-                                for u, v in zip(
-                                    nx.voltage_pu, ny.voltage_pu, strict=True
-                                )
+                                for u, v in zip(nx.voltage_pu, ny.voltage_pu, strict=True)
                             ),
                         )
                         p_error = max(p_error, abs(nx.pcc_p_mw - ny.pcc_p_mw))
@@ -150,10 +140,7 @@ def verify_object_refinement(
                 and v_error <= voltage_tolerance_pu,
             )
         )
-    commands = [
-        [u.model_dump(mode="json") for u in s.decision.command or ()]
-        for s in result.steps
-    ]
+    commands = [[u.model_dump(mode="json") for u in s.decision.command or ()] for s in result.steps]
     return ObjectRefinementResult(
         input_sha256=identity,
         commands_sha256=sha256(
@@ -166,9 +153,7 @@ def verify_object_refinement(
         voltage_tolerance_pu=voltage_tolerance_pu,
         comparisons=tuple(comparisons),
         converged=all(c.within_tolerances for c in comparisons),
-        sampled_violating_minutes=tuple(
-            sum(bool(s.violations) for s in rows) for rows in traces
-        ),
+        sampled_violating_minutes=tuple(sum(bool(s.violations) for s in rows) for rows in traces),
         reactive_tolerance_mvar=reactive_tolerance_mvar,
         apparent_tolerance_mva=apparent_tolerance_mva,
     )

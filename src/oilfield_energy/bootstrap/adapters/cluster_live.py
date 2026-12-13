@@ -3,7 +3,11 @@ from typing import Literal
 
 from pydantic import RootModel
 
-from oilfield_energy.modules.studies.contracts import ClusterRunInputs, ClusterTimeSeriesPoint, Patent2Inputs
+from oilfield_energy.modules.studies.contracts import (
+    ClusterRunInputs,
+    ClusterTimeSeriesPoint,
+    Patent2Inputs,
+)
 from oilfield_energy.workflows.cluster_execution.contracts_live import (
     ClusterCycle,
     ClusterInitial,

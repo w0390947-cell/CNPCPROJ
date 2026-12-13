@@ -1,6 +1,6 @@
 """Legacy configuration projection for the centralized convex reference."""
 
-from oilfield_energy.hierarchy_types import ADMMConfig
+from oilfield_energy.modules.dispatch.contracts_coordination import ADMMConfig
 
 from .baseline_planner_contracts import PackagedStudyRecipe
 

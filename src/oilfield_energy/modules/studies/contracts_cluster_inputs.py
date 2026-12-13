@@ -5,11 +5,11 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class StudyValue(BaseModel):
+class StudyValue(BaseModel, frozen=True):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
 
-class ClusterInputBranch(StudyValue):
+class ClusterInputBranch(StudyValue, frozen=True):
     name: str
     parent: str
     child: str
@@ -19,7 +19,7 @@ class ClusterInputBranch(StudyValue):
     tap_ratio: float
 
 
-class ClusterInputRegion(StudyValue):
+class ClusterInputRegion(StudyValue, frozen=True):
     name: str
     buses: tuple[str, ...]
     branches: tuple[ClusterInputBranch, ...]
@@ -37,7 +37,7 @@ class ClusterInputRegion(StudyValue):
     initial_q_mvar: dict[str, float]
 
 
-class ClusterTimeSeriesPoint(StudyValue):
+class ClusterTimeSeriesPoint(StudyValue, frozen=True):
     time_hour: float
     aggregate_load_mw: float
     aggregate_renewable_mw: float
@@ -47,7 +47,7 @@ class ClusterTimeSeriesPoint(StudyValue):
     regional_import_mw: dict[str, float]
 
 
-class ClusterRunInputs(StudyValue):
+class ClusterRunInputs(StudyValue, frozen=True):
     start: datetime | None = None
     dataset_sha256: str | None = None
     duration_minutes: float = Field(gt=0)

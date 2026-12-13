@@ -4,7 +4,7 @@ import type {
   UnifiedStep,
 } from '@/shared/api/generated/single-execution';
 import type { RegionDraft } from './client';
-import type { SimulationResult } from '@/lib/simulation-api';
+import type { SimulationResult } from '@/shared/api/simulation-client';
 import { EvidenceTable } from '@/shared/ui/result-panel';
 import panel from '@/shared/ui/result-panel.module.css';
 import { Diagram } from './network';

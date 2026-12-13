@@ -2,7 +2,9 @@
 """Explicit L1 adaptation, aggregate PCC request and per-device return target."""
 
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 from oilfield_energy.modules.dispatch.contracts import DLRPacket
 from oilfield_energy.workflows.baseline_study.contracts import Commands, PhysicalStep
 

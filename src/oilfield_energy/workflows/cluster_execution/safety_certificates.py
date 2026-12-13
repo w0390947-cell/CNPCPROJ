@@ -14,6 +14,11 @@ from oilfield_energy.modules.control.api import (
     approach_device_command,
     certify_cluster_device_transition,
 )
+from oilfield_energy.modules.power_flow.contracts import (
+    NetworkEnvelopeFailure,
+    PowerFactorEnvelopeFailure,
+    PowerInterval,
+)
 from oilfield_energy.modules.resources.api import (
     midpoint_state,
     point_box,
@@ -27,7 +32,6 @@ from oilfield_energy.modules.resources.contracts import (
     TubeCommand,
     TubeDeviceModel,
 )
-from oilfield_energy.modules.power_flow.contracts import PowerInterval
 
 from .contracts_safety import (
     ClusterContinuation,
@@ -35,7 +39,13 @@ from .contracts_safety import (
     ClusterSafetyDomain,
     JointPathCertificate,
 )
-from .safety_network import NetworkCertificateCache, certify_joint_boxes, model_at
+from .safety_network import (
+    NetworkCertificateCache,
+    certify_joint_affine_transitions,
+    certify_joint_boxes,
+    certify_regional_receiving,
+    model_at,
+)
 from .safety_reserve import certify_state_reserve, energy_band
 
 
@@ -57,7 +67,17 @@ def certify_physical_step(
     for r, box in zip(domain.regions, endpoints, strict=True):
         validate_device_box(model_at(r, minute + 1), box)
     paths = tuple(t.path for t in transitions)
-    networks, p, q = (network_verifier or certify_joint_boxes)(domain, paths, minute)
+    try:
+        networks, p, q = (network_verifier or certify_joint_boxes)(domain, paths, minute)
+    except (PowerFactorEnvelopeFailure, NetworkEnvelopeFailure) as failure:
+        policy = domain.policy
+        if not policy.finite_affine_ac or (
+            isinstance(failure, NetworkEnvelopeFailure) and not policy.finite_affine_ac_bisections
+        ):
+            raise
+        # The reduced aggregate width depends on these endpoints, not on the
+        # rectangular P/Q path boxes used as the network cache's keys.
+        networks, p, q = certify_joint_affine_transitions(domain, transitions, minute)
     return JointPathCertificate(
         minute=minute,
         endpoints=endpoints,
@@ -65,6 +85,19 @@ def certify_physical_step(
         networks=networks,
         pcc_p_mw=p,
         pcc_q_mvar=q,
+        parent_receiving_branches_by_region={
+            region.region: region.required_parent_receiving_branches
+            for region in domain.regions if region.required_parent_receiving_branches
+        },
+        receiving_lower_mw_by_region={
+            region.region: (
+                network_verifier.receiving(i, transition, minute, certificate)
+                if network_verifier is not None
+                else certify_regional_receiving(region, transition, minute, certificate)
+            )
+            for i, (region, transition, certificate) in enumerate(zip(domain.regions, transitions, networks, strict=True))
+            if region.receiving_scope
+        },
     )
 
 

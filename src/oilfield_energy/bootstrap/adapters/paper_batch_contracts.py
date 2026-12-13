@@ -1,7 +1,9 @@
 """File composition contracts for frozen, explicitly requested paper batches."""
 
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 from oilfield_energy.workflows.baseline_study.contracts import Method
 
 

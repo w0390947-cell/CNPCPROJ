@@ -3,16 +3,19 @@
 from dataclasses import dataclass
 from enum import Enum
 from math import isfinite, sqrt
-from typing import Literal
+from typing import Literal, cast
 
 from .contracts_device import DeviceBox as DeviceBox
 from .contracts_device import DeviceModel as DeviceModel
 from .contracts_device import DeviceState as DeviceState
 from .contracts_device import DeviceTransition as DeviceTransition
+from .contracts_device import InitialSource as InitialSource
+from .contracts_device import InitialSources as InitialSources
 from .contracts_device import MultiDeviceBox as MultiDeviceBox
 from .contracts_device import MultiDeviceModel as MultiDeviceModel
 from .contracts_device import MultiDeviceState as MultiDeviceState
 from .contracts_device import MultiDeviceTransition as MultiDeviceTransition
+from .contracts_device import StartupAssessment as StartupAssessment
 from .contracts_device import TubeBox as TubeBox
 from .contracts_device import TubeCommand as TubeCommand
 from .contracts_device import TubeDeviceModel as TubeDeviceModel
@@ -22,19 +25,19 @@ from .contracts_device import TubeStorage as TubeStorage
 from .contracts_device import TubeTransition as TubeTransition
 from .contracts_device import TubeValue as TubeValue
 from .contracts_energy import EnergyModel as EnergyModel
+from .contracts_energy import StorageEnergyParameters as StorageEnergyParameters
+from .contracts_renewable_hold import RENEWABLE_RESPONSE_TOLERANCE as RENEWABLE_RESPONSE_TOLERANCE
+from .contracts_renewable_hold import RenewableHeldMinuteTrace as RenewableHeldMinuteTrace
+from .contracts_renewable_hold import RenewableHoldSchedule as RenewableHoldSchedule
+from .contracts_sampling import CapabilityIntervention as CapabilityIntervention
+from .contracts_sampling import DevicePathSample as DevicePathSample
+from .contracts_sampling import DevicePathTrace as DevicePathTrace
+from .contracts_sampling import DeviceSample as DeviceSample
+from .contracts_sampling import DeviceTrace as DeviceTrace
+from .contracts_sampling import MultiDevicePathTrace as MultiDevicePathTrace
+from .contracts_sampling import PathRefinement as PathRefinement
 from .contracts_validation import ValidationObjectSettings as ValidationObjectSettings
 from .contracts_validation import ValidationTrajectory as ValidationTrajectory
-from .contracts_energy import StorageEnergyParameters as StorageEnergyParameters
-from .contracts_sampling import DevicePathSample as DevicePathSample
-from .contracts_sampling import CapabilityIntervention as CapabilityIntervention
-from .contracts_sampling import DevicePathTrace as DevicePathTrace
-from .contracts_sampling import PathRefinement as PathRefinement
-
-from .contracts_sampling import MultiDevicePathTrace as MultiDevicePathTrace
-
-from .contracts_device import InitialSources as InitialSources
-from .contracts_device import InitialSource as InitialSource
-from .contracts_device import StartupAssessment as StartupAssessment
 
 ResourceKind = Literal["wind", "pv", "storage", "svg"]
 
@@ -57,6 +60,23 @@ class WindReactivePolicy(str, Enum):
             if self is WindReactivePolicy.GENERAL
             else "山城微电网控制策略逻辑.pdf，第3、5页"
         )
+
+
+@dataclass(frozen=True)
+class ReactiveCapability:
+    """Known reactive interval for one resource in one execution snapshot."""
+
+    resource_id: str
+    minimum_mvar: float
+    maximum_mvar: float
+
+    def __post_init__(self) -> None:
+        if not isinstance(cast(object, self.resource_id), str) or not self.resource_id.strip():
+            raise ValueError("resource_id must be a non-empty string")
+        if not isfinite(self.minimum_mvar) or not isfinite(self.maximum_mvar):
+            raise ValueError("reactive capability bounds must be finite")
+        if self.minimum_mvar > self.maximum_mvar:
+            raise ValueError("minimum_mvar cannot exceed maximum_mvar")
 
 
 @dataclass(frozen=True)

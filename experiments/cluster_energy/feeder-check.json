@@ -1,0 +1,74 @@
+{
+  "20240115": {
+    "free_power": {
+      "opening_mw": 13.639748117619572,
+      "last_sample_mw": 14.797886674001154,
+      "peak_lower_mw": 17.297057051153107,
+      "rating_mva": 16.489123688055713,
+      "first_violation_second": 61910,
+      "count": 1163
+    },
+    "zero_power_endpoints": {
+      "opening_mw": 16.67348145899851,
+      "last_sample_mw": 17.61507200704435,
+      "peak_lower_mw": 17.61507200704435,
+      "rating_mva": 16.489123688055713,
+      "first_violation_second": 0,
+      "count": 1170
+    }
+  },
+  "20240415": {
+    "free_power": {
+      "opening_mw": 11.163703375346252,
+      "last_sample_mw": 13.438577464649605,
+      "peak_lower_mw": 14.105330106940137,
+      "rating_mva": 16.489123688055713,
+      "first_violation_second": null,
+      "count": 0
+    },
+    "zero_power_endpoints": {
+      "opening_mw": 14.191617692211372,
+      "last_sample_mw": 16.2527826611488,
+      "peak_lower_mw": 16.2527826611488,
+      "rating_mva": 16.489123688055713,
+      "first_violation_second": null,
+      "count": 0
+    }
+  },
+  "20240715": {
+    "free_power": {
+      "opening_mw": 11.566536370206691,
+      "last_sample_mw": 12.105401476669936,
+      "peak_lower_mw": 14.395490871297124,
+      "rating_mva": 16.489123688055713,
+      "first_violation_second": null,
+      "count": 0
+    },
+    "zero_power_endpoints": {
+      "opening_mw": 14.59539767144456,
+      "last_sample_mw": 14.91668274371035,
+      "peak_lower_mw": 14.91668274371035,
+      "rating_mva": 16.489123688055713,
+      "first_violation_second": null,
+      "count": 0
+    }
+  },
+  "20241015": {
+    "free_power": {
+      "opening_mw": 14.610868013300413,
+      "last_sample_mw": 9.017528577951373,
+      "peak_lower_mw": 14.628140064106583,
+      "rating_mva": 16.489123688055713,
+      "first_violation_second": null,
+      "count": 0
+    },
+    "zero_power_endpoints": {
+      "opening_mw": 17.646882511429528,
+      "last_sample_mw": 11.822033358399883,
+      "peak_lower_mw": 17.646882511429528,
+      "rating_mva": 16.489123688055713,
+      "first_violation_second": 0,
+      "count": 6
+    }
+  }
+}

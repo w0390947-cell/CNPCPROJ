@@ -1,8 +1,10 @@
 """Held command with renewable scarcity and rate-limited recovery, v1."""
 
-from math import sqrt, isfinite, nextafter
 from fractions import Fraction as F
+from math import isfinite, nextafter, sqrt
+
 from oilfield_energy.kernel.enclosures import lower
+
 from ..contracts_device import DeviceModel, DeviceState, TubeCommand
 from ..contracts_sampling import (
     CapabilityIntervention,

@@ -128,6 +128,7 @@ function PlanningEvidence({
         {proposal.result.solver_relative_gap != null && (
           <p>规划模型求解间隙 {(100 * proposal.result.solver_relative_gap).toPrecision(3)}%
             {proposal.result.solver_objective_cny != null && ` · 模型目标值 ${value(proposal.result.solver_objective_cny)} 元`}
+            {proposal.result.solver_objective_mwh != null && ` · 模型购电量 ${value(proposal.result.solver_objective_mwh)} MWh`}
             {proposal.result.solver_lower_bound_cny != null && ` · 求解下界 ${value(proposal.result.solver_lower_bound_cny)} 元`}
           </p>
         )}

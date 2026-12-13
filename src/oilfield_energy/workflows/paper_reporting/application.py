@@ -2,20 +2,26 @@
 """Turn complete recorded traces into source-bound plotting read models."""
 
 from hashlib import sha256
-from oilfield_energy.workflows.baseline_study.contracts import StudyInput, StudyResult
+
+from oilfield_energy.modules.reporting.contracts import (
+    PlotLine,
+    PlotPanel,
+    PlotSource,
+    PublicationPlot,
+)
 from oilfield_energy.workflows.baseline_study.api import (
     comparison_identity,
     evaluate_service_delivery,
+    single_storage_states,
 )
-from oilfield_energy.workflows.baseline_study.contracts import ServiceAssessment
-from .service_panels import service_panels
+from oilfield_energy.workflows.baseline_study.contracts import (
+    ServiceAssessment,
+    StudyInput,
+    StudyResult,
+)
+
 from .contracts import ComparisonTrace
-from oilfield_energy.modules.reporting.contracts import (
-    PublicationPlot,
-    PlotPanel,
-    PlotLine,
-    PlotSource,
-)
+from .service_panels import service_panels
 
 
 def study_trace_plot(
@@ -119,7 +125,8 @@ def _trace_plot(
             label=label, x=tuple(p[0] for p in points), y=tuple(p[1] for p in points)
         )
 
-    for j, region in enumerate(study.domain.regions):
+    opening = single_storage_states(study.domain)
+    for j, (region, initial) in enumerate(zip(study.domain.regions, opening, strict=True)):
         storage = next(
             i for i, r in enumerate(region.devices.resources) if r.kind == "storage"
         )
@@ -144,7 +151,7 @@ def _trace_plot(
                         label=label,
                         x=tuple(float(k) for k in range(len(r.steps) + 1)),
                         y=(
-                            region.initial.energy_mwh,
+                            initial.energy_mwh,
                             *(s.after[j].energy_mwh for s in r.steps),
                         ),
                     )

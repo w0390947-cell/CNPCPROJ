@@ -1917,6 +1917,47 @@
           "title": "Track Outgoing Load Envelope",
           "type": "boolean"
         },
+        "project_standby_exchange": {
+          "default": false,
+          "title": "Project Standby Exchange",
+          "type": "boolean"
+        },
+        "preserve_idle_inventory": {
+          "default": false,
+          "title": "Preserve Idle Inventory",
+          "type": "boolean"
+        },
+        "finite_backup_ac_bisections": {
+          "default": 0,
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Finite Backup Ac Bisections",
+          "type": "integer"
+        },
+        "check_finite_load_switch": {
+          "default": false,
+          "title": "Check Finite Load Switch",
+          "type": "boolean"
+        },
+        "separate_held_renewable_availability": {
+          "default": false,
+          "title": "Separate Held Renewable Availability",
+          "type": "boolean"
+        },
+        "pace_finite_energy_return": {
+          "default": false,
+          "title": "Pace Finite Energy Return",
+          "type": "boolean"
+        },
+        "finite_energy_return_schedule": {
+          "default": "minute_energy",
+          "enum": [
+            "minute_energy",
+            "held_power"
+          ],
+          "title": "Finite Energy Return Schedule",
+          "type": "string"
+        },
         "storage_tracking_reserve_mwh": {
           "default": 0.002,
           "minimum": 0,
@@ -1975,6 +2016,11 @@
           "default": false,
           "title": "Recertify Forecast Excursions",
           "type": "boolean"
+        },
+        "retain_certified_external_successor": {
+          "default": false,
+          "title": "Retain Certified External Successor",
+          "type": "boolean"
         }
       },
       "title": "SingleResearchPolicy",
@@ -2014,6 +2060,22 @@
           ],
           "default": null,
           "title": "Quality Policy"
+        },
+        "single_objective": {
+          "anyOf": [
+            {
+              "enum": [
+                "cost",
+                "purchased_energy"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Single Objective"
         },
         "single_solve_seconds": {
           "anyOf": [
@@ -3743,6 +3805,19 @@
           "minimum": 0,
           "title": "Ramp P Mw",
           "type": "number"
+        },
+        "endpoint_p_max_mw": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Endpoint P Max Mw"
         }
       },
       "required": [
@@ -4606,6 +4681,29 @@
           "minimum": 1,
           "title": "Rolling Horizon Intervals",
           "type": "integer"
+        },
+        "coordination": {
+          "default": "joint",
+          "enum": [
+            "joint",
+            "regional_offers"
+          ],
+          "title": "Coordination",
+          "type": "string"
+        },
+        "loss_recovery_minutes": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Loss Recovery Minutes"
         },
         "source": {
           "minLength": 1,

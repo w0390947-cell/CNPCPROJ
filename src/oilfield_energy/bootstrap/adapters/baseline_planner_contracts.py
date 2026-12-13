@@ -1,15 +1,17 @@
 """Serializable configuration for the existing hierarchical research solvers."""
 
 # pyright: strict
-from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
-from oilfield_energy.workflows.cluster_execution.contracts import ExecutionPolicy
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 from oilfield_energy.modules.resources.contracts import TubeCommand
-from oilfield_energy.workflows.baseline_study.contracts import StoragePrefixGrid
 from oilfield_energy.workflows.baseline_study.contracts import (
     Profile,
+    StoragePrefixGrid,
     TemporalPrefixFamily,
 )
+from oilfield_energy.workflows.cluster_execution.contracts import ExecutionPolicy
 
 
 class HierarchicalPlannerSettings(BaseModel):

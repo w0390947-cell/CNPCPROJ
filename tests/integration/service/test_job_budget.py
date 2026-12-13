@@ -8,6 +8,7 @@ import pytest
 from fastapi import HTTPException
 
 from oilfield_energy import job_manager
+from oilfield_energy.bootstrap.adapters import simulation_jobs
 from oilfield_energy.job_manager import SimulationJobManager
 from oilfield_energy.runtime.job_budget import (
     JobExecutionLimits,
@@ -188,14 +189,14 @@ def test_private_success_cannot_publish_after_total_budget(
             json.loads((attempt / "status.json").read_bytes())["state"] == "succeeded"
         )
         if expire_during_publication:
-            original_write = job_manager.atomic_write_json
+            original_write = simulation_jobs.atomic_write_json
 
             def write(path, value):
                 original_write(path, value)
                 if path == manager.root / status.simulation_id / "result.json":
                     clock[0] = 10
 
-            monkeypatch.setattr(job_manager, "atomic_write_json", write)
+            monkeypatch.setattr(simulation_jobs, "atomic_write_json", write)
         else:
             clock[0] = 10
         failed = manager.get(status.simulation_id)

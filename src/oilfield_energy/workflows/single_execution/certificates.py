@@ -25,8 +25,8 @@ from .contracts_unified import (
     UnifiedDomain,
     UnifiedPlanCertificate,
 )
-from .load_dynamics import path_forecast
 from .finite_backup import certified_command_prefix, certify_finite_plan
+from .load_dynamics import path_forecast
 from .network import (
     device_model_at as device_model_at,
 )
@@ -69,6 +69,10 @@ def find_invariant_standby(domain: UnifiedDomain, initial: DeviceState) -> Unifi
     firm = {r.resource_id: min(g.minimum_available_mw for f in domain.forecasts
                                for g in f.generation if g.resource_id == r.resource_id)
             for r in resources if r.kind in ("wind", "pv")}
+    # Clip each affected device before trying fleet-wide reductions. A local
+    # opening cap does not require shedding generation from the other devices.
+    for resource_id, opening in domain.opening_renewable_availability.items():
+        firm[resource_id] = min(firm[resource_id], opening.end_mw)
     standby = domain.terminal_command
     seen = {standby}
     for power in (initial.p_mw, standby.p_mw):

@@ -77,6 +77,22 @@ def test_two_parallel_circuits_meter_their_share_of_both_flow_directions():
         assert row.reactive_export_mvarh == pytest.approx(share / 60)
 
 
+def test_meter_uses_the_selected_terminal_and_rejects_an_unrelated_bus():
+    grid, original = setup_meter()
+    sending = DailyPowerFactorLine(branch_id="line", label="Line", station_bus="head")
+    meter = DailyLineMeter((sending,), grid, ("line",), original.start, 1440)
+    flow = radial_point_observation(grid, (0, 2), (0, 1), branch_powers=True)
+    meter.record(0, [(flow, 1 / 60)])
+    row = meter.result().rows[0]
+    assert row.import_mwh == 0
+    assert row.export_mwh == pytest.approx(2 / 60)
+    assert row.reactive_export_mvarh == pytest.approx(1 / 60)
+
+    unrelated = sending.model_copy(update={"station_bus": "another_station"})
+    with pytest.raises(ValueError, match="not a terminal"):
+        DailyLineMeter((unrelated,), grid, ("line",), original.start, 1440)
+
+
 @pytest.mark.parametrize(
     "p,q,status,pf",
     [(0, 1, "violated", 0), (0, 0, "no_exchange", None), (-1, 0, "no_import", None)],

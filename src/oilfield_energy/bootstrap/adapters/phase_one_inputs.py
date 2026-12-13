@@ -7,9 +7,10 @@ from oilfield_energy.workflows.baseline_study.contracts import (
     ScenarioSpec,
     StudyInput,
 )
+
 from .baseline_planner_contracts import PackagedStudyRecipe
-from .experiment_inputs import scenario_recipe, prepare_recovery_scenario
 from .experiment_inputs import COMMITMENTS as COMMITMENTS
+from .experiment_inputs import prepare_recovery_scenario, scenario_recipe
 
 
 def phase_recipe(

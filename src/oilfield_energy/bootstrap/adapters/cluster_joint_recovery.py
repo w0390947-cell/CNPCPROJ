@@ -1,24 +1,27 @@
 """Bounded joint MISOCP/AC recovery on the owner's immutable planning window."""
 
-from time import monotonic
 from dataclasses import replace
+from time import monotonic
 from typing import Mapping, TypedDict, cast
 
 import numpy as np
 
-from oilfield_energy.ac_consistency import solve_case_ac_consistent
-from oilfield_energy.data import ProjectCase
-from oilfield_energy.hierarchy_types import (
-    ClusterReference,
-    PhysicalCoordinationReference,
-)
+from oilfield_energy.modules.dispatch.api import cluster_import_tracking_margin
 from oilfield_energy.modules.dispatch.contracts import (
     JointNetworkEvidence,
     JointNetworkTarget,
 )
-from oilfield_energy.modules.dispatch.api import cluster_import_tracking_margin
-from oilfield_energy.planning_security import build_planning_security_trajectories
 from oilfield_energy.workflows.cluster_execution.contracts import ExecutionPolicy
+from oilfield_energy.workflows.cluster_execution.contracts_coordination import (
+    ClusterReference,
+    PhysicalCoordinationReference,
+)
+from oilfield_energy.workflows.simulation.contracts_numerical import ProjectCase
+from oilfield_energy.workflows.simulation.planning_security import (
+    build_planning_security_trajectories,
+)
+
+from .reference_scip import solve_case_ac_consistent
 
 
 class _JointInput(TypedDict):

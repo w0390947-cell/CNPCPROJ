@@ -11,17 +11,18 @@ from tempfile import TemporaryDirectory
 
 from pydantic import TypeAdapter
 
-from oilfield_energy.field_data.snapshot_power_flow import (
+from oilfield_energy.modules.measurements.contracts import CapturedDataset
+from oilfield_energy.workflows.field_dataset.adapters.document_assembly import assemble_request
+from oilfield_energy.workflows.field_dataset.api import dataset_artifacts
+from oilfield_energy.workflows.field_dataset.contracts import Artifact, Evaluation
+from oilfield_energy.workflows.study_execution.contracts import FixedStateSnapshot
+
+from .field_snapshot import (
     build_field_snapshot,
     calculate_field_power_flow,
     read_snapshot_request,
     write_snapshot_outputs,
 )
-from oilfield_energy.modules.measurements.contracts import CapturedDataset
-from oilfield_energy.power_flow_comparison import FixedStateSnapshot
-from oilfield_energy.workflows.field_dataset.adapters.document_assembly import assemble_request
-from oilfield_energy.workflows.field_dataset.api import dataset_artifacts
-from oilfield_energy.workflows.field_dataset.contracts import Artifact, Evaluation
 
 
 class LegacySnapshotEngine:
