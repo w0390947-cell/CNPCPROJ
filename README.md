@@ -1,5 +1,7 @@
 ﻿# 启动与部署
 
+**首次克隆前请安装 [Git LFS](https://git-lfs.com/) 并运行 `git lfs install`。** 算例数据库随仓库发布。已克隆且本地没有算例修改时，可在仓库根目录运行 `git lfs pull`。若旧工作区已有本地算例，请先停服并备份整个 `artifacts/research-versions/`，避免更新时覆盖原先被忽略的文件。详见[算例库同步与恢复](docs/runbooks/Local_Project_Archives.md#算例库同步与恢复)。
+
 延安六区单微网优化的 Windows 和 Ubuntu 批量入口见 [正式实验运行说明](docs/modeling/yanan-optimized-batch.md)。
 
 ## 工程规范与迁移
@@ -56,6 +58,7 @@ py -3.12 -m pip install --user uv==0.10.8
 py -3.12 -m uv lock --check
 py -3.12 -m uv sync --locked --python 3.12
 py -3.12 -m uv pip check
+.\.venv\Scripts\python.exe -m tools.verify_research_catalog
 
 Set-Location '.\web\frontend'
 npm.cmd ci --include=dev
@@ -136,7 +139,8 @@ curl --fail-with-body -H 'Content-Type: application/json' --data-binary @configs
 
 ```bash
 sudo apt update
-sudo apt install -y python3.12 python3.12-venv nginx curl
+sudo apt install -y python3.12 python3.12-venv nginx curl git-lfs
+git lfs install
 python3.12 --version
 node --version
 npm --version
@@ -153,6 +157,7 @@ cd /srv/cnpcproj
 uv lock --check
 uv sync --locked --python 3.12
 uv pip check
+.venv/bin/python -m tools.verify_research_catalog
 
 cd web/frontend
 npm ci --include=dev
@@ -383,6 +388,7 @@ cd /srv/cnpcproj
 uv lock --check
 uv sync --locked --python 3.12
 uv pip check
+.venv/bin/python -m tools.verify_research_catalog
 
 cd web/frontend
 npm ci --include=dev

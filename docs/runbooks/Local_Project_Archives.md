@@ -5,7 +5,31 @@
 | 客户原件 | 本地受限资料区，当前分布见本地盘点 | 记录来源与字节摘要。标准化输入保留转换记录和源摘要。 |
 | 已交付文件 | `archives/deliverables/` | 按交付日期和主题保存完整交付包及随包清单。 |
 | 历史运行和验证 | `archives/` 中已建立的重放资料，以及盘点登记的既有 `artifacts/`、`results/` 目录 | 保留原请求、输入、版本、状态和已发布结果。重放脚本所用目录随入口验证。 |
-| 在用会话与算例库 | `results/web_sessions/`、`artifacts/research-versions/`、`artifacts/field-initialization/`，以及各工具显式配置的目录 | 依据作业租约和持久化规则管理。先确认作业状态与恢复路径，再转入历史归档。 |
+| 在用会话与现场初始化 | `results/web_sessions/`、`artifacts/field-initialization/`，以及各工具显式配置的目录 | 依据作业租约和持久化规则管理。先确认作业状态与恢复路径，再转入历史归档。 |
+| 算例库 | `artifacts/research-versions/` | 仅发布经过确认的数据库、配方及小时算例证据，保留独立备份。 |
+
+## 算例库同步与恢复
+
+Web 服务默认在项目根目录下的 `artifacts/research-versions/` 读取算例。指定自定义状态目录的服务使用该目录下的 `research-versions/`。首次部署时，先检查目标是否已有数据。对非空目录先停服并独立备份，在另一个目录验证新副本后再切换。
+
+- `cases.sqlite3` 通过 [Git LFS](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-git-large-file-storage) 保存完整文件。Git 提交中记录内容摘要和大小。新机器需先安装 Git LFS 并执行 `git lfs install`，再执行 `git clone`。已有干净工作区可执行 `git pull --ff-only` 和 `git lfs pull`。离线部署应从取回实际数据库的工作区复制完整算例目录。
+- 根目录中以 64 位十六进制摘要命名的 JSON 保存早期配方。新寨小时验证还需要 `hourly/<算例编号>/current.json` 及对应摘要子目录的 `inputs.json`、`result.json`。文件内容参与摘要校验，不要转换换行或手工格式化。
+- 本次首次入库覆盖 18 个当前网络算例、238 个历史版本、7 个独立配方和两组小时验证记录。配方与网络算例有重合。旧版小时结果的风光合计仅在校验时由逐设备曲线计算，原件保持不变。Web 历史任务、通用仿真结果和 SQLite 事务日志仍在本地。
+
+在项目 Python 环境中运行 `python -m tools.verify_research_catalog`。检查其他位置可加 `--catalog <算例目录>`。校验涵盖 SQLite 完整性、外键、版本摘要、成员引用和小时证据。确定是干净克隆时，用 `git lfs ls-files -l` 对照校验输出的 SHA-256，并用 `git status --short -- artifacts/research-versions` 检查文件有无缺失或本地修改。
+
+更新时先同步再编辑，尽量由一台机器负责写入。保存后停止可能写入算例的服务与脚本，确认无活动事务。若存在未合并的日志，先通过 SQLite 完成恢复，不要删除日志。检查新增资料的公开权限后再提交。可在已激活的项目环境中执行以下命令。
+
+```bash
+python -m tools.verify_research_catalog
+git add -- artifacts/research-versions
+git lfs status
+git diff --cached --stat
+git commit -m "Update research case catalog"
+git push
+```
+
+如果两台机器各自修改了数据库，保留两套完整副本，选择一套作为基线，在应用中逐项重做另一套改动并复核版本。不要文本合并 SQLite 文件或强制覆盖分支。每次推送变更后的数据库会按整份新文件计入 [Git LFS 存储用量](https://docs.github.com/en/billing/concepts/product-billing/git-lfs)，适合按已确认的算例批次提交。
 
 ## 查找与校验
 

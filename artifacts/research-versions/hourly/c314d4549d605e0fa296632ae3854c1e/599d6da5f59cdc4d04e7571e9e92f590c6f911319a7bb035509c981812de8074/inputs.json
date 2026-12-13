@@ -1,0 +1,1289 @@
+{
+  "start": "2025-09-01T08:00:00+08:00",
+  "step_minutes": 15,
+  "source_pack_sha256": "022b429714606dd09ee97d78d443944e723adfdf8d725e8aed71ccbf042f1922",
+  "source_case_id": "c314d4549d605e0fa296632ae3854c1e",
+  "excluded_nodes": [
+    {
+      "id": "by_35_i",
+      "station": "白杨变",
+      "name": "35 kV Ⅰ段母线",
+      "voltage_kv": 35
+    },
+    {
+      "id": "by_10_ii",
+      "station": "白杨变",
+      "name": "10 kV Ⅱ段母线",
+      "voltage_kv": 10
+    },
+    {
+      "id": "wt_35_i",
+      "station": "王台变",
+      "name": "35 kV Ⅰ段母线",
+      "voltage_kv": 35
+    },
+    {
+      "id": "wt_10_i",
+      "station": "王台变",
+      "name": "10 kV Ⅰ段母线",
+      "voltage_kv": 10
+    },
+    {
+      "id": "wy_35_i",
+      "station": "武阳变",
+      "name": "35 kV Ⅰ段母线",
+      "voltage_kv": 35
+    },
+    {
+      "id": "wy_10_i",
+      "station": "武阳变",
+      "name": "10 kV Ⅰ段母线",
+      "voltage_kv": 10
+    }
+  ],
+  "network": {
+    "network_id": "xinzhai-hourly-research",
+    "base_mva": 10.0,
+    "pcc_bus_id": "xinzhai_upstream",
+    "buses": [
+      {
+        "bus_id": "wt_35",
+        "name": "王台变 35 kV 母线（母线段待定）",
+        "nominal_voltage_kv": 35
+      },
+      {
+        "bus_id": "wt_10",
+        "name": "王台变 10 kV 母线（母线段待定）",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "by_35",
+        "name": "白杨变 35 kV 母线（母线段待定）",
+        "nominal_voltage_kv": 35
+      },
+      {
+        "bus_id": "by_10",
+        "name": "白杨变 10 kV 母线（母线段待定）",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wy_35",
+        "name": "武阳变 35 kV 母线（母线段待定）",
+        "nominal_voltage_kv": 35
+      },
+      {
+        "bus_id": "wy_10",
+        "name": "武阳变 10 kV 母线（母线段待定）",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wt_35_other311",
+        "name": "王台变 311 王元线 对侧线路端",
+        "nominal_voltage_kv": 35
+      },
+      {
+        "bus_id": "wt_35_other313",
+        "name": "王台变 313 王姚线 对侧线路端",
+        "nominal_voltage_kv": 35
+      },
+      {
+        "bus_id": "wy_35_other312",
+        "name": "武阳变 312 姚武线 对侧线路端",
+        "nominal_voltage_kv": 35
+      },
+      {
+        "bus_id": "by_10_f111",
+        "name": "白杨变 111线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "by_10_f113",
+        "name": "白杨变 113线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "by_10_f114",
+        "name": "白杨变 114线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "by_10_f115",
+        "name": "白杨变 115线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "by_10_f116",
+        "name": "白杨变 116线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "by_10_f117",
+        "name": "白杨变 117线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "by_10_f118",
+        "name": "白杨变 118线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wy_10_f111",
+        "name": "武阳变 111线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wy_10_f112",
+        "name": "武阳变 112线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wy_10_f113",
+        "name": "武阳变 113线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wy_10_f114",
+        "name": "武阳变 114线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wy_10_f115",
+        "name": "武阳变 115线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wy_10_f116",
+        "name": "武阳变 116线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wy_10_f117",
+        "name": "武阳变 117线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wy_10_f118",
+        "name": "武阳变 118线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wt_10_f113",
+        "name": "王台变 113线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wt_10_f114",
+        "name": "王台变 114线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wt_10_f115",
+        "name": "王台变 115线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wt_10_f117",
+        "name": "王台变 117线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wt_10_f111",
+        "name": "王台变 111线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wt_10_f112",
+        "name": "王台变 112线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wt_10_f116",
+        "name": "王台变 116线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wt_10_f118",
+        "name": "王台变 118线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wt_10_f119",
+        "name": "王台变 119线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "wy_10_f110",
+        "name": "武阳变 110线出线端",
+        "nominal_voltage_kv": 10
+      },
+      {
+        "bus_id": "xinzhai_upstream",
+        "name": "国网新寨变 35 kV 出线侧（边界等值，母线段待定）",
+        "nominal_voltage_kv": 35
+      }
+    ],
+    "branches": [
+      {
+        "branch_id": "L01",
+        "from_bus_id": "xinzhai_upstream",
+        "to_bus_id": "wt_35",
+        "kind": "line",
+        "r_pu": 0.003,
+        "x_pu": 0.012,
+        "s_max_mva": 25.0,
+        "normally_in_service": true,
+        "provenance": "312 新王线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L02",
+        "from_bus_id": "xinzhai_upstream",
+        "to_bus_id": "by_35",
+        "kind": "line",
+        "r_pu": 0.003,
+        "x_pu": 0.012,
+        "s_max_mva": 25.0,
+        "normally_in_service": false,
+        "provenance": "311 新杨Ⅰ回 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L03",
+        "from_bus_id": "xinzhai_upstream",
+        "to_bus_id": "by_35",
+        "kind": "line",
+        "r_pu": 0.003,
+        "x_pu": 0.012,
+        "s_max_mva": 25.0,
+        "normally_in_service": true,
+        "provenance": "313 新杨Ⅱ回 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L04",
+        "from_bus_id": "by_35",
+        "to_bus_id": "wy_35",
+        "kind": "line",
+        "r_pu": 0.003,
+        "x_pu": 0.012,
+        "s_max_mva": 25.0,
+        "normally_in_service": true,
+        "provenance": "312／311 杨武线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L05",
+        "from_bus_id": "wt_35_other311",
+        "to_bus_id": "wt_35",
+        "kind": "line",
+        "r_pu": 0.003,
+        "x_pu": 0.012,
+        "s_max_mva": 25.0,
+        "normally_in_service": true,
+        "provenance": "311 王元线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L06",
+        "from_bus_id": "wt_35_other313",
+        "to_bus_id": "wt_35",
+        "kind": "line",
+        "r_pu": 0.003,
+        "x_pu": 0.012,
+        "s_max_mva": 25.0,
+        "normally_in_service": true,
+        "provenance": "313 王姚线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L07",
+        "from_bus_id": "wy_35_other312",
+        "to_bus_id": "wy_35",
+        "kind": "line",
+        "r_pu": 0.003,
+        "x_pu": 0.012,
+        "s_max_mva": 25.0,
+        "normally_in_service": true,
+        "provenance": "312 姚武线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L08",
+        "from_bus_id": "wt_35",
+        "to_bus_id": "wt_10",
+        "kind": "transformer",
+        "r_pu": 0.006,
+        "x_pu": 0.06,
+        "s_max_mva": 10,
+        "normally_in_service": true,
+        "provenance": "1号主变 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L09",
+        "from_bus_id": "wt_35",
+        "to_bus_id": "wt_10",
+        "kind": "transformer",
+        "r_pu": 0.009523809523809523,
+        "x_pu": 0.09523809523809523,
+        "s_max_mva": 6.3,
+        "normally_in_service": false,
+        "provenance": "2号主变 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L10",
+        "from_bus_id": "by_35",
+        "to_bus_id": "by_10",
+        "kind": "transformer",
+        "r_pu": 0.009523809523809523,
+        "x_pu": 0.09523809523809523,
+        "s_max_mva": 6.3,
+        "normally_in_service": false,
+        "provenance": "1号主变 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L11",
+        "from_bus_id": "by_35",
+        "to_bus_id": "by_10",
+        "kind": "transformer",
+        "r_pu": 0.006,
+        "x_pu": 0.06,
+        "s_max_mva": 10,
+        "normally_in_service": true,
+        "provenance": "2号主变 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L12",
+        "from_bus_id": "wy_35",
+        "to_bus_id": "wy_10",
+        "kind": "transformer",
+        "r_pu": 0.0048,
+        "x_pu": 0.048,
+        "s_max_mva": 12.5,
+        "normally_in_service": true,
+        "provenance": "1号主变 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L13",
+        "from_bus_id": "wy_35",
+        "to_bus_id": "wy_10",
+        "kind": "transformer",
+        "r_pu": 0.006,
+        "x_pu": 0.06,
+        "s_max_mva": 10,
+        "normally_in_service": false,
+        "provenance": "2号主变 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L14",
+        "from_bus_id": "by_10",
+        "to_bus_id": "by_10_f111",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "白杨111线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L15",
+        "from_bus_id": "by_10",
+        "to_bus_id": "by_10_f113",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "白杨113线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L16",
+        "from_bus_id": "by_10",
+        "to_bus_id": "by_10_f114",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "白杨114线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L17",
+        "from_bus_id": "by_10",
+        "to_bus_id": "by_10_f115",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "白杨115线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L18",
+        "from_bus_id": "by_10",
+        "to_bus_id": "by_10_f116",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "白杨116线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L19",
+        "from_bus_id": "by_10",
+        "to_bus_id": "by_10_f117",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "白杨117线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L20",
+        "from_bus_id": "by_10",
+        "to_bus_id": "by_10_f118",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "白杨118线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L21",
+        "from_bus_id": "wy_10",
+        "to_bus_id": "wy_10_f111",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "武阳111线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L22",
+        "from_bus_id": "wy_10",
+        "to_bus_id": "wy_10_f112",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "武阳112线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L23",
+        "from_bus_id": "wy_10",
+        "to_bus_id": "wy_10_f113",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "武阳113线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L24",
+        "from_bus_id": "wy_10",
+        "to_bus_id": "wy_10_f114",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "武阳114线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L25",
+        "from_bus_id": "wy_10",
+        "to_bus_id": "wy_10_f115",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "武阳115线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L26",
+        "from_bus_id": "wy_10",
+        "to_bus_id": "wy_10_f116",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "武阳116线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L27",
+        "from_bus_id": "wy_10",
+        "to_bus_id": "wy_10_f117",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "武阳117线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L28",
+        "from_bus_id": "wy_10",
+        "to_bus_id": "wy_10_f118",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "武阳118线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L29",
+        "from_bus_id": "wt_10",
+        "to_bus_id": "wt_10_f113",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "王台113线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L30",
+        "from_bus_id": "wt_10",
+        "to_bus_id": "wt_10_f114",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "王台114线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L31",
+        "from_bus_id": "wt_10",
+        "to_bus_id": "wt_10_f115",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "王台115线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L32",
+        "from_bus_id": "wt_10",
+        "to_bus_id": "wt_10_f117",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "王台117线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L33",
+        "from_bus_id": "wt_10",
+        "to_bus_id": "wt_10_f111",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "王台111线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L34",
+        "from_bus_id": "wt_10",
+        "to_bus_id": "wt_10_f112",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "王台112线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L35",
+        "from_bus_id": "wt_10",
+        "to_bus_id": "wt_10_f116",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "王台116线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L36",
+        "from_bus_id": "wt_10",
+        "to_bus_id": "wt_10_f118",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "王台118线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L37",
+        "from_bus_id": "wt_10",
+        "to_bus_id": "wt_10_f119",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "王台119线 / study assumptions for series impedances"
+      },
+      {
+        "branch_id": "L38",
+        "from_bus_id": "wy_10",
+        "to_bus_id": "wy_10_f110",
+        "kind": "line",
+        "r_pu": 0.0025,
+        "x_pu": 0.008,
+        "s_max_mva": 5.0,
+        "normally_in_service": true,
+        "provenance": "武阳110线 / study assumptions for series impedances"
+      }
+    ],
+    "operating_modes": [
+      {
+        "mode_id": "normal",
+        "description": "Illustrative radial mode, one transformer per site"
+      }
+    ],
+    "default_operating_mode_id": "normal",
+    "provenance": {
+      "source": "Xinzhai registry with declared research assumptions",
+      "dataset_version": "xinzhai-1h-v1",
+      "synthetic": true
+    }
+  },
+  "periods": 4,
+  "storage": [
+    {
+      "id": "ess_by",
+      "name": "白杨储能",
+      "bus": "by_35",
+      "power_mw": 1,
+      "capacity_mwh": 2,
+      "initial_mwh": 1.0,
+      "minimum_mwh": 0.2,
+      "eta_charge": 0.95,
+      "eta_discharge": 0.95
+    },
+    {
+      "id": "ess_wt",
+      "name": "王台储能",
+      "bus": "wt_35",
+      "power_mw": 1,
+      "capacity_mwh": 2,
+      "initial_mwh": 1.0,
+      "minimum_mwh": 0.2,
+      "eta_charge": 0.95,
+      "eta_discharge": 0.95
+    },
+    {
+      "id": "ess_wy",
+      "name": "武阳储能",
+      "bus": "wy_35",
+      "power_mw": 2,
+      "capacity_mwh": 4,
+      "initial_mwh": 2.0,
+      "minimum_mwh": 0.4,
+      "eta_charge": 0.95,
+      "eta_discharge": 0.95
+    }
+  ],
+  "wind": [
+    {
+      "id": "wt1",
+      "name": "铁94-78",
+      "bus": "by_35",
+      "available_mw": [
+        1.25,
+        1.25,
+        1.25,
+        1.25
+      ]
+    },
+    {
+      "id": "wt2",
+      "name": "涧13",
+      "bus": "wy_35",
+      "available_mw": [
+        1.25,
+        1.25,
+        1.25,
+        1.25
+      ]
+    },
+    {
+      "id": "wt3",
+      "name": "涧207",
+      "bus": "wy_35",
+      "available_mw": [
+        1.25,
+        1.25,
+        1.25,
+        1.25
+      ]
+    },
+    {
+      "id": "wt4",
+      "name": "吴447",
+      "bus": "wt_35",
+      "available_mw": [
+        1.25,
+        1.25,
+        1.25,
+        1.25
+      ]
+    }
+  ],
+  "pv": [
+    {
+      "id": "pv_by_111",
+      "name": "白杨111线",
+      "bus": "by_10",
+      "available_mw": [
+        0.106382,
+        0.12765839999999998,
+        0.1489348,
+        0.1702112
+      ]
+    },
+    {
+      "id": "pv_by_113",
+      "name": "白杨113线",
+      "bus": "by_10",
+      "available_mw": [
+        0.13617200000000002,
+        0.16340639999999998,
+        0.19064080000000003,
+        0.21787520000000002
+      ]
+    },
+    {
+      "id": "pv_by_114",
+      "name": "白杨114线",
+      "bus": "by_10",
+      "available_mw": [
+        0.07765,
+        0.09317999999999999,
+        0.10871000000000001,
+        0.12424000000000002
+      ]
+    },
+    {
+      "id": "pv_by_115",
+      "name": "白杨115线",
+      "bus": "by_10",
+      "available_mw": [
+        0.02075,
+        0.0249,
+        0.029050000000000003,
+        0.0332
+      ]
+    },
+    {
+      "id": "pv_by_116",
+      "name": "白杨116线",
+      "bus": "by_10",
+      "available_mw": [
+        0.262338,
+        0.31480559999999996,
+        0.3672732000000001,
+        0.4197408
+      ]
+    },
+    {
+      "id": "pv_by_117",
+      "name": "白杨117线",
+      "bus": "by_10",
+      "available_mw": [
+        0.006104,
+        0.007324799999999999,
+        0.0085456,
+        0.009766400000000001
+      ]
+    },
+    {
+      "id": "pv_by_118",
+      "name": "白杨118线",
+      "bus": "by_10",
+      "available_mw": [
+        0.04136,
+        0.049631999999999996,
+        0.05790400000000001,
+        0.06617600000000001
+      ]
+    },
+    {
+      "id": "pv_wy_111",
+      "name": "武阳111线",
+      "bus": "wy_10",
+      "available_mw": [
+        0.040260000000000004,
+        0.048312,
+        0.05636400000000001,
+        0.06441600000000001
+      ]
+    },
+    {
+      "id": "pv_wy_112",
+      "name": "武阳112线",
+      "bus": "wy_10",
+      "available_mw": [
+        0.009483,
+        0.011379599999999998,
+        0.013276200000000002,
+        0.0151728
+      ]
+    },
+    {
+      "id": "pv_wy_113",
+      "name": "武阳113线",
+      "bus": "wy_10",
+      "available_mw": [
+        0.105582,
+        0.1266984,
+        0.1478148,
+        0.1689312
+      ]
+    },
+    {
+      "id": "pv_wy_114",
+      "name": "武阳114线",
+      "bus": "wy_10",
+      "available_mw": [
+        0.205812,
+        0.24697439999999996,
+        0.2881368,
+        0.3292992
+      ]
+    },
+    {
+      "id": "pv_wy_115",
+      "name": "武阳115线",
+      "bus": "wy_10",
+      "available_mw": [
+        0.126155,
+        0.151386,
+        0.17661700000000002,
+        0.201848
+      ]
+    },
+    {
+      "id": "pv_wy_116",
+      "name": "武阳116线",
+      "bus": "wy_10",
+      "available_mw": [
+        0.20849600000000001,
+        0.2501952,
+        0.29189440000000005,
+        0.33359360000000005
+      ]
+    },
+    {
+      "id": "pv_wy_117",
+      "name": "武阳117线",
+      "bus": "wy_10",
+      "available_mw": [
+        0.096961,
+        0.11635319999999999,
+        0.13574540000000002,
+        0.15513760000000001
+      ]
+    },
+    {
+      "id": "pv_wy_118",
+      "name": "武阳118线",
+      "bus": "wy_10",
+      "available_mw": [
+        0.20325250000000003,
+        0.24390299999999998,
+        0.28455350000000007,
+        0.32520400000000005
+      ]
+    },
+    {
+      "id": "pv_wt_113",
+      "name": "王台113线",
+      "bus": "wt_10",
+      "available_mw": [
+        0.1331,
+        0.15971999999999997,
+        0.18634000000000003,
+        0.21296
+      ]
+    },
+    {
+      "id": "pv_wt_114",
+      "name": "王台114线",
+      "bus": "wt_10",
+      "available_mw": [
+        0.0407,
+        0.048839999999999995,
+        0.05698,
+        0.06512000000000001
+      ]
+    },
+    {
+      "id": "pv_wt_115",
+      "name": "王台115线",
+      "bus": "wt_10",
+      "available_mw": [
+        0.2277,
+        0.27324,
+        0.31878,
+        0.36432000000000003
+      ]
+    },
+    {
+      "id": "pv_wt_117",
+      "name": "王台117线",
+      "bus": "wt_10",
+      "available_mw": [
+        0.1782,
+        0.21383999999999997,
+        0.24948000000000004,
+        0.28512000000000004
+      ]
+    }
+  ],
+  "p_load_mw": [
+    [
+      1.8677099999999998,
+      2.1789949999999996,
+      2.3438029350000003,
+      2.7344367575,
+      3.2165046150000003,
+      3.7525887175000006,
+      0.0,
+      0.0,
+      0.0,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.41695430194444455,
+      0.0
+    ],
+    [
+      1.8677099999999998,
+      2.1789949999999996,
+      2.3438029350000003,
+      2.7344367575,
+      3.2165046150000003,
+      3.7525887175000006,
+      0.0,
+      0.0,
+      0.0,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.41695430194444455,
+      0.0
+    ],
+    [
+      1.8677099999999998,
+      2.1789949999999996,
+      2.3438029350000003,
+      2.7344367575,
+      3.2165046150000003,
+      3.7525887175000006,
+      0.0,
+      0.0,
+      0.0,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.41695430194444455,
+      0.0
+    ],
+    [
+      1.8677099999999998,
+      2.1789949999999996,
+      2.3438029350000003,
+      2.7344367575,
+      3.2165046150000003,
+      3.7525887175000006,
+      0.0,
+      0.0,
+      0.0,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.3906338225,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.41695430194444455,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.24211055555555555,
+      0.41695430194444455,
+      0.0
+    ]
+  ],
+  "q_load_mvar": [
+    [
+      0.47729999999999995,
+      0.55685,
+      0.5866560000000001,
+      0.684432,
+      0.717024,
+      0.836528,
+      0.0,
+      0.0,
+      0.0,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.09294755555555556,
+      0.0
+    ],
+    [
+      0.47729999999999995,
+      0.55685,
+      0.5866560000000001,
+      0.684432,
+      0.717024,
+      0.836528,
+      0.0,
+      0.0,
+      0.0,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.09294755555555556,
+      0.0
+    ],
+    [
+      0.47729999999999995,
+      0.55685,
+      0.5866560000000001,
+      0.684432,
+      0.717024,
+      0.836528,
+      0.0,
+      0.0,
+      0.0,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.09294755555555556,
+      0.0
+    ],
+    [
+      0.47729999999999995,
+      0.55685,
+      0.5866560000000001,
+      0.684432,
+      0.717024,
+      0.836528,
+      0.0,
+      0.0,
+      0.0,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.097776,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.09294755555555556,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.061872222222222224,
+      0.09294755555555556,
+      0.0
+    ]
+  ],
+  "measured": {
+    "new_wang_mw_mvar": [
+      4.396,
+      1.591
+    ],
+    "new_yang_i_mw_mvar": [
+      0.0,
+      0.0
+    ],
+    "new_yang_ii_mw_mvar": [
+      13.137601,
+      4.3456
+    ]
+  },
+  "assumptions": {
+    "model": "以国网新寨变 35 kV 出线侧为并网参考，电压取 1.0 pu。采用平衡正序，电压限值 0.95～1.05 pu，参考 08:00 的联络线量测。",
+    "switches": "本工况设新杨Ⅰ回开路，王台、白杨、武阳各运行一台容量较大的主变，另一台待机。三个其他 35 kV 出线端的净注入按零处理。开关方式为研究假设。",
+    "buses": "六个缺少完整接线的母线段仅保留在原台账。19 条光伏按已确认的站所 10 kV 侧建模，具体母线段待定。",
+    "network": "主变容量取自原台账。变比标幺值取 1.0，线路限额和各支路串联阻抗采用输入文件所列的假设值。",
+    "loads": "用量测净受电和假设的初始风光出力估算总负荷。白杨与武阳按 45% 和 55% 分配。各站按 30% 接 35 kV 侧，35% 接 10 kV 母线，35% 平分到已记录的 10 kV 馈线端。四个时段保持不变。",
+    "renewables": "风电可用功率取额定容量的 25%，光伏依次取 10%、12%、14%、16%。固定注入潮流采用风光可用功率，三套储能待机。",
+    "storage": "三套储能逐套求解，初始与终态 SOC 均为 50%，SOC 下限 10%，充放电效率均取 95%。按无 SVG 建模，风光和储能无功出力为零。",
+    "dispatch": "四段示例电价依次为 400、400、800、800 元/MWh，储能吞吐成本取 25 元/MWh。各段功率恒定，PCC 受电上限 25 MW，聚合功率因数下限 0.90。"
+  },
+  "schema_version": "research-hour-v1",
+  "source_input_sha256": "19ea9b484225003b95b065ca54f1f5e87a5e8a2ef2fac1cdbe2aa7f95aba1f82",
+  "purchase_price": [
+    400,
+    400,
+    800,
+    800
+  ],
+  "pcc_max_mw": 25,
+  "min_power_factor": 0.9,
+  "min_voltage_pu": 0.95,
+  "max_voltage_pu": 1.05,
+  "storage_throughput_cny_per_mwh": 25,
+  "solver_seconds": 25
+}

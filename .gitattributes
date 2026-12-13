@@ -16,3 +16,7 @@
 
 # The Web case revision is the SHA-256 of its canonical UTF-8 bytes.
 /configs/cases/xinzhai-day.json -text
+
+# Database edits are binary. Case and hourly input digests cover the exact bytes.
+/artifacts/research-versions/cases.sqlite3 filter=lfs diff=lfs -merge -text
+/artifacts/research-versions/**/*.json -text whitespace=cr-at-eol
